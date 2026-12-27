@@ -1,0 +1,87 @@
+#pragma once
+#include <cstdint>
+#include <cstddef>
+
+namespace atlas {
+constexpr int Areas=8, SaveSize=128;
+enum Style : uint8_t { Stone, Neon, Hybrid };
+enum Quality : uint8_t { Auto, Third, Half, Native };
+enum Material : uint8_t { Air, Rock, Tile, Brass, Rib, Dormant, Power, Copper, Glass, Path, Dark, Moss };
+enum Object : uint8_t { Torus, Organ, Loom, Bloom, Harp, Ribbon, Ziggurat, Crown, Rosette, Waves, Lotus, Tower, Spire, Gate, Bridge, Lamp };
+enum Use : uint8_t { None, Ladder, Switch, Exit, Archive, Blocked };
+struct Vec {float x,y,z;};
+struct Feature { Object kind; Vec pos; float scale; uint8_t variant; };
+// Whole cells. x right, y up, z forward when yaw=0. Feet levels 1 and 5.
+struct Trigger { Use kind; Vec pos; uint8_t id; };
+struct Input {
+  float drive=0,turn=0,strafe=0,look=0; // [-1,1], positive forward, yaw right, right, pitch up
+  bool action=false,recover=false;
+};
+struct World {
+  uint8_t cells[6144]{};
+  uint8_t cell(int px,int y,int pz)const {
+    if(unsigned(px)>=32||unsigned(pz)>=32||unsigned(y)>=12)return Air;
+    unsigned i=unsigned((y*32+pz)*32+px);
+    return (cells[i/2]>>((i&1)*4))&15;
+  }
+  void set(int px,int y,int pz,int m) {
+    if(unsigned(px)>=32||unsigned(pz)>=32||unsigned(y)>=12)return;
+    unsigned i=unsigned((y*32+pz)*32+px),s=(i&1)*4;
+    cells[i/2]=uint8_t((cells[i/2]&~(15u<<s))|((m&15)<<s));
+  }
+  Feature features[32]{}; int featureCount=0;
+  Trigger triggers[24]{}; int triggerCount=0;
+  float x=0,feet=1,z=0,yaw=0,pitch=0,speed=0; // radians, eye = feet + 1.43
+  uint32_t tick=0,seed=1,revision=0,geometry=0; // revision requests save, geometry invalidates mesh
+  uint8_t area=0,restored[Areas]{},discovered[Areas]{},visited=0;
+  bool climbing=false;
+  uint8_t seen[2][128]{}; // current area's lower/upper floor fog, bit (z*32+x)
+  char message[48]{}; uint32_t messageTicks=0;
+  // world.cpp implements these. init resets campaign, jump preserves progress.
+  void init(uint32_t newSeed=1);
+  void jump(int destination);
+  void step(Input input);
+  Use nearby()const;
+  void save(uint8_t out[SaveSize])const;
+  bool load(const uint8_t in[SaveSize]);
+  // WORLD_EXTRA
+  bool stand(float px,float py,float pz,bool support=true)const;
+  void rebuild(); // materialize the current area from seed and progress
+  void checkpoint();
+  Vec safe{};
+  float safeYaw=0,safePitch=0,climbTo=0;
+  uint16_t contacts=0;
+};
+const char* areaName(int area);
+enum Ink : uint8_t { Aqua, Amber, Pink, Violet, Ice, Lime, Red, Gold };
+using LineFn=void(*)(void*,Vec,Vec,Ink,uint8_t energy,uint8_t width);
+// energy 1..15, width 1..3 native pixels, detail 0..2 (aim 300/650/1100 lines).
+void drawArt(const World&,int detail,Style mode,LineFn,void*);
+
+struct Stats { uint32_t faces=0,segments=0,overflow=0,dropped=0,frames=0; int divisor=0; };
+bool initRenderer();
+size_t rendererBytes();
+using Sink=void(*)(void*,int y,int rows,const uint16_t* pixels); // host-endian RGB565, full-width, synchronous
+struct App {
+  World world;
+  Style style=Hybrid;
+  Quality quality=Auto;
+  bool landscape=true,menu=false,map=false,paused=false,animation=true;
+  float sensitivity=1;
+  Stats stats;
+  int width()const{return landscape?320:240;}
+  int height()const{return landscape?240:320;}
+  void init(Style mode=Hybrid,uint32_t seed=1);
+  void pointer(bool down,int x,int y); // logical panel coordinates
+  void sample(uint32_t& clockUs,uint32_t atUs,bool down,int x,int y);
+  void advance(uint32_t elapsedUs,Input keys={});
+  void rotate();
+  void render(Sink,void* context);
+  void overlay(int y,int rows,uint16_t* pixels)const;
+  void stop();
+  uint32_t phase=0,idle=0,turnIdle=0,contactMs=0,artTime=0;
+  bool held=false,drag=false,lookPad=false,brake=false;
+  int startX=0,startY=0,lastX=0,lastY=0;
+  Input finger{};
+};
+}

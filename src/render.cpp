@@ -1,0 +1,297 @@
+// A single bounded renderer shared by the desktop, browser and classic ESP32.
+// Greedy exterior faces carry both visibility and the visible architectural lines.
+#include "atlas.h"
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <new>
+
+namespace atlas {
+namespace {
+constexpr int Band=32, MaxFaces=2304, MaxLines=1450, Span=320;
+constexpr float Near=.16f, Scale=10000.f;
+struct Face { uint8_t axis,plane,u,v,w,h,mat; };
+struct Line { int16_t x,y,X,Y; uint16_t q,Q; uint8_t ink,energy,width; };
+struct Memory {
+  uint16_t depth[Band*Span],color[Band*Span],out[8*Span];
+  uint8_t glow[Band*Span];
+  Face faces[MaxFaces]; Line lines[MaxLines];
+  uint8_t mask[1024];
+  uint16_t lut[12][3][16];
+  const World* owner=nullptr;
+  uint32_t version=0; int faceCount=0;
+  bool complete=false;
+};
+Memory* mem=nullptr;
+constexpr int cap(int n,int a,int b){return n<a?a:n>b?b:n;}
+constexpr uint16_t rgb(int r,int g,int b){return uint16_t((cap(r,0,255)>>3)<<11|(cap(g,0,255)>>2)<<5|(cap(b,0,255)>>3));}
+uint16_t add(uint16_t a,uint16_t b){
+  return uint16_t(std::min(31,(a>>11)+(b>>11))*2048+
+    std::min(63,((a>>5)&63)+((b>>5)&63))*32+std::min(31,(a&31)+(b&31)));
+}
+struct Color {int r,g,b;};
+constexpr Color inks[]={{50,245,222},{255,148,52},{255,65,168},{136,89,255},
+ {161,228,255},{145,255,72},{255,62,38},{255,217,117}};
+constexpr Color stone[]={{0,0,0},{76,87,98},{129,141,139},{181,115,60},{98,119,125},{185,68,36},{55,229,195},{132,75,50},{65,135,162},{81,108,116},{40,54,68},{80,129,91}};
+constexpr Ink accents[8][2]={{Aqua,Amber},{Gold,Aqua},{Pink,Ice},{Amber,Ice},{Violet,Aqua},{Pink,Aqua},{Lime,Gold},{Amber,Violet}};
+uint16_t light(Ink i,int scale){
+  Color c=inks[i];return rgb(c.r*scale/256,c.g*scale/256,c.b*scale/256);
+}
+struct Point {float x,y,q;}; // q is camera z before projection and scaled reciprocal z after
+struct Renderer {
+  App& a; World& w; Memory& m;
+  int div,width,height,first,end,count=0;
+  float f,cx,cy,sh,ch,sp,cp;
+  Ink hot,cool;
+  Vec eye;
+  Renderer(App& app,int d):a(app),w(a.world),m(*mem),div(d),width((a.width()+d-1)/d),height((a.height()+d-1)/d){
+    f=183.f/d;cx=width*.5f;cy=height*.5f;
+    eye={w.x,w.feet+1.43f,w.z};
+    sh=std::sin(w.yaw);ch=std::cos(w.yaw);sp=std::sin(w.pitch);cp=std::cos(w.pitch);
+    cool=accents[w.area][0];hot=accents[w.area][1];
+  }
+  Point camera(Vec v)const{
+    float x=v.x-eye.x,y=v.y-eye.y,z=v.z-eye.z,t=x*sh+z*ch;
+    return {x*ch-z*sh,y*cp-t*sp,t*cp+y*sp};
+  }
+  static Point cut(Point p,Point b){
+    float t=(Near-p.q)/(b.q-p.q);
+    return {p.x+t*(b.x-p.x),p.y+t*(b.y-p.y),Near};
+  }
+  Point project(Point p)const{
+    float inv=1.f/p.q;return {cx+f*p.x*inv-.5f,cy-f*p.y*inv-.5f,Scale*inv};
+  }
+  static bool clip(float start,float delta,float bound,float& lo,float& hi){
+    if(std::abs(delta)<.00001f)return start>=0&&start<=bound;
+    float s=-start/delta,t=(bound-start)/delta;
+    if(s>t)std::swap(s,t);
+    lo=std::max(lo,s);hi=std::min(hi,t);return lo<=hi;
+  }
+  static void emit(void* ctx,Vec from,Vec to,Ink ink,uint8_t energy,uint8_t pen){
+    auto& r=*static_cast<Renderer*>(ctx);
+    Point p=r.camera(from),b=r.camera(to);
+    if(p.q<Near&&b.q<Near)return;
+    if(p.q<Near)p=cut(p,b);
+    if(b.q<Near)b=cut(b,p);
+    energy=uint8_t(cap(int(energy*std::max(.28f,1.07f-(p.q+b.q)*.012f)),1,15));
+    p=r.project(p);b=r.project(b);
+    float dx=b.x-p.x,dy=b.y-p.y,dq=b.q-p.q,s=0,t=1;
+    if(!clip(p.x,dx,float(r.width-1),s,t)||!clip(p.y,dy,float(r.height-1),s,t))return;
+    if(r.count>=MaxLines){r.a.stats.overflow++;return;}
+    r.m.lines[r.count++]={int16_t(p.x+s*dx+.5f),int16_t(p.y+s*dy+.5f),int16_t(p.x+t*dx+.5f),int16_t(p.y+t*dy+.5f),
+      uint16_t(p.q+s*dq),uint16_t(p.q+t*dq),uint8_t(ink),energy,pen};
+  }
+  // Cache rectangles, not individual voxels. Axis 0 is X, 1 is Y, 2 is Z.
+  void mesh(){
+    if(m.owner==&w&&m.version==w.geometry&&m.complete)return;
+    m.faceCount=0;m.owner=&w;m.version=w.geometry;m.complete=true;
+    constexpr int sizes[]={32,12,32};
+    for(int axis=0;axis<3;axis++){
+      int u=(axis+1)%3,v=(axis+2)%3,W=sizes[u],H=sizes[v],p[3]={};
+      for(int layer=0;layer<=sizes[axis];layer++){
+        for(p[v]=0;p[v]<H;p[v]++)for(p[u]=0;p[u]<W;p[u]++){
+          p[axis]=layer-1;int l=w.cell(p[0],p[1],p[2]);
+          p[axis]=layer;int r=w.cell(p[0],p[1],p[2]);
+          m.mask[p[v]*W+p[u]]=uint8_t((!l==!r)?0:(l?l:16+r));
+        }
+        for(int j=0;j<H;j++)for(int i=0;i<W;){
+          uint8_t* start=m.mask+j*W+i;
+          uint8_t type=*start;
+          if(!type){i++;continue;}
+          int dx=1,dy=1;
+          while(i+dx<W&&start[dx]==type)++dx;
+          while(j+dy<H){
+            int k=0;while(k<dx&&start[dy*W+k]==type)++k;
+            if(k<dx)break;
+            ++dy;
+          }
+          for(int k=0;k<dy;k++)std::memset(start+k*W,0,dx);
+          if(m.faceCount>=MaxFaces){a.stats.overflow++;m.complete=false;return;}
+          m.faces[m.faceCount++]={uint8_t(axis),uint8_t(layer),uint8_t(i),uint8_t(j),uint8_t(dx),uint8_t(dy),type};
+          i+=dx;
+        }
+      }
+    }
+  }
+  void palette(){
+    for(int mat=0;mat<12;mat++)for(int axis=0;axis<3;axis++)for(int d=0;d<16;d++){
+      Color c=stone[mat],t=inks[cool];
+      int k=(axis==0?165:axis==1?214:194)*(d+4)/19;
+      if(a.style==Neon)k/=6;
+      int haze=(16-d)*(a.style==Neon?1:2);
+      uint16_t col=rgb(4+c.r*k/256+t.r*haze/320,7+c.g*k/256+t.g*haze/320,16+c.b*k/256+2*haze/3);
+      if(mat==Power||mat==Dormant)col=light(mat==Power?cool:Amber,70+d*6);
+      m.lut[mat][axis][d]=col;
+    }
+  }
+  void point(int x,int y,int q,uint16_t color,int power){
+    if(x<0||x>=width||y<first||y>=end)return;
+    int i=(y-first)*width+x;
+    // A one-pixel depth bias keeps lines on their supporting faces.
+    if(int(m.depth[i])>q+q/35+4)return;
+    m.color[i]=add(m.color[i],color);
+    if(power>0)m.glow[i]=std::max(m.glow[i],uint8_t(power));
+  }
+  void segment(const Line& s){
+    if(std::max(s.y,s.Y)<first-1||std::min(s.y,s.Y)>=end+1)return;
+    int dx=s.X-s.x,dy=s.Y-s.y,n=std::max(1,std::max(std::abs(dx),std::abs(dy)));
+    int x=s.x*4096+2048,y=s.y*4096+2048,q=s.q*4096;
+    int ix=dx*4096/n,iy=dy*4096/n,iq=(int(s.Q)-s.q)*4096/n;
+    int e=s.energy*(a.style==Stone?8:16);
+    uint16_t col=light(Ink(s.ink),e),low=light(Ink(s.ink),e/3);
+    for(int i=0;i<=n;i++,x+=ix,y+=iy,q+=iq){
+      point(x>>12,y>>12,q>>12,col,e);
+      if(s.width>div){
+        if(std::abs(dx)>std::abs(dy))point(x>>12,(y>>12)+1,q>>12,low,0);
+        else point((x>>12)+1,y>>12,q>>12,low,0);
+      }
+    }
+  }
+  // Scan-convert a convex clipped face. Inverse depth is affine on the screen.
+  void face(const Face& g){
+    int axis=g.axis,u=(axis+1)%3,v=(axis+2)%3;
+    const float origin[]={eye.x,eye.y,eye.z};
+    if((origin[axis]<g.plane)!=bool(g.mat&16))return;
+    int mat=g.mat&15;
+    float p[3];p[axis]=g.plane;
+    Point b[4],poly[6];int n=0;
+    float top=float(height),bottom=-1;
+    for(int i=0;i<4;i++){
+      p[u]=float(g.u+((i==1||i==2)?g.w:0));p[v]=float(g.v+(i>=2?g.h:0));
+      b[i]=camera({p[0],p[1],p[2]});
+    }
+    for(int i=0;i<4;i++){
+      Point A=b[i],B=b[(i+1)&3];
+      if(A.q>=Near)poly[n++]=project(A);
+      if((A.q>=Near)!=(B.q>=Near))poly[n++]=project(cut(A,B));
+    }
+    if(n<3)return;
+    for(int i=0;i<n;i++){top=std::min(top,poly[i].y);bottom=std::max(bottom,poly[i].y);}
+    if(bottom<first||top>=end)return;
+    int y0=std::max(first,int(std::ceil(top))),y1=std::min(end,int(std::ceil(bottom)));
+    const bool bright=mat==Power||mat==Dormant||mat==Brass||mat==Copper;
+    const bool outline=a.style==Neon||(a.style==Hybrid&&(bright||mat==Path||mat==Rib));
+    const Ink ink=mat==Power?cool:bright?hot:(mat==Path||axis==1?cool:Violet);
+    const int energy=bright?168:mat==Path?115:76;
+    const uint16_t trim=light(ink,energy);
+    const auto* lut=m.lut[mat][axis];
+    const bool neon=a.style==Neon;
+    // Recover world coordinates on the plane for mortar, grain and guide lines.
+    // Pitch is a real camera rotation. Each row shares the vertical ray term.
+    const float invF=1.f/f;
+    const float stepU=(axis==0?-sh:ch)*invF;
+    const float stepV=axis==1?-sh*invF:0;
+    for(int y=y0;y<y1;y++){
+      float left=1e8f,right=-1e8f,ql=0,qr=0,lt=1,rt=1;
+      for(int j=0;j<n;j++){
+        Point S=poly[j],T=poly[j+1==n?0:j+1];
+        if((y<S.y)==(y<T.y))continue;
+        float inv=1/(T.y-S.y),k=(y-S.y)*inv,x=S.x+(T.x-S.x)*k,q=S.q+(T.q-S.q)*k;
+        float thick=std::max(1.f,std::abs((T.x-S.x)*inv));
+        if(x<left){left=x;ql=q;lt=thick;}if(x>right){right=x;qr=q;rt=thick;}
+      }
+      int xl=std::max(0,int(std::ceil(left))),xr=std::min(width,int(std::ceil(right)));
+      if(xl>=xr)continue;
+      float grad=(qr-ql)/(right-left);
+      int dq=int(grad*256),q=int((ql+grad*(xl-left))*256);
+      int j=(y-first)*width+xl;
+      const float up=(cy-y-.5f)*invF,forward=cp-up*sp;
+      const float originU=axis==0?eye.z:eye.x,originV=axis==1?eye.z:eye.y;
+      const float rayU=(axis==0?ch:sh)*forward;
+      const float rayV=axis==1?ch*forward:sp+up*cp;
+      for(int x=xl;x<xr;x++,j++,q+=dq){
+        int z=q>>8;
+        if(z<=m.depth[j])continue;
+        m.depth[j]=uint16_t(z);
+        bool edge=(x-left<lt||right-x<=rt||y-top<1.f||bottom-y<=1.f);
+        if(neon){
+          // Hidden-line path. Keep the opaque depth even for an unlit interior.
+          m.color[j]=edge?trim:lut[std::min(15,z>>7)];
+          m.glow[j]=uint8_t(edge?energy:0);
+          continue;
+        }
+        float distance=Scale/z;
+        float across=x+.5f-cx;
+        int tu=int((originU+(rayU+stepU*across)*distance)*64);
+        int tv=int((originV+(rayV+stepV*across)*distance)*64);
+        const unsigned hash=(unsigned(tu>>2)*2971u)^(unsigned(tv>>1)*863u);
+        const bool mortar=((tv&63)<2||((tu+(axis==1?0:((tv&64)>>1)))&63)<2);
+        int d=cap(17-int(distance*.83f)-int((hash>>3)&1u)-((((tu>>6)^(tv>>6))&1)),0,15);
+        uint16_t col=lut[d];
+        if((g.mat&16)&&axis==1)col=uint16_t((col>>1)&0x7bef);
+        if(!edge&&mortar&&z>780)col=uint16_t(((col>>1)&0x7bef)+((col>>2)&0x39e7));
+        if(mat==Brass&&((tv&63)==5||(tv&63)==58))col=add(col,0x3141);
+        if(mat==Rock&&((hash&7u)==0))col=add(col,0x0821);
+        if(edge)col=outline?add(col,trim):uint16_t(((col>>1)&0x7bef)+((col>>2)&0x39e7));
+        m.color[j]=col;
+        m.glow[j]=uint8_t(edge&&outline?energy:0);
+      }
+    }
+  }
+  void bloom(){
+    if(a.style==Stone)return;
+    // Work on the same band as the depth buffer. Four neighbours add a small
+    // diffuse fringe without a full extra copy of the framebuffer.
+    uint16_t fringe[64];
+    for(int i=0;i<64;i++)fringe[i]=light(cool,i*3);
+    for(int y=first;y<end;y++)for(int x=2;x<width-2;x++){
+      int i=(y-first)*width+x;
+      int k=m.glow[i-1]+m.glow[i+1]+(y>first?m.glow[i-width]:0)+(y+1<end?m.glow[i+width]:0);
+      k+=(m.glow[i-2]+m.glow[i+2]+(y>first+1?m.glow[i-width*2]:0)+(y+2<end?m.glow[i+width*2]:0))/2;
+      if(k>=32)m.color[i]=add(m.color[i],fringe[k>>5]);
+    }
+  }
+  void draw(Sink sink,void* context){
+    a.stats.overflow=0;
+    mesh();palette();
+    const uint32_t saved=w.tick;w.tick=a.artTime;
+    drawArt(w,div==1?2:div==2?1:0,a.style,emit,this);
+    w.tick=saved;
+    a.stats.faces=m.faceCount;a.stats.segments=count;
+    // Strips overlap for bloom, and the 3x tier crops the last repeated sample.
+    int step=div==3?24:div==2?28:24;
+    for(int base=0;base<height;base+=step){
+      first=std::max(0,base-2);end=std::min(height,base+step+2);
+      int size=width*(end-first);
+      std::fill_n(m.color,size,a.style==Neon?rgb(8,6,24):rgb(23,35,51));
+      std::fill_n(m.depth,size,uint16_t(0));std::fill_n(m.glow,size,uint8_t(0));
+      for(int i=0;i<m.faceCount;i++)face(m.faces[i]);
+      for(int i=0;i<count;i++)segment(m.lines[i]);
+      bloom();
+      const int W=a.width(),last=std::min(a.height(),(base+step)*div);
+      for(int y=base*div;y<last;y+=8){
+        const int rows=std::min(8,last-y);
+        for(int k=0;k<rows;k++){
+          const uint16_t* src=m.color+((y+k)/div-first)*width;
+          uint16_t* dst=m.out+k*W;
+          if(div==1)std::memcpy(dst,src,W*2);
+          else if(k&&((y+k)%div))std::memcpy(dst,dst-W,W*2);
+          else for(int x=0;x<W;x++)dst[x]=src[x/div];
+        }
+        a.overlay(y,rows,m.out);
+        sink(context,y,rows,m.out);
+      }
+    }
+  }
+};
+}
+bool initRenderer(){if(!mem)mem=new(std::nothrow) Memory;return mem!=nullptr;}
+size_t rendererBytes(){return sizeof(Memory);}
+void App::render(Sink sink,void* context){
+  if(!sink||!initRenderer())return;
+  if(menu||map){
+    stats.faces=stats.segments=stats.overflow=0;
+    for(int y=0;y<height();y+=8){
+      overlay(y,8,mem->out);
+      sink(context,y,8,mem->out);
+    }
+    stats.frames++;
+    return;
+  }
+  int d=quality==Third?3:quality==Half?2:quality==Native?1:
+    (turnIdle<90?3:idle<220||held?2:1);
+  stats.divisor=d;
+  Renderer r(*this,d);
+  r.draw(sink,context);stats.frames++;
+}
+}

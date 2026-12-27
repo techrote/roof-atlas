@@ -1,0 +1,404 @@
+// Classic CYD board adapter. Pinout and touch calibration follow CYD-WANDERER
+// b46048e, platform/esp32/board.hpp. Third-party credits in docs/notices.
+#include "atlas.h"
+#include <Arduino.h>
+#include <SPI.h>
+#include <LovyanGFX.hpp>
+#include <XPT2046_Touchscreen.h>
+#include <Preferences.h>
+#include <esp_heap_caps.h>
+#include <new>
+#include <cstring>
+
+SET_LOOP_TASK_STACK_SIZE(16384);
+
+namespace {
+constexpr int ClockHz = 40000000;
+constexpr int DmaPixels = 320 * 8;
+static_assert(ATLAS_MODE >= 0 && ATLAS_MODE <= 2, "Invalid renderer");
+constexpr auto identity = ATLAS_MODE == 0 ? "roof-atlas/stone" :
+                          ATLAS_MODE == 1 ? "roof-atlas/neon" : "roof-atlas/hybrid";
+
+class Display final : public lgfx::LGFX_Device {
+  lgfx::Bus_SPI bus;
+  lgfx::Panel_ILI9341_2 screen;
+public:
+  Display() {
+    auto b = bus.config();
+    b.spi_host = SPI2_HOST;
+    b.spi_mode = 0;
+    b.freq_write = ClockHz;
+    b.freq_read = 4000000;
+    b.spi_3wire = false;
+    b.use_lock = true;
+    b.dma_channel = SPI_DMA_CH_AUTO;
+    b.pin_sclk = 14;
+    b.pin_mosi = 13;
+    b.pin_miso = 12;
+    b.pin_dc = 2;
+    bus.config(b);
+    screen.setBus(&bus);
+    auto s = screen.config();
+    s.pin_cs = 15;
+    s.pin_rst = -1;
+    s.pin_busy = -1;
+    s.invert = true;
+    s.bus_shared = false;
+    screen.config(s);
+    setPanel(&screen);
+  }
+} lcd;
+SPIClass touchBus(VSPI);
+XPT2046_Touchscreen touch(33);
+uint16_t* dma;
+atlas::App* app;
+bool ready, landscape = true, touchReady;
+uint32_t lastUs, lastRenderUs, worstRenderUs, inputDrops, maxTouchGapUs, overflows;
+
+// Two full payloads with monotonically ordered sequence numbers protected
+// together with their data. World::load also validates the payload and spawn.
+struct Record {
+  uint32_t seq;
+  uint8_t data[atlas::SaveSize];
+  uint32_t checksum;
+
+  uint32_t crc() const {
+    const auto* bytes = reinterpret_cast<const uint8_t*>(this);
+    uint32_t result = 0xffffffffu;
+    for(size_t i=0; i<offsetof(Record, checksum); ++i) {
+      result ^= bytes[i];
+      for(int bit=0; bit<8; ++bit)
+        result = (result >> 1) ^ ((result & 1) ? 0xedb88320u : 0u);
+    }
+    return ~result;
+  }
+};
+
+class Journal {
+  Preferences nvs;
+  uint32_t revision=0, seq=0, changed=0, attempted=0;
+  int active=1;
+  uint8_t last[atlas::SaveSize]{};
+
+  const char* key(int i) { return i ? "save-b" : "save-a"; }
+  bool read(int i, Record& r) {
+    return nvs.getBytesLength(key(i)) == sizeof r &&
+           nvs.getBytes(key(i), &r, sizeof r) == sizeof r && r.checksum == r.crc();
+  }
+public:
+  uint32_t writes=0, errors=0;
+  bool mounted=false, restored=false, pending=false;
+  void begin(atlas::World& w) {
+    mounted = nvs.begin("roof-atlas-v1", false);
+    if (!mounted) { ++errors; return; }
+    Record slots[2]{};
+    bool ok[2]={read(0, slots[0]), read(1, slots[1])};
+    int first = ok[1] && (!ok[0] || int32_t(slots[1].seq-slots[0].seq)>0) ? 1 : 0;
+    for(int n=0; n<2; ++n) {
+      int i = first ^ n;
+      if (ok[i] && w.load(slots[i].data)) {
+        active=i;
+        seq=slots[i].seq;
+        restored=true;
+        break;
+      }
+      if(nvs.getBytesLength(key(i))) ++errors;
+    }
+    revision=w.revision;
+    w.save(last);
+    attempted=millis()-5000u;
+  }
+  void service(const atlas::World& w) {
+    if (!mounted) return;
+    uint32_t now=millis();
+    if (revision != w.revision) {
+      revision=w.revision;
+      changed=now;
+      pending=true;
+    }
+    if (!pending || w.climbing || now-changed<2000 || now-attempted<5000) return;
+    Record data{}, copy{};
+    w.save(data.data);
+    if (std::memcmp(last, data.data, sizeof last)==0) { pending=false; return; }
+    data.seq=seq+1;
+    data.checksum=data.crc();
+    const int dst=active^1;
+    attempted=now;
+    if (nvs.putBytes(key(dst), &data, sizeof data)!=sizeof data ||
+        !read(dst, copy) || std::memcmp(&data, &copy, sizeof data)!=0) {
+      ++errors;
+      return;
+    }
+    std::memcpy(last, data.data, sizeof last);
+    active=dst;
+    seq=data.seq;
+    pending=false;
+    ++writes;
+  }
+} journal;
+
+// Keep rendering immutable while the independent VSPI bus samples touch.
+// Adjacent moves may coalesce, never a queued press/release pair.
+struct Contact { int16_t x,y; bool down; uint32_t atUs; };
+Contact events[32]{}, last{};
+int count;
+bool fenced;
+uint32_t lastRead;
+uint32_t oldestSample, inputAge[256], batches;
+uint32_t age95() {
+  uint32_t rank=batches-batches/20u;
+  for(int i=0;i<255;++i) {
+    if(rank<=inputAge[i]) return (i+1)*2;
+    rank-=inputAge[i];
+  }
+  return 0; // at least 510 ms, beyond histogram range
+}
+int scale(int v, int size) { return constrain(v-200,0,3700)*(size-1)/3700; }
+
+void acquire() {
+  const uint32_t now=micros(), elapsed=now-lastRead;
+  if (!touchReady || elapsed<4500) return;
+  if (elapsed>maxTouchGapUs) maxTouchGapUs=elapsed;
+  lastRead=now;
+  Contact point=last;
+  point.atUs=now;
+  point.down=touch.touched();
+  if (point.down) {
+    TS_Point p=touch.getPoint();
+    if (p.z<0 || p.x<0 || p.y<0 || p.x>4095 || p.y>4095) return;
+    int x=scale(p.y,320), y=scale(4100-p.x,240);
+    point.x=landscape?x:y;
+    point.y=landscape?y:319-x;
+  } else if (!last.down) return;
+  last=point;
+  if (count>=3 && events[count-1].down && events[count-2].down &&
+      events[count-3].down && point.down && now-events[count-2].atUs<16000u) {
+    events[count-1]=point;
+    return;
+  }
+  if (count==32) { inputDrops+=count; count=0; fenced=true; }
+  if (!count) oldestSample=now;
+  events[count++]=point;
+}
+
+void fence() {
+  app->stop();
+  count=0;
+  fenced=last.down;
+}
+void dispatch() {
+  if (fenced) {
+    app->stop();
+    if (!last.down) fenced=false;
+  } else {
+    for(int i=0; i<count; ++i) {
+      app->sample(lastUs,events[i].atUs,events[i].down,events[i].x,events[i].y);
+      if (app->landscape!=landscape) { fence(); break; }
+    }
+  }
+  count=0;
+}
+
+void strip(void*, int, int rows, const uint16_t* p) {
+  int remain=app->width()*rows;
+  while (remain>0) {
+    const int n=remain>DmaPixels?DmaPixels:remain;
+    acquire();
+    lcd.waitDMA();
+    for(int i=0; i<n; ++i) dma[i]=__builtin_bswap16(*p++);
+    lcd.writePixelsDMA(reinterpret_cast<const lgfx::swap565_t*>(dma), n);
+    remain-=n;
+  }
+}
+void present() {
+  const uint32_t start=micros();
+  if (landscape!=app->landscape) {
+    landscape=app->landscape;
+    lcd.setRotation(landscape?5:4);
+  }
+  lcd.startWrite();
+  lcd.setAddrWindow(0,0,app->width(),app->height());
+  app->render(strip,nullptr);
+  lcd.waitDMA();
+  lcd.endWrite();
+  lastRenderUs=micros()-start;
+  if (lastRenderUs>worstRenderUs) worstRenderUs=lastRenderUs;
+  overflows+=app->stats.overflow;
+}
+
+// Capture the reference route without altering the player's state or save.
+// Each observation follows exactly six ticks. No serial writes while timing.
+struct Benchmark {
+  atlas::App* player=nullptr;
+  uint32_t time[70]{}, worst=0;
+  int frame=0;
+  uint32_t drops=0;
+  void start() {
+    auto* test=new(std::nothrow) atlas::App;
+    if (!test) { Serial.println("ERR memory"); return; }
+    fence();
+    test->init(app->style, app->world.seed);
+    test->quality=app->quality;
+    test->landscape=app->landscape;
+    if (app->world.area) test->world.jump(app->world.area);
+    test->world.geometry=app->world.geometry+1;
+    player=app;
+    app=test;
+    drops=inputDrops;
+    frame=0;
+    worst=0;
+    Serial.println("BENCH START");
+    Serial.flush();
+  }
+  void end(bool complete) {
+    if (!player) return;
+    if (complete) {
+      uint32_t sum=0;
+      for (auto t:time) sum+=t;
+      Serial.printf("{\"type\":\"benchmark\",\"frames\":70,\"area\":%u,\"style\":%u,\"quality\":%u,"
+                    "\"width\":%d,\"total_us\":%u,\"worst_us\":%u,\"input_drops\":%u,\"render_us\":[",
+                    unsigned(app->world.area),unsigned(app->style),unsigned(player->quality),
+                    app->width(),sum,worst,inputDrops-drops);
+      for(int i=0;i<70;++i) Serial.printf("%s%u",i?",":"",time[i]);
+      Serial.println("]}");
+    } else Serial.println("BENCH CANCELLED");
+    player->world.geometry=app->world.geometry+1;
+    delete app;
+    app=player;
+    player=nullptr;
+    fence();
+    lastUs=micros();
+  }
+  void run() {
+    atlas::Input input;
+    if (frame>=8 && frame<22) input.drive=1;
+    else if (frame>=22 && frame<31) input.turn=.72f;
+    else if (frame>=40 && frame<52) input.drive=-.82f;
+    else if (frame>=52 && frame<60) input.turn=-.72f;
+    for (int i=0;i<6;++i) app->world.step(input);
+    app->artTime+=6;
+    if (player->quality==atlas::Auto) {
+      if (input.turn) app->quality=atlas::Third;
+      else if (input.drive || frame==31 || frame==60) app->quality=atlas::Half;
+      else app->quality=atlas::Native;
+    }
+    present();
+    time[frame++]=lastRenderUs;
+    if(lastRenderUs>worst) worst=lastRenderUs;
+    if (last.down || count || !digitalRead(0)) end(false);
+    else if (frame==70) end(true);
+  }
+} bench;
+
+void status() {
+  auto& w=app->world;
+  auto& s=app->stats;
+  Serial.printf("{\"type\":\"status\",\"build\":\"%s\",\"area\":%u,\"style\":%u,\"quality\":%u,"
+                "\"divisor\":%d,\"width\":%d,\"tick\":%u,\"frames\":%u,\"render_us\":%u,"
+                "\"worst_us\":%u,\"steps_dropped\":%u,\"input_drops\":%u,\"touch_gap_us\":%u,"
+                "\"touch_ready\":%d,\"segments\":%u,\"faces\":%u,\"overflows\":%u,"
+                "\"free_heap\":%u,\"min_heap\":%u,\"largest_dma\":%u,\"stack_margin\":%u,"
+                "\"workspace\":%u,\"nvs\":%d,\"restored\":%d,\"pending\":%d,"
+                "\"writes\":%u,\"save_errors\":%u,\"batches\":%u,\"input_p95_ms\":%u}\n",
+                identity,unsigned(w.area),unsigned(app->style),unsigned(app->quality),
+                s.divisor,app->width(),w.tick,s.frames,lastRenderUs,worstRenderUs,s.dropped,
+                inputDrops,maxTouchGapUs,touchReady,s.segments,s.faces,overflows,
+                ESP.getFreeHeap(),ESP.getMinFreeHeap(),heap_caps_get_largest_free_block(MALLOC_CAP_DMA),
+                unsigned(uxTaskGetStackHighWaterMark(nullptr)),unsigned(atlas::rendererBytes()),
+                journal.mounted,journal.restored,journal.pending,journal.writes,journal.errors,
+                batches,batches?age95():0u);
+}
+
+void command(const char* cmd) {
+  if (!strcmp(cmd,"cancel")) { bench.end(false); return; }
+  if (bench.player) return;
+  if (!strcmp(cmd,"status")) { status(); return; }
+  if (!strcmp(cmd,"bench")) { bench.start(); return; }
+  const size_t n=std::strlen(cmd);
+  const int arg=n?cmd[n-1]-'0':-1;
+  if (!strcmp(cmd,"rotate")) { fence(); app->rotate(); }
+  else if (!strcmp(cmd,"recover")) {
+    fence();
+    atlas::Input i;
+    i.recover=true;
+    app->world.step(i);
+  } else if (n==7 && !strncmp(cmd,"scene ",6) && arg>=0 && arg<atlas::Areas) {
+    fence(); app->world.jump(arg);
+  } else if (n==7 && !strncmp(cmd,"style ",6) && arg>=0 && arg<=2) {
+    app->style=atlas::Style(arg);
+  } else if (n==9 && !strncmp(cmd,"quality ",8) && arg>=0 && arg<=3) {
+    app->quality=atlas::Quality(arg);
+  } else { Serial.println("ERR command"); return; }
+  Serial.println("OK");
+}
+void receive() {
+  static char line[32];
+  static size_t n;
+  for (int budget=32; budget && Serial.available(); --budget) {
+    const int c=Serial.read();
+    if(c=='\r') continue;
+    if(c=='\n') {
+      if(n && n<sizeof line) { line[n]=0; command(line); }
+      n=0;
+      return;
+    }
+    if(c<32 || c>126) n=sizeof line;
+    else if(n<sizeof line) line[n++]=char(c);
+  }
+}
+}
+
+void setup() {
+  Serial.begin(115200);
+  pinMode(0,INPUT_PULLUP);
+  pinMode(21,OUTPUT);
+  digitalWrite(21,LOW);
+  for(int pin:{4,16,17}) { pinMode(pin,OUTPUT); digitalWrite(pin,HIGH); }
+  if (!atlas::initRenderer()) { Serial.println("ERR renderer memory"); return; }
+  if (!lcd.init()) { Serial.println("ERR display"); return; }
+  lcd.setRotation(5);
+  lcd.setColorDepth(16);
+  lcd.setSwapBytes(false);
+  lcd.initDMA();
+  lcd.fillScreen(TFT_BLACK);
+  if (lcd.width()!=320 || lcd.height()!=240) { Serial.println("ERR panel size"); return; }
+  touchBus.begin(25,39,32,33);
+  touchReady=touch.begin(touchBus);
+  touch.setRotation(0);
+  dma=static_cast<uint16_t*>(heap_caps_malloc(DmaPixels*2,MALLOC_CAP_DMA|MALLOC_CAP_INTERNAL));
+  app=new(std::nothrow) atlas::App;
+  if (!dma || !app) { Serial.println("ERR startup memory"); return; }
+  app->init(atlas::Style(ATLAS_MODE));
+  journal.begin(app->world);
+  ready=true;
+  lastRead=micros();
+  present();
+  digitalWrite(21,HIGH);
+  status();
+  lastUs=micros();
+}
+
+void loop() {
+  if (!ready) { delay(1000); return; }
+  receive();
+  acquire();
+  if (bench.player) {
+    if (count || last.down || !digitalRead(0)) bench.end(false);
+    else bench.run();
+  } else {
+    const bool measure=count && !fenced;
+    const uint32_t start=oldestSample;
+    dispatch();
+    uint32_t now=micros();
+    app->advance(now-lastUs);
+    lastUs=now;
+    present();
+    if (measure) {
+      uint32_t bin=(micros()-start)/2000;
+      ++inputAge[bin>255?255:bin];
+      ++batches;
+    }
+    journal.service(app->world);
+  }
+  delay(1);
+}

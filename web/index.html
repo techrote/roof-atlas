@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0c1014">
+<title>Roof Atlas · Eight connected worlds</title>
+<style>
+:root{color-scheme:dark;--paper:#f2f1e7;--mint:#90ecce;--gold:#fbc577;--muted:#a2b1b6;--rule:#2e393d;--panel:#161e22}
+*{box-sizing:border-box}
+body{margin:0;background:#0c1014;color:var(--paper);font:15px/1.48 system-ui,sans-serif}
+main,header,footer{width:min(1160px,94%);margin:auto}
+header,footer,.row,.tools,nav,.switches{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header,footer,.row{justify-content:space-between}
+header{padding:22px 0;border-bottom:1px solid var(--rule)}
+.brand{display:flex;align-items:center;gap:12px;font-weight:750;font-size:22px;letter-spacing:-.8px}
+svg{display:block}
+a{color:var(--mint);text-underline-offset:4px;text-decoration:none}
+a:hover{text-decoration:underline}
+nav{gap:22px;font-size:14px}
+.tag, .id, .meta, .detail, small{font:12px/1.6 ui-monospace,Consolas,monospace;letter-spacing:1px;text-transform:uppercase}
+.tag,.id{color:var(--mint)}
+.meta,small{color:var(--muted)}
+.layout>section,.layout>aside{min-width:0}.layout{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:36px;margin:28px 0 24px}
+h1{font-size:clamp(26px,3.2vw,41px);font-weight:600;line-height:1.1;letter-spacing:-1.3px;margin:4px 0 16px}
+h2{font-size:16px;font-weight:600;margin:0}
+button,select,input{border:1px solid #3a484e;border-radius:6px;color:inherit;background:var(--panel);padding:9px 12px;font:inherit;font-size:14px}
+button,select{cursor:pointer}
+button:hover{border-color:var(--mint);background:#23302f}
+button[aria-pressed=true]{background:var(--mint);color:#0c1b1b;border-color:var(--mint);font-weight:600}
+button:focus-visible,canvas:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+.stage{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);width:100%;place-items:center;position:relative;background:#06090c;overflow:hidden;border:1px solid var(--rule);border-radius:9px;aspect-ratio:4/3;max-height:69vh}
+canvas{display:block;min-width:0;min-height:0;image-rendering:pixelated;touch-action:none;cursor:crosshair;user-select:none;outline:none}
+.stage:fullscreen{border:0;background:#000;max-height:none}
+.tools{margin-top:12px;gap:8px}
+.tools button{flex:auto}
+aside{padding-top:2px}
+.block{padding:16px 0;border-bottom:1px solid var(--rule)}
+.block:first-child{padding-top:0}
+p{margin:8px 0;color:var(--muted);font-size:14px}
+.switches{gap:6px;margin-top:10px}
+.switches button{flex:1}
+#areas{margin-top:10px}
+#areas button{display:flex;align-items:center;text-align:left;background:transparent;gap:12px;border:none;border-radius:5px;width:100%;padding:8px 10px}
+#areas button:hover{background:var(--panel)}
+#areas button[aria-current=true]{background:#16332e;color:var(--mint)}
+.id{font-size:11px;min-width:18px}
+.progress{margin-left:auto;font:12px monospace;color:var(--muted)}
+.done{color:var(--gold)}
+#prompt{color:var(--gold);font:14px/1.5 system-ui,sans-serif;min-height:42px;margin-top:10px}
+footer{border-top:1px solid var(--rule);padding:18px 0 25px;color:var(--muted);font-size:13px}
+label{display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:14px}
+form{margin-top:12px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+input{max-width:106px}
+kbd{font:12px ui-monospace,monospace;color:var(--paper);padding:2px 5px;border-radius:3px;border:1px solid var(--rule);background:var(--panel)}
+details{font-size:14px;margin-top:12px}summary{cursor:pointer;color:var(--mint)}
+#status{position:absolute;color:var(--gold);pointer-events:none}
+#motion{font-size:12px;color:var(--muted)}
+#motion[aria-pressed=true]{color:#14211f}
+@media(max-width:850px){.layout{grid-template-columns:1fr;gap:16px;margin:18px 0}.stage{max-height:none}aside{display:grid;grid-template-columns:1fr 1fr;gap:22px}.block{padding-top:0;grid-column:1}.block:nth-child(2){grid-row:1/3;grid-column:2}}
+@media(max-width:580px){header{padding:12px 0}nav{gap:13px;font-size:13px}.brand{font-size:19px}aside{display:flex;flex-direction:column;gap:16px}.tools button{font-size:13px;padding:10px 7px}button,select{min-height:42px}.meta{font-size:10px}h1{margin-bottom:10px}.block:first-child{order:-1}.block:nth-child(2){order:2}.block:nth-child(3){order:3}#prompt{min-height:0}.layout{gap:20px}}
+</style>
+</head>
+<body>
+<header><div class="brand"><svg width="38" height="32" viewBox="0 0 38 32" aria-hidden="true" fill="none" stroke="#90ecce" stroke-width="2"><path d="M2 30V13L19 2l17 11v17M8 30V16l11-7 11 7v14M14 30V19l5-3 5 3v11"/><path stroke="#fbc577" d="M2 30h34"/></svg>Roof Atlas</div>
+<nav><a href="concept.html">Original concept</a><a href="https://github.com/techrote/roof-atlas/tree/main/docs/gallery">Gallery</a><a href="https://github.com/techrote/roof-atlas">GitHub ↗</a></nav></header>
+<main>
+<div class="layout"><section>
+<div class="row"><div class="tag" id="areaNo">Expedition 01 / 08</div><span class="meta" id="size">320 × 240</span></div>
+<h1 id="title">Resonance Hall</h1>
+<div class="stage" id="stage"><canvas tabindex="0" width="320" height="240" aria-label="Walkable world. Use arrow keys to walk and turn or drag inside the view."></canvas><div id="status">Loading the engine…</div></div>
+<div class="tools">
+<button data-cmd="3">Map</button><button data-cmd="2">Rotate</button><button data-cmd="5" id="pause">Pause</button><button data-cmd="4">Menu</button><button id="full">Full screen</button>
+</div>
+<div id="prompt" aria-live="polite"></div>
+<p><kbd>W</kbd> <kbd>S</kbd> Walk &nbsp; <kbd>A</kbd> <kbd>D</kbd> Turn &nbsp; <kbd>Q</kbd> <kbd>E</kbd> Strafe &nbsp; <kbd>↑</kbd> <kbd>↓</kbd> Look &nbsp; <kbd>Space</kbd> Use</p>
+<details><summary>Touch controls and shortcuts</summary>
+<p>Drag to walk and steer. Start a drag in the left fifth of the view to look up or down. Release to stop. Tap near a marked object to use it, or tap elsewhere to open the menu. A long press opens the menu near an object.</p>
+<p><kbd>M</kbd> Map &nbsp; <kbd>R</kbd> Rotate &nbsp; <kbd>P</kbd> Pause &nbsp; <kbd>C</kbd> Level view &nbsp; <kbd>Esc</kbd> Menu / back</p>
+<p>On the map your arrow is white, ladders are mint and other markers are gold. Only surveyed rooms appear. Recover returns you to your last safe landing.</p>
+</details>
+</section>
+<aside>
+<div class="block"><div class="row"><h2>Renderer</h2><button id="motion" data-cmd="6">Freeze art</button></div>
+<div class="switches" role="group" aria-label="Renderer"><button data-style="0">Stone</button><button data-style="1">Neon</button><button data-style="2" aria-pressed="true">Hybrid</button></div>
+</div>
+<div class="block"><div class="row"><h2>World atlas</h2><small id="visited"></small></div>
+<div id="areas"></div>
+<p>Choose any area to travel. Each holds two hidden archives. Gold marks a fully powered area.</p></div>
+<div class="block">
+<label>Sampling <select id="quality"><option>Auto settle</option><option>One third</option><option>Half</option><option selected>Native</option></select></label>
+<form id="seedForm"><label>Seed <input type="number" id="seed" min="0" max="2147483647" value="1" required></label><button>Load</button></form>
+<p id="saveInfo">Checkpoints save locally for each seed.</p>
+<div class="tools"><button data-cmd="9">Recover</button><button data-cmd="8">Level view</button></div>
+</div>
+</aside></div>
+</main>
+<footer><span>Roof Atlas 007 · Browser edition · Same C++ core as the CYD</span><a href="https://github.com/techrote/roof-atlas/blob/main/docs/worlds.md">Field guide ↗</a></footer>
+<!--engine-->
+<script>
+'use strict';
+(async()=>{
+ const core=await AtlasCore(), $=id=>document.getElementById(id), state=core._state;
+ const names=['Resonance Hall','Undercroft','Neon Metropolis','The Crossing','Topology Gardens','The Loom','Resonant Garden','The Convergence'];
+ const hints=['Walk around the ring. Find the gold ladder on the far left and cross the bridge to power the organ.',
+ 'Explore the lower passages. Three mechanisms restore the old cavern.',
+ 'Search the side streets and the elevated skyline for a way up.',
+ 'Follow the arches to the suspended walkway. Look back at the stepped monument.',
+ 'Circle the ribbon to see how the two surfaces join.',
+ 'Walk beneath the woven ribbons and look for a way up.',
+ 'Search both levels of the garden for flickering archive markers.',
+ 'Trace the luminous edges to the upper gallery and its power switch.'];
+ const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d',{alpha:false});
+ let image,down=null,last=performance.now(),revision=-1,dirty=true,saveKey='',prior='',storage=true;
+ const keys=new Set();
+ function fit(){
+   let w=state(2),h=76800/w;
+   const s=Math.min($('stage').clientWidth/w,$('stage').clientHeight/h);
+   canvas.style.width=Math.floor(w*s)+'px';canvas.style.height=Math.floor(h*s)+'px';
+   if(!image||canvas.width!==w){canvas.width=w;canvas.height=h;image=ctx.createImageData(w,h)}
+ }
+ function start(seed){
+   saveKey='roof-atlas.007.'+seed;core._start(seed);$('seed').value=seed;
+   try{
+     const data=JSON.parse(localStorage.getItem(saveKey));
+     if(Array.isArray(data)&&data.length===128){
+       core.HEAPU8.set(data,core._save());
+       if(!core._restore()||state(14)!==seed)core._start(seed);
+     }
+   }catch(e){storage=false}
+   revision=-1;prior='';dirty=true;keys.clear();down=null;fit();
+ }
+ function save(){
+   if(revision===state(8))return;
+   revision=state(8);let ptr=core._save();
+   try{
+     if(storage){
+       localStorage.setItem(saveKey,JSON.stringify(Array.from(core.HEAPU8.subarray(ptr,ptr+128))));
+       localStorage.setItem('roof-atlas.last',String(state(14)));
+     }
+   }catch(e){storage=false}
+   if(!storage)$('saveInfo').textContent='Storage unavailable. Progress lasts for this visit.';
+ }
+ const areas=names.map((name,i)=>{
+   const b=document.createElement('button');
+   b.innerHTML='<span class="id">0'+(i+1)+'</span>'+name+'<span class="progress"></span>';
+   b.onclick=()=>command(0,i);$('areas').appendChild(b);return b;
+ });
+ function sync(){
+   const stamp=[0,1,2,3,4,5,6,7,8,11,15].map(state).join(',');
+   if(prior===stamp)return;prior=stamp;
+   let index=state(0);fit();
+   $('title').textContent=names[index];$('areaNo').textContent='Expedition 0'+(index+1)+' / 08';
+   $('size').textContent=canvas.width+' × '+canvas.height+' · RGB565';
+   $('pause').textContent=state(5)?'Resume':'Pause';$('motion').textContent=state(6)?'Freeze art':'Animate art';
+   $('quality').selectedIndex=state(7);
+   $('visited').textContent=state(10).toString(2).split('1').length-1+' visited';
+   areas.forEach((b,i)=>{
+     const p=state(20+i),counts=(p&1)+((p>>1)&1);
+     b.setAttribute('aria-current',String(index===i));
+     const el=b.querySelector('span.progress');el.textContent=counts+'/2';el.classList.toggle('done',(p>>2)===(i===1?7:1));
+   });
+   document.querySelectorAll('[data-style]').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.style===state(1))));
+   $('prompt').textContent=state(3)?'Survey map · Tap to return.':state(4)?'Menu · Select an entry in the view.':state(5)?'Paused.':state(15)?'Climbing…':
+    ['', 'Ladder · Tap or press Space to climb.', 'Mechanism · Tap or press Space to restore power.', 'Portal · Tap or press Space to travel.'][state(11)]||hints[index];
+ }
+ function command(cmd,arg=0){
+   core._command(cmd,arg);keys.clear();down=null;dirty=true;sync();
+ }
+ document.querySelectorAll('[data-cmd]').forEach(b=>b.onclick=()=>command(+b.dataset.cmd));
+ document.querySelectorAll('[data-style]').forEach(b=>b.onclick=()=>command(1,+b.dataset.style));
+ $('quality').onchange=e=>command(7,e.target.selectedIndex);
+ $('seedForm').onsubmit=e=>{e.preventDefault();start(+$('seed').value);$('seed').blur()};
+ $('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():$('stage').requestFullscreen();
+ if(!$('stage').requestFullscreen)$('full').hidden=true;
+ new ResizeObserver(fit).observe($('stage'));
+ function contact(e,held){
+   const r=canvas.getBoundingClientRect();
+   core._pointer(held,(e.clientX-r.left)*canvas.width/r.width,(e.clientY-r.top)*canvas.height/r.height);dirty=true;
+ }
+ canvas.onpointerdown=e=>{if(down!==null)return;down=e.pointerId;canvas.setPointerCapture(down);contact(e,1)};
+ canvas.onpointermove=e=>{if(down===e.pointerId)contact(e,1)};
+ canvas.onpointerup=e=>{if(down===e.pointerId){down=null;contact(e,0)}};
+ canvas.onpointercancel=()=>command(-1);
+ canvas.oncontextmenu=e=>e.preventDefault();
+ const move=['KeyW','KeyA','KeyS','KeyD','KeyQ','KeyE','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'];
+ const actions={KeyM:3,KeyP:5,KeyR:2,KeyC:8,Space:10,Escape:4};
+ addEventListener('keydown',e=>{
+   if(e.ctrlKey||e.metaKey||e.altKey||/INPUT|SELECT/.test(e.target.tagName))return;
+   if(move.includes(e.code)){keys.add(e.code);e.preventDefault()}
+   if(e.code in actions){
+     if(e.code==='Space'&&e.target.tagName==='BUTTON'&&e.target.matches(':focus-visible'))return;
+     e.preventDefault();if(!e.repeat)command(e.code==='Escape'&&state(3)?3:actions[e.code]);
+   }
+ });
+ addEventListener('keyup',e=>keys.delete(e.code));
+ addEventListener('blur',()=>command(-1));
+ document.onvisibilitychange=()=>{last=performance.now();command(-1)};
+ function draw(t){
+   if(!document.hidden&&(dirty||t-last>=1000/60-1)){
+     const us=Math.max(0,Math.min(200000,Math.round((t-last)*1000)));last=t;dirty=false;
+     const hit=k=>Number(keys.has(k));
+     let j=core._frame(us,hit('KeyW')-hit('KeyS'),hit('KeyD')-hit('KeyA')+hit('ArrowRight')-hit('ArrowLeft'),hit('KeyE')-hit('KeyQ'),hit('ArrowUp')-hit('ArrowDown'))>>1;
+     sync();save();
+     const data=image.data,buf=core.HEAPU16;
+     for(let i=0;i<data.length;i+=4){
+       const pixel=buf[j++];
+       data[i]=(pixel>>11)*255/31;data[i+1]=((pixel>>5)&63)*255/63;data[i+2]=(pixel&31)*255/31;data[i+3]=255;
+     }
+     ctx.putImageData(image,0,0);
+   }
+   requestAnimationFrame(draw);
+ }
+ let seed=1;try{const k=localStorage.getItem('roof-atlas.last');if(k!==null&&/^\d{1,10}$/.test(k)&&+k<=2147483647)seed=+k}catch(e){}
+ start(seed);$('status').hidden=true;requestAnimationFrame(draw);
+})().catch(e=>{document.getElementById('status').textContent='Unable to load the engine.';console.error(e)});
+</script>
+</body>
+</html>

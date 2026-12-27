@@ -1,6 +1,6 @@
 # Classic CYD firmware
 
-**Status** · Development firmware for the ESP32-2432S028R with a 320 × 240 ILI9341 and XPT2046 resistive touch. [Physical measurements for 007](COM14-007.md) cover Hybrid startup, all three styles in both orientations and a live 30-minute COM14 run. The two alternative startup binaries have offline package checks. The earlier WANDERER and VISI0NS measurements belong to different firmware.
+**Status** · 008 development firmware for the ESP32-2432S028R with a 320 × 240 ILI9341 and XPT2046 resistive touch. [Physical measurements for 007](COM14-007.md) cover Hybrid startup, all three styles in both orientations and a live 30-minute COM14 run. All three 008 variants have offline package checks only. Physical 008 frame timing, NVS migration, endurance and touch tests remain open. The earlier WANDERER and VISI0NS measurements belong to different firmware.
 
 ## Choose a build
 
@@ -77,7 +77,7 @@ The [pin mapping](../src/cyd.cpp) follows the [WANDERER 006 board](https://githu
 
 The firmware uses a single continuous LCD window. It byte-swaps each RGB565 block into a 5,120-byte DMA staging buffer after waiting for the prior transfer. The renderer can prepare the next strip while the LCD consumes this one. Touch sampling between strips preserves press and release edges while coalescing adjacent movements. Overflow cancels the held input and fences until release. Rotation also fences stale input. The render workspace, player state and staging buffer occupy internal heap, in addition to PlatformIO's static RAM figure.
 
-Progress saves in the isolated NVS namespace `roof-atlas-v1`. A revision change starts a two-second settle period. The game defers writes while climbing and skips identical checkpoints. A successful write requires reading back the alternating record, verifying the sequence and checksum, and comparing the bytes. The previous valid record remains available during the write. The minimum retry interval is five seconds. Boot prefers the newest valid record and checks the saved world position before accepting it. Monitor `pending` and `writes` before disconnecting power during testing.
+008 writes to the NVS namespace `roof-atlas-v2`. When both new slots are absent and the previous NVS partition is intact, the boot reader tries the original `roof-atlas-v1` records read-only. Returning to 007 then resumes its old checkpoint. A full image erases both namespaces. A revision change starts a two-second settle period. The game defers writes while climbing and skips identical checkpoints. A successful write requires reading back the alternating record, verifying the sequence and checksum, and comparing the bytes. The previous valid record remains available during the write. The minimum retry interval is five seconds. Boot prefers the newest valid record and checks the saved world position before accepting it. Monitor `pending` and `writes` before disconnecting power during testing.
 
 ## Serial bench
 
@@ -96,11 +96,13 @@ Use 115200 baud and send one ASCII command per line. A serial terminal may reset
 
 The benchmark creates a separate temporary player with the current seed, area, style, quality and orientation. It leaves the active campaign and NVS alone. Six fixed ticks precede each frame. Auto uses a fixed tier schedule for comparisons, including half-resolution frames 31 and 60 before settling. Other qualities stay fixed. The firmware suppresses status traffic while timing. It reports all 70 render durations in microseconds on completion. Each duration includes drawing, touch sampling and DMA completion. It excludes simulation and the interframe yield. Use a common board, clock, seed, scene and matching camera inputs when comparing builds. These numbers cannot establish optical panel cadence.
 
+008 adds numeric `edition` and `seed` fields to status and benchmark replies. Status reports active overlays, awakened moons and alignment. The benchmark reports per-run overflows. It stages a fresh district entry even if the live player is on the roof.
+
 The status counters distinguish skipped simulation ticks, input queue losses and renderer capacity overflows. `input_p95_ms` is the two-millisecond histogram upper bound from the first touch sample of each dispatched batch to completion of its next LCD transfer, across the session. Zero means no samples, or a p95 of at least 510 ms when `batches` is nonzero. It excludes physical sensor delay and panel scanout. Compare unpolled runs with separately logged status polling.
 
 ### Parallel sweeps
 
-The [sweep runner](../tools/sweep.py) drives the resident benchmark on one or two running 007 boards. Install pyserial in your Python environment, close other serial clients and check the ports first. Use the same area, seed and board configuration on both. Leave both in the live scene with the menu and map closed. Avoid touching either panel during the sweep.
+The [sweep runner](../tools/sweep.py) compares one or two already-running 007 or 008 boards. Close other serial clients. Use the same seed, area, orientation and board configuration on both. Leave the live scene visible with all overlays closed. Keep the panels untouched while timing. Substitute your ports in the examples.
 
 ~~~sh
 python -m pip install pyserial
@@ -108,11 +110,13 @@ python tools/sweep.py --ports COM14 COM19 --out build/pair-landscape
 python tools/sweep.py --ports COM14 COM19 --styles hybrid neon --qualities auto third --cross --out build/pair-cross
 ~~~
 
-Use only one port for a single-board matrix. Each style or quality list can select a subset. The default schedule compares the first cell on both boards and divides the remaining combinations between them. Use `--cross` to run the whole selection on both boards in different orders after the common baseline. This checks for device effects before attributing small differences to a rendering change.
+Use **`--cross` for 007 versus 008**. Both workers run every selected style and quality. The first combination is shared, then the remaining order is reversed for board 2. The default schedule shares only the first combination and splits the rest. One port runs the entire selection alone. For a small difference, repeat with the editions on opposite boards before attributing it to firmware.
 
-The script checks the running build family, touch, NVS, area and orientation before the sweep. The status protocol does not expose a seed, commit or board identity. Record those separately and compare like-for-like. Each port gets its own worker and result file in argument order. Inspect the shared baseline before combining results. A fresh output directory is required. Keep local JSONL files private and publish only the reviewed measurements.
+After a successful run, `summary.json` lists boards by port argument order. 008 reports its edition and seed. An absent edition field is treated as 007 and marked inferred. Known seeds must agree. When 007 cannot report a seed, `seed_check` is `unknown`. Confirm that seed independently before relying on the comparison.
 
-The runner does not flash, jump between scenes or command a reset. It attempts to restore each board's starting style and quality even on cancellation. A disconnect may prevent restoration. Run `python tests/test_sweep.py` to check scheduling and cancellation offline.
+Each cell reports the first render in microseconds, full 70-frame FPS, then FPS, nearest-rank p95 and maximum duration for the other 69 frames. Paired rows compare corresponding cells. The reference is 007 for mixed editions or board 1 for equal editions. Time deltas subtract the reference from the candidate. Positive warm FPS change means the candidate rendered faster.
+
+The runner checks touch, storage and settings, rejects interrupted passes, input loss and increases in cumulative overflow counters, and checks 008's per-run overflows. On cancellation both workers stop and attempt to restore the previous style and quality. A disconnect may prevent restoration. No reboot, flash or scene change is requested. Use a fresh output directory and keep the numbered JSONL timing records private. Neither the records nor the summary include port names or hardware identifiers. Run `python tests/test_sweep.py` for offline checks.
 
 ### Remaining physical checks
 

@@ -1,8 +1,30 @@
 # Field gallery
 
-[Play the explorer](https://techrote.github.io/roof-atlas/) · [Original concept](https://techrote.github.io/roof-atlas/concept.html) · [Capture manifest](manifest.json)
+[Play the explorer](https://techrote.github.io/roof-atlas/) · [Visit the Orrery](https://techrote.github.io/roof-atlas/#orrery) · [Original concept](https://techrote.github.io/roof-atlas/concept.html) · [Capture manifest](manifest.json)
 
 These are software renders from the native C++ engine with seed 1 and native sampling. Each style uses the same world state and camera in its row. All stills preserve the RGB565 output as PNG. The motion sample uses a GIF palette and a fixed playback clock. None of these are photographs or CYD timing results.
+
+The roof views use staged checkpoints. The last stage performs the same Conduct action as a player. Compare the well before and after to see the new glass floor over the Hall.
+
+## The Orrery
+
+| View | Stone | Neon | Hybrid |
+|---|---|---|---|
+| First moon | ![First moon, Stone](first-moon-stone.png) | ![First moon, Neon](first-moon-neon.png) | ![First moon, Hybrid](first-moon-hybrid.png) |
+| Four moons | ![Four moons, Stone](four-moons-stone.png) | ![Four moons, Neon](four-moons-neon.png) | ![Four moons, Hybrid](four-moons-hybrid.png) |
+| Eight moons | ![Eight moons, Stone](eight-moons-stone.png) | ![Eight moons, Neon](eight-moons-neon.png) | ![Eight moons, Hybrid](eight-moons-hybrid.png) |
+| Finale | ![Finale, Stone](finale-stone.png) | ![Finale, Neon](finale-neon.png) | ![Finale, Hybrid](finale-hybrid.png) |
+| Open well | ![Open well, Stone](open-well-stone.png) | ![Open well, Neon](open-well-neon.png) | ![Open well, Hybrid](open-well-hybrid.png) |
+| Glass walk | ![Glass walk, Stone](glass-walk-stone.png) | ![Glass walk, Neon](glass-walk-neon.png) | ![Glass walk, Hybrid](glass-walk-hybrid.png) |
+| Finale | ![Finale, Stone](finale-stone-p.png) | ![Finale, Neon](finale-neon-p.png) | ![Finale, Hybrid](finale-hybrid-p.png) |
+
+## Expedition tools
+
+| Journal | Atlas | Roof survey |
+|---|---|---|
+| ![journal](journal.png) | ![atlas](atlas.png) | ![map](map.png) |
+
+The chart uses the native host’s full reveal option. During a walk, each floor appears as you survey it.
 
 ## Resonance Hall in motion
 

@@ -1,6 +1,9 @@
 """Playwright smoke tests. Run after building dist/web or pass a public directory URL."""
 import os
 import sys
+import json
+import struct
+import zlib
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
@@ -28,6 +31,45 @@ with sync_playwright() as pw:
     fits()
     choose('#motion')
     first = data()
+    def storage():
+        return page.evaluate("Object.fromEntries(Object.entries(localStorage).filter(([key])=>key.startsWith('roof-atlas.')))")
+    def tap(x,y):
+        canvas.scroll_into_view_if_needed()
+        r=canvas.bounding_box()
+        page.mouse.click(r['x']+x*r['width'],r['y']+y*r['height'])
+        page.wait_for_timeout(150)
+    def journal():
+        page.keyboard.press('j')
+        page.wait_for_timeout(140)
+        assert page.locator('[data-cmd="11"]').get_attribute('aria-pressed')=='true'
+        assert 'Atlas opens' in page.locator('#prompt').inner_text()
+        tap(.16,.91)
+        assert 'Choose a district' in page.locator('#prompt').inner_text()
+        tap(.73,.21)
+        assert 'Atlas opens' in page.locator('#prompt').inner_text()
+        page.keyboard.press('Escape')
+        page.wait_for_timeout(140)
+        assert page.locator('[data-cmd="11"]').get_attribute('aria-pressed')=='false'
+    journal()
+    assert data()==first
+    saved=storage()
+    choose('#trip')
+    assert page.locator('h1').inner_text()=='The Orrery'
+    shots=set()
+    for stage in (1,4,8):
+        choose(f'[data-stage="{stage}"]')
+        assert page.locator('#moons .on').count()==stage
+        shots.add(data())
+    assert len(shots)==3
+    page.keyboard.press('Space')
+    page.wait_for_function("document.querySelector('#score').textContent==='Orrery aligned'")
+    assert data() not in shots
+    choose('[data-cmd="2"]')
+    journal()
+    choose('#areas button:nth-child(5)')
+    assert saved==storage()
+    choose('#trip')
+    assert saved==storage() and first==data() and canvas.get_attribute('width')=='320'
     page.keyboard.down('d')
     page.wait_for_timeout(400)
     page.keyboard.up('d')
@@ -70,6 +112,42 @@ with sync_playwright() as pw:
     page.mouse.up()
     page.wait_for_timeout(150)
     assert before!=data()
+    # Import the prior edition's independently encoded RAT7 record only once.
+    legacy=bytearray(128)
+    struct.pack_into('<4sBBBBI',legacy,0,b'RAT7',1,0,1,0,93)
+    legacy[12]=1
+    legacy[20]=3
+    struct.pack_into('<5f',legacy,28,16.5,1,12.5,0,.3)
+    struct.pack_into('<I',legacy,124,zlib.crc32(legacy[:124]))
+    previous=json.dumps(list(legacy))
+    page.evaluate("s=>localStorage.setItem('roof-atlas.007.93',s)",previous)
+    page.locator('#seed').fill('93')
+    choose('#seedForm button')
+    assert page.locator('#moons .on').count()==1
+    choose('#areas button:nth-child(2)')
+    assert storage()['roof-atlas.007.93']==previous
+    page.reload()
+    page.wait_for_function("document.querySelector('h1').textContent==='Undercroft'")
+    saved=storage()
+    page.goto(base+'/index.html#orrery')
+    page.reload()
+    page.wait_for_function("document.querySelector('h1').textContent==='The Orrery'")
+    for width in (320,390,820,1200):
+        page.set_viewport_size({'width':width,'height':880})
+        page.wait_for_timeout(150)
+        fits()
+    choose('[data-stage="9"]')
+    assert page.locator('#score').text_content()=='Orrery aligned'
+    choose('#trip')
+    assert saved==storage() and page.locator('h1').inner_text()=='Undercroft' and '#' not in page.url
+    # A fresh visitor can sample the roof without creating a save.
+    guest=browser.new_page()
+    guest.goto(base+'/index.html#orrery')
+    guest.wait_for_function("document.querySelector('h1').textContent==='The Orrery'")
+    guest.keyboard.press('Space')
+    guest.wait_for_function("document.querySelector('#score').textContent==='Orrery aligned'")
+    assert guest.evaluate('localStorage.length')==0
+    guest.close()
     choose('a[href="concept.html"]')
     assert page.url.endswith('concept.html')
     combinations=set()
@@ -86,5 +164,5 @@ with sync_playwright() as pw:
     page.locator('a[href="index.html"]').first.click()
     page.locator('#status').wait_for(state='hidden')
     assert not errors, errors
-    print('PASS: eight areas, save/reload, seed, three styles, rotation, map, keyboard, pointer, responsive layout, 36 concept selections and return')
+    print('PASS: eight areas, 007 import, 008 save/reload, Orrery preview isolation, finale, journals, rotation, map, keyboard, pointer, layout, 36 concept selections and return')
     browser.close()

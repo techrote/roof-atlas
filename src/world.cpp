@@ -228,6 +228,63 @@ struct Builder {
     art(Organ,22.5f,6.8f,12.5f,1.15f);
   }
 
+  // The Hall's ribs part above the gallery. Keep every edit above head
+  // height on floor 5 so a returning 007 player always has a safe landing.
+  void orrery(){
+    carve(6,8,6,26,11,29);
+    // An octagonal observation walk surrounds an open light well. Walking
+    // round it brings the instrument into profile above the older torus.
+    for(int z=9;z<=29;z++)for(int x=6;x<=26;x++){
+      const int dx=std::abs(x-16),dz=std::abs(z-19);
+      const int outer=std::max(std::max(dx,dz),(2*(dx+dz)+2)/3);
+      if(outer>10)continue;
+      if(outer<=4&&!w.finale)continue;
+      const auto trim=w.finale?Power:Brass;
+      set(x,8,z,outer==10||outer==5?trim:
+          outer<=4?Glass:dx==0||dz==0?Path:Dark);
+    }
+    // Raised central spindle, two split galleries and the entry ramp.
+    box(15,8,18,17,8,20,Brass);
+    box(15,9,18,17,9,20,w.finale?Power:Rib);
+    box(14,8,8,23,8,10,Rib);
+    box(16,8,9,22,8,9,Power);
+    for(int x:{10,22}){
+      box(x,8,26,x,8,28,Rib);
+      box(x-1,8,28,x+1,8,29,Glass);
+      box(x-1,9,29,x-1,11,29,Brass);
+      box(x+1,9,29,x+1,11,29,Brass);
+      box(x,11,29,x,11,29,Power);
+    }
+    for(int x:{6,26})for(int z:{15,23}){
+      box(x,9,z,x,11,z,Rib);
+      set(x,10,z,Power);
+    }
+
+    // One physical resonator per district, clockwise from due north.
+    // An attuned district changes both the stone and the suspended art.
+    constexpr int posts[Areas][2]={
+      {16,27},{21,25},{24,19},{21,13},{16,11},{11,13},{8,19},{11,25}
+    };
+    for(int i=0;i<Areas;i++){
+      const int x=posts[i][0],z=posts[i][1];
+      const bool lit=w.attuned(i);
+      set(x,9,z,lit?Power:Dormant);
+      set(x,8,z,lit?Brass:Rib);
+      for(int k:{-1,1}){
+        set(x+k,8,z,lit?Glass:Copper);
+        set(x,8,z+k,lit?Glass:Copper);
+      }
+    }
+    set(16,9,14,w.finale?Glass:w.harmonies()==Areas?Power:Dormant);
+    at(Conduct,16.5f,9,14.5f,0);
+    art(Orrery,16.5f,12.1f,19.5f,3.2f);
+    // A lift occupies the aperture at the southern edge of the organ deck.
+    // Support for this single cell is provided by the platform, like a ladder.
+    set(22,4,9,Power);
+    set(22,8,9,Air);
+    at(Lift,22.5f,5,9.5f,0);
+  }
+
   void metropolis(){
     // The city blocks remain outside the ladder and gallery landing.
     for(int z:{8,13,19,26})for(int x:{6,24}){
@@ -367,6 +424,7 @@ struct Builder {
     box(15,1,18,17,1,18,w.restored[w.area]?Power:Brass);
     upperRoute();
     if(w.restored[w.area])box(16,0,3,16,0,12,Power);
+    if(w.area==0&&w.attuned(0))orrery();
   }
 };
 
@@ -375,11 +433,14 @@ const Trigger* nearest(const World& w) {
   float best=100;
   for(int i=0;i<w.triggerCount;i++){
     const auto& t=w.triggers[i];
-    if(t.kind==Archive)continue;
+    if(t.kind==Archive||(t.kind==Conduct&&w.finale))continue;
     if(t.kind==Switch&&(w.restored[w.area]&(1u<<t.id)))continue;
-    if(t.kind!=Ladder&&std::abs(w.feet-t.pos.y)>.01f)continue;
+    const bool vertical=t.kind==Ladder||t.kind==Lift;
+    if(vertical){
+      if(w.feet<t.pos.y||w.feet>t.pos.y+4)continue;
+    }else if(std::abs(w.feet-t.pos.y)>.01f)continue;
     float d=d2(w.x,w.z,t.pos);
-    const float reach=t.kind==Ladder?1.1f:t.kind==Switch?1.65f:1.25f;
+    const float reach=vertical?1.1f:t.kind==Switch||t.kind==Conduct?1.65f:1.25f;
     if(d<best&&d<reach*reach){
       const int x=int((w.x+t.pos.x)*.5f),z=int((w.z+t.pos.z)*.5f);
       if((x!=int(t.pos.x)||z!=int(t.pos.z))&&w.cell(x,int(w.feet),z))continue;
@@ -395,7 +456,7 @@ void survey(World& w){
   // wall stays hidden even if the other side lies inside the search radius.
   if(w.climbing)return;
   int cx=int(w.x),cz=int(w.z),level=int(w.feet);
-  auto* bits=w.seen[level==5];
+  auto* bits=w.seen[(level-1)/4];
   for(int j=-4;j<=4;j++)for(int i=-4;i<=4;i++){
     int x=cx+i,z=cz+j;
     if(unsigned(x)>=32||unsigned(z)>=32||i*i+j*j>16)continue;
@@ -442,8 +503,9 @@ void arrive(World& w,int area,int from){
 void interact(World& w,const Trigger& t){
   switch(t.kind){
     case Ladder:
+    case Lift:
       if(w.climbing){
-        w.climbTo=w.climbTo==5?1:5;
+        w.climbTo=w.climbTo==t.pos.y?t.pos.y+4:t.pos.y;
         break;
       }
       // The body must fit along the approach to the shaft center.
@@ -452,16 +514,27 @@ void interact(World& w,const Trigger& t){
         if(!w.stand(x,w.feet,z)){notify(w,"Move closer");return;}
       }
       w.x=t.pos.x;w.z=t.pos.z;w.speed=0;
-      w.climbTo=w.feet==1?5:1;
+      w.climbTo=w.feet==t.pos.y?t.pos.y+4:t.pos.y;
       w.climbing=true;
       break;
     case Switch:
       w.restored[w.area]|=uint8_t(1u<<t.id);
       w.rebuild();
       w.checkpoint();
-      if(w.area!=1)notify(w,"Return gate open");
+      if(!w.area&&w.attuned(0))notify(w,"Orrery lift online");
+      else if(w.area!=1)notify(w,"Return gate open");
       else if(w.restored[1]==7)notify(w,"Undercroft restored");
       else notify(w,"Relay active");
+      break;
+    case Conduct:
+      if(w.harmonies()!=Areas){
+        notify(w,"Attune all 8 districts");
+        return;
+      }
+      w.finale=true;
+      w.rebuild();
+      w.checkpoint();
+      notify(w,"Orrery aligned");
       break;
     case Exit:
       arrive(w,t.id,w.area);
@@ -486,6 +559,17 @@ template<class T> void write(uint8_t* p,T v){std::memcpy(p,&v,sizeof(v));}
 
 const char* areaName(int area){return unsigned(area)<Areas?names[area]:"Unknown";}
 
+bool World::attuned(int district)const{
+  return unsigned(district)<Areas&&discovered[district]==3&&
+         restored[district]==(district==1?7:1);
+}
+
+int World::harmonies()const{
+  int total=0;
+  for(int i=0;i<Areas;i++)total+=attuned(i);
+  return total;
+}
+
 void World::rebuild(){
   featureCount=triggerCount=0;
   Builder{*this,seed^(0x9e3779b9u*(uint32_t(area)+1))}.build();
@@ -493,7 +577,7 @@ void World::rebuild(){
 }
 
 void World::init(uint32_t newSeed){
-  tick=0;contacts=0;visited=0;seed=newSeed;
+  tick=0;contacts=0;visited=0;seed=newSeed;finale=false;
   std::memset(restored,0,sizeof(restored));
   std::memset(discovered,0,sizeof(discovered));
   jump(0);
@@ -519,6 +603,9 @@ Use World::nearby()const{
 bool World::stand(float px,float py,float pz,bool support)const{
   if(!std::isfinite(px)||!std::isfinite(py)||!std::isfinite(pz)||
      px<radius||pz<radius||px>=32-radius||pz>=32-radius||py<1||py+body>=12)return false;
+  // The exterior perimeter wall also tops out at nine. It cannot be reached
+  // from the roof walk and must not become a loadable island.
+  if(support&&py==9&&(area!=0||!attuned(0)||px<6||px>=27||pz<8||pz>=30))return false;
   for(int i:{-1,1})for(int j:{-1,1}){
     int cx=int(px+i*radius),cz=int(pz+j*radius);
     for(int y=int(py+.001f);y<=int(py+body-.001f);y++)if(cell(cx,y,cz))return false;
@@ -526,7 +613,8 @@ bool World::stand(float px,float py,float pz,bool support)const{
       bool ladder=false;
       for(int k=0;k<triggerCount;k++){
         const Trigger& t=triggers[k];
-        if(t.kind==Ladder&&int(t.pos.x)==cx&&int(t.pos.z)==cz){ladder=true;break;}
+        if((t.kind==Ladder||t.kind==Lift)&&py==t.pos.y+4&&
+           int(t.pos.x)==cx&&int(t.pos.z)==cz){ladder=true;break;}
       }
       if(!ladder)return false;
     }
@@ -552,7 +640,11 @@ void World::step(Input input){
       returnSafe(*this);notify(*this,"Blocked ladder");return;
     }
     feet=next;
-    if(feet==climbTo){climbing=false;checkpoint();survey(*this);}
+    if(feet==climbTo){
+      climbing=false;
+      if(feet==9){yaw=-.54f;pitch=.13f;}
+      checkpoint();survey(*this);
+    }
     return;
   }
 
@@ -579,7 +671,8 @@ void World::step(Input input){
     if(d2(x,z,t.pos)<1.2f*1.2f){
       discovered[area]|=uint8_t(1u<<t.id);
       rebuild();++revision;
-      notify(*this,discovered[area]==3?"Archives complete":"Archive found");
+      notify(*this,!area&&attuned(0)?"Orrery lift online":
+             discovered[area]==3?"Archives complete":"Archive found");
     }
   }
 }
@@ -592,30 +685,34 @@ void World::save(uint8_t out[SaveSize])const{
   std::memcpy(out+12,restored,Areas);std::memcpy(out+20,discovered,Areas);
   write(out+28,safe.x);write(out+32,safe.y);write(out+36,safe.z);
   write(out+40,safeYaw);write(out+44,safePitch);
+  out[48]=uint8_t(finale);
   write(out+SaveSize-4,checksum(out));
 }
 
 bool World::load(const uint8_t in[SaveSize]){
   if(std::memcmp(in,"RAT7",4)||in[4]!=1||in[5]>=Areas||!(in[6]&(1u<<in[5]))||
      in[7]||checksum(in)!=read<uint32_t>(in+SaveSize-4))return false;
-  for(int i=48;i<SaveSize-4;i++)if(in[i])return false;
+  if(in[48]>1)return false;
+  for(int i=49;i<SaveSize-4;i++)if(in[i])return false;
   for(int i=0;i<Areas;i++){
     if(in[12+i]>(i==1?7:1)||in[20+i]>3)return false;
     if(!(in[6]&(1u<<i))&&(in[12+i]||in[20+i]))return false;
   }
   Vec pose{read<float>(in+28),read<float>(in+32),read<float>(in+36)};
   float angle=read<float>(in+40),tilt=read<float>(in+44);
-  if((pose.y!=1&&pose.y!=5)||!(std::abs(angle)<=pi)||!(std::abs(tilt)<=.75f))return false;
+  if((pose.y!=1&&pose.y!=5&&pose.y!=9)||!(std::abs(angle)<=pi)||!(std::abs(tilt)<=.75f))return false;
   // Verify the collision volume before replacing the active session. Keep
   // just the recipe in reserve, never a second 6 KiB map on the stack.
-  auto oldArea=area;auto oldSeed=seed;
+  auto oldArea=area;auto oldSeed=seed;bool oldFinale=finale;
   uint8_t oldFlags[2*Areas];
   std::memcpy(oldFlags,restored,Areas);std::memcpy(oldFlags+Areas,discovered,Areas);
   area=in[5];seed=read<uint32_t>(in+8);
   std::memcpy(restored,in+12,Areas);std::memcpy(discovered,in+20,Areas);
+  finale=in[48]!=0;
   rebuild();
-  if(!stand(pose.x,pose.y,pose.z)){
-    area=oldArea;seed=oldSeed;
+  if((pose.y==9&&(area!=0||!attuned(0)))||(finale&&harmonies()!=Areas)||
+     !stand(pose.x,pose.y,pose.z)){
+    area=oldArea;seed=oldSeed;finale=oldFinale;
     std::memcpy(restored,oldFlags,Areas);std::memcpy(discovered,oldFlags+Areas,Areas);
     rebuild();return false;
   }

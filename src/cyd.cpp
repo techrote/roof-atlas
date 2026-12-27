@@ -81,18 +81,23 @@ class Journal {
   uint8_t last[atlas::SaveSize]{};
 
   const char* key(int i) { return i ? "save-b" : "save-a"; }
-  bool read(int i, Record& r) {
-    return nvs.getBytesLength(key(i)) == sizeof r &&
-           nvs.getBytes(key(i), &r, sizeof r) == sizeof r && r.checksum == r.crc();
+  bool read(Preferences& store,int i,Record& r) {
+    return store.getBytesLength(key(i)) == sizeof r &&
+           store.getBytes(key(i), &r, sizeof r) == sizeof r && r.checksum == r.crc();
   }
 public:
   uint32_t writes=0, errors=0;
   bool mounted=false, restored=false, pending=false;
   void begin(atlas::World& w) {
-    mounted = nvs.begin("roof-atlas-v1", false);
+    mounted = nvs.begin("roof-atlas-v2", false);
     if (!mounted) { ++errors; return; }
+    // A downgrade must still see both original 007 slots. An empty 008
+    // namespace imports the latest valid old checkpoint read-only.
+    Preferences old;
+    const bool migrate=!nvs.isKey(key(0))&&!nvs.isKey(key(1))&&old.begin("roof-atlas-v1",true);
+    Preferences& source=migrate?old:nvs;
     Record slots[2]{};
-    bool ok[2]={read(0, slots[0]), read(1, slots[1])};
+    bool ok[2]={read(source,0,slots[0]),read(source,1,slots[1])};
     int first = ok[1] && (!ok[0] || int32_t(slots[1].seq-slots[0].seq)>0) ? 1 : 0;
     for(int n=0; n<2; ++n) {
       int i = first ^ n;
@@ -102,8 +107,9 @@ public:
         restored=true;
         break;
       }
-      if(nvs.getBytesLength(key(i))) ++errors;
+      if(source.getBytesLength(key(i))) ++errors;
     }
+    if(migrate)old.end();
     revision=w.revision;
     w.save(last);
     attempted=millis()-5000u;
@@ -125,7 +131,7 @@ public:
     const int dst=active^1;
     attempted=now;
     if (nvs.putBytes(key(dst), &data, sizeof data)!=sizeof data ||
-        !read(dst, copy) || std::memcmp(&data, &copy, sizeof data)!=0) {
+        !read(nvs,dst,copy) || std::memcmp(&data, &copy, sizeof data)!=0) {
       ++errors;
       return;
     }
@@ -232,7 +238,7 @@ struct Benchmark {
   atlas::App* player=nullptr;
   uint32_t time[70]{}, worst=0;
   int frame=0;
-  uint32_t drops=0;
+  uint32_t drops=0, overflow=0;
   void start() {
     auto* test=new(std::nothrow) atlas::App;
     if (!test) { Serial.println("ERR memory"); return; }
@@ -245,6 +251,7 @@ struct Benchmark {
     player=app;
     app=test;
     drops=inputDrops;
+    overflow=0;
     frame=0;
     worst=0;
     Serial.println("BENCH START");
@@ -255,9 +262,10 @@ struct Benchmark {
     if (complete) {
       uint32_t sum=0;
       for (auto t:time) sum+=t;
-      Serial.printf("{\"type\":\"benchmark\",\"frames\":70,\"area\":%u,\"style\":%u,\"quality\":%u,"
+      Serial.printf("{\"type\":\"benchmark\",\"edition\":8,\"seed\":%u,\"overflows\":%u,"
+                    "\"frames\":70,\"area\":%u,\"style\":%u,\"quality\":%u,"
                     "\"width\":%d,\"total_us\":%u,\"worst_us\":%u,\"input_drops\":%u,\"render_us\":[",
-                    unsigned(app->world.area),unsigned(app->style),unsigned(player->quality),
+                    app->world.seed,overflow,unsigned(app->world.area),unsigned(app->style),unsigned(player->quality),
                     app->width(),sum,worst,inputDrops-drops);
       for(int i=0;i<70;++i) Serial.printf("%s%u",i?",":"",time[i]);
       Serial.println("]}");
@@ -283,6 +291,7 @@ struct Benchmark {
       else app->quality=atlas::Native;
     }
     present();
+    overflow+=app->stats.overflow;
     time[frame++]=lastRenderUs;
     if(lastRenderUs>worst) worst=lastRenderUs;
     if (last.down || count || !digitalRead(0)) end(false);
@@ -293,14 +302,16 @@ struct Benchmark {
 void status() {
   auto& w=app->world;
   auto& s=app->stats;
-  Serial.printf("{\"type\":\"status\",\"build\":\"%s\",\"area\":%u,\"style\":%u,\"quality\":%u,"
+  Serial.printf("{\"type\":\"status\",\"build\":\"%s\",\"edition\":8,\"seed\":%u,\"overlay\":%d,"
+                "\"moons\":%d,\"aligned\":%d,\"area\":%u,\"style\":%u,\"quality\":%u,"
                 "\"divisor\":%d,\"width\":%d,\"tick\":%u,\"frames\":%u,\"render_us\":%u,"
                 "\"worst_us\":%u,\"steps_dropped\":%u,\"input_drops\":%u,\"touch_gap_us\":%u,"
                 "\"touch_ready\":%d,\"segments\":%u,\"faces\":%u,\"overflows\":%u,"
                 "\"free_heap\":%u,\"min_heap\":%u,\"largest_dma\":%u,\"stack_margin\":%u,"
                 "\"workspace\":%u,\"nvs\":%d,\"restored\":%d,\"pending\":%d,"
                 "\"writes\":%u,\"save_errors\":%u,\"batches\":%u,\"input_p95_ms\":%u}\n",
-                identity,unsigned(w.area),unsigned(app->style),unsigned(app->quality),
+                identity,w.seed,app->menu||app->map||app->journal,w.harmonies(),w.finale,
+                unsigned(w.area),unsigned(app->style),unsigned(app->quality),
                 s.divisor,app->width(),w.tick,s.frames,lastRenderUs,worstRenderUs,s.dropped,
                 inputDrops,maxTouchGapUs,touchReady,s.segments,s.faces,overflows,
                 ESP.getFreeHeap(),ESP.getMinFreeHeap(),heap_caps_get_largest_free_block(MALLOC_CAP_DMA),

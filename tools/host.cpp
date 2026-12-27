@@ -1,4 +1,5 @@
 #include "atlas.h"
+#include "preview.h"
 #include <algorithm>
 #include <array>
 #include <cstdio>
@@ -44,17 +45,24 @@ int number(const char* s,int upper){
 }
 int main(int argc,char** argv)try{
   if(argc<4){
-    std::cerr<<"atlas_host OUTPUT AREA STYLE [--portrait] [--seed N] [--ticks N] [--quality 0..3] [--pose X FEET Z YAW PITCH] [--replay FILE] [--plan]\n";
+    std::cerr<<"atlas_host OUTPUT AREA STYLE [--portrait] [--seed N] [--ticks N] [--quality 0..3] [--pose X FEET Z YAW PITCH] [--replay FILE] [--plan] [--orrery 1..9] [--journal | --atlas | --map | --chart]\n";
     return 2;
   }
   App a;World& w=a.world;
   uint32_t seed=1;int ticks=0;
   std::string replay;
   bool portrait=false,plan=false,pose=false;
+  int stage=0;
+  std::string panel;
   float p[5]={};Quality quality=Native;
   for(int i=4;i<argc;i++){
     std::string flag=argv[i];
     if(flag=="--portrait")portrait=true;
+    else if(flag=="--orrery"&&i+1<argc){
+      stage=number(argv[++i],Areas+1);
+      if(!stage)throw std::runtime_error("Orrery needs 1 to 8 moons or 9 for the finale");
+    }
+    else if(flag=="--journal"||flag=="--atlas"||flag=="--map"||flag=="--chart")panel=flag;
     else if(flag=="--seed"&&i+1<argc)seed=number(argv[++i],2147483647);
     else if(flag=="--ticks"&&i+1<argc)ticks=number(argv[++i],1000000);
     else if(flag=="--quality"&&i+1<argc)quality=Quality(number(argv[++i],3));
@@ -65,14 +73,20 @@ int main(int argc,char** argv)try{
   }
   a.init(Style(number(argv[3],2)),seed);w.jump(number(argv[2],7));w.messageTicks=0;
   a.quality=quality;a.landscape=!portrait;
+  if(stage&&(w.area!=0||!previewOrrery(a,stage)))
+    throw std::runtime_error("Orrery requires a valid landing in area 0");
   if(pose){
     if(!w.stand(p[0],p[1],p[2])||!(std::abs(p[3])<=3.142f&&std::abs(p[4])<=.75f))
       throw std::runtime_error("pose outside walkable space");
     w.x=p[0];w.feet=p[1];w.z=p[2];w.yaw=p[3];w.pitch=p[4];
+    if(panel=="--map"){
+      std::memset(w.seen,0,sizeof w.seen);w.checkpoint();
+      Input reset;reset.recover=true;w.step(reset);w.tick=w.messageTicks=0;
+    }
   }
   if(plan){
     std::ofstream out(argv[1]);
-    for(int y:{1,5})for(int z=31;z>=0;z--){
+    for(int y=1;y<=(stage?9:5);y+=4)for(int z=31;z>=0;z--){
       for(int x=0;x<32;x++)out<<(w.cell(x,y,z)?'#':w.stand(x+.5f,float(y),z+.5f)?'.':' ');
       out<<'\n';
     }
@@ -80,6 +94,9 @@ int main(int argc,char** argv)try{
   }
   for(int t=0;t<ticks;t++)w.step({});
   a.artTime=w.tick;
+  if(panel=="--chart")std::memset(w.seen,0xff,sizeof w.seen);
+  if(panel=="--map"||panel=="--chart")a.map=true;
+  if(panel=="--journal"||panel=="--atlas")a.read(panel=="--atlas"?-1:w.area);
   std::cout<<"file,tick,x,feet,z,yaw,pitch,faces,segments,divisor,contacts\n";
   if(replay.empty())capture(a,argv[1]);
   else{

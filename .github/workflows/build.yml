@@ -11,6 +11,8 @@ jobs:
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
       - name: Build C++17 core and capture tool
         run: |
           cmake -S . -B build/native -DCMAKE_BUILD_TYPE=Release
@@ -29,6 +31,8 @@ jobs:
           python -m pip install pillow==11.3.0
           python tests/test_sweep.py
           python tools/report_com14.py
+          python tools/renderer_008.py --verify-only --original
+          python tools/renderer_008.py --verify-only
           python tools/check_docs.py
           python tools/gallery.py build/native/atlas_host
           python tools/check_docs.py

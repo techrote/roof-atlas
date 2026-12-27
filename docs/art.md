@@ -6,7 +6,7 @@ The [VISI0NS Prism atlas](https://github.com/techrote/CYD-VISI0NS/blob/main/docs
 
 | Area | What to look for | Inspiration |
 |---|---|---|
-| Resonance Hall | Torus Nexus above the central plinth, Harmonic Organ in the upper gallery and a cable that lights toward the shutter | Prism Topologies, Harmonic Sculptures, Harmonic Weaves |
+| Resonance Hall | Torus Nexus above the plinth, Harmonic Organ in the gallery and a celestial Orrery on the roof | Prism Topologies, Harmonic Sculptures, Harmonic Weaves and an original astronomical instrument |
 | Undercroft | A small Phyllotaxis Crown rising through the rainwell, with leaves arranged at the golden angle | Resonant Sculptures |
 | Neon Metropolis | Illuminated setbacks around a central tower and an orbiting band around the spire | Neon Architecture, Light Megastructures |
 | The Crossing | Stacked octagonal terraces and paired suspension cables hanging above real decks | Neon Arcades |
@@ -14,6 +14,28 @@ The [VISI0NS Prism atlas](https://github.com/techrote/CYD-VISI0NS/blob/main/docs
 | The Loom | Two Fourier ribbons woven in three dimensions and a second sheet of standing waves | Harmonic Weaves |
 | Resonant Garden | A rippling Chladni lattice, a harp with vibrating strings and the radiating petals of the lotus vault | Resonant Sculptures, Neon Architecture |
 | The Convergence | Lissajous Bloom, a second crown and opposing tilted rings. The bloom expands when the mechanism is restored | Harmonic Sculptures, Resonant Sculptures, Prism Topologies |
+
+## The roof of Resonance Hall
+
+Restore the Hall mechanism and find both archives. On the gallery, look for a bright ring and two rising chevrons near the Harmonic Organ. Ride the lift to the roof. The chevrons point down at the upper landing.
+
+The roof is both an observation deck and a record of the expedition. Six constellations hang beyond the balcony. The central spindle carries a small sun, two turning hoops and a tilted brass dial. Look down into the open well to see the ring from the Hall below.
+
+Each district you attune makes three changes.
+
+- A notch on the dial becomes a revolving moon with a trail.
+- A crystal lights above its station on the balcony. Read the stations clockwise from north in the order of the table above.
+- A short mark on the lectern grows into a full bar. Read these left to right as you approach from the south.
+
+When all eight bars are tall, inward-pointing gold chevrons appear. Use **Conduct** to join the moons to the sun with eight pulsating petals. The lit stations trace an octagon, the well gains a walkable floor and you can approach the spindle.
+
+To compare the stages from the same position, use the native host's staged preview. Values 1–8 light the corresponding number of districts in sequence. Stage 9 issues the final action. These commands render stills from disposable preview states.
+
+```sh
+atlas_host first-moon.ppm 0 2 --orrery 1 --ticks 170
+atlas_host ready.ppm 0 2 --orrery 8 --ticks 170
+atlas_host aligned.ppm 0 2 --orrery 9 --ticks 170
+```
 
 ## Wayfinding
 
@@ -31,6 +53,8 @@ The [VISI0NS Prism atlas](https://github.com/techrote/CYD-VISI0NS/blob/main/docs
 
 The three art ceilings are 450, 800 and 1,250 emitted segments per frame including wayfinding. The first 150 are available to interaction markers, with unused capacity going back to decoration. Projection and screen clipping may reduce the visible count. These are algorithm limits, not estimates of device frame rate.
 
+The aligned instrument itself emits 221, 461 or 793 segments at those tiers. The balcony, sky, markers and distant objects share the remaining allowance. The instrument and the Torus Nexus each have a simpler form for glimpses through the light well. All strokes feed the existing projection and depth pass.
+
 ## Regression checks
 
 After configuring the native build, run the [landmark test](../tests/art_test.cpp).
@@ -41,4 +65,4 @@ cmake --build build/native --config Release --target art_test
 ctest --test-dir build/native -C Release -R art_test --output-on-failure
 ```
 
-It exercises all sixteen object types, all eight areas, six seeds, three detail levels and all styles. Checks include finite coordinates, color and energy ranges, bounded output, animation versus stationary geometry, camera independence at a fixed detail level, changing restoration state, replay and tick wrap boundaries. Compare rendered views separately for clipping, line brightness and visibility around corners.
+It exercises all seventeen object types, all eight areas, six seeds, three detail levels and all styles. Checks include finite coordinates, color and energy ranges, bounded output, animation versus stationary geometry, camera independence at a fixed detail level, changing restoration state, replay and tick wrap boundaries. The Orrery tests isolate all 256 combinations of district flags, then visit the 128 combinations that include Resonance Hall and check when Conduct succeeds. Compare rendered views separately for clipping, line brightness and visibility around corners.

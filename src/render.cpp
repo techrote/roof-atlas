@@ -10,7 +10,10 @@ namespace atlas {
 namespace {
 constexpr int Band=32, MaxFaces=2304, MaxLines=1450, Span=320;
 constexpr float Near=.16f, Scale=10000.f;
-struct Face { uint8_t axis,plane,u,v,w,h,mat; };
+// Two axis bits plus a plane in [0,32] free one byte for a strip range.
+// A 320-row view needs at most 14 strips. 0xf0 means invisible this frame.
+struct Face { uint8_t planeAxis,u,v,w,h,mat,bands; };
+static_assert(sizeof(Face)==7 && (Span+23)/24 < 15, "Face cache budget");
 struct Line { int16_t x,y,X,Y; uint16_t q,Q; uint8_t ink,energy,width; };
 struct Memory {
   uint16_t depth[Band*Span],color[Band*Span],out[8*Span];
@@ -81,37 +84,44 @@ struct Renderer {
     r.m.lines[r.count++]={int16_t(p.x+s*dx+.5f),int16_t(p.y+s*dy+.5f),int16_t(p.x+t*dx+.5f),int16_t(p.y+t*dy+.5f),
       uint16_t(p.q+s*dq),uint16_t(p.q+t*dq),uint8_t(ink),energy,pen};
   }
-  // Cache rectangles, not individual voxels. Axis 0 is X, 1 is Y, 2 is Z.
+  // Keep the greedy scan order, with constant strides for each axis. The outer
+  // layer sees air, so no neighbour table or padding is necessary.
+  template<int axis> void layers(){
+    constexpr int sizes[]={32,12,32};
+    constexpr int strides[]={1,1024,32};
+    constexpr int u=(axis+1)%3,v=(axis+2)%3,W=sizes[u],H=sizes[v];
+    auto material=[this](int i){return int((w.cells[i>>1]>>((i&1)*4))&15);};
+    for(int layer=0;layer<=sizes[axis];layer++){
+      for(int j=0;j<H;j++)for(int i=0;i<W;i++){
+        int index=layer*strides[axis]+j*strides[v]+i*strides[u];
+        int l=layer?material(index-strides[axis]):0;
+        int r=layer<sizes[axis]?material(index):0;
+        m.mask[j*W+i]=uint8_t((!l==!r)?0:(l?l:16+r));
+      }
+      for(int j=0;j<H;j++)for(int i=0;i<W;){
+        uint8_t* start=m.mask+j*W+i;
+        uint8_t type=*start;
+        if(!type){i++;continue;}
+        int dx=1,dy=1;
+        while(i+dx<W&&start[dx]==type)++dx;
+        while(j+dy<H){
+          int k=0;while(k<dx&&start[dy*W+k]==type)++k;
+          if(k<dx)break;
+          ++dy;
+        }
+        for(int k=0;k<dy;k++)std::memset(start+k*W,0,dx);
+        if(m.faceCount>=MaxFaces){a.stats.overflow++;m.complete=false;return;}
+        m.faces[m.faceCount++]={uint8_t(axis*64+layer),uint8_t(i),uint8_t(j),uint8_t(dx),uint8_t(dy),type,0xf0};
+        i+=dx;
+      }
+    }
+  }
   void mesh(){
     if(m.owner==&w&&m.version==w.geometry&&m.complete)return;
     m.faceCount=0;m.owner=&w;m.version=w.geometry;m.complete=true;
-    constexpr int sizes[]={32,12,32};
-    for(int axis=0;axis<3;axis++){
-      int u=(axis+1)%3,v=(axis+2)%3,W=sizes[u],H=sizes[v],p[3]={};
-      for(int layer=0;layer<=sizes[axis];layer++){
-        for(p[v]=0;p[v]<H;p[v]++)for(p[u]=0;p[u]<W;p[u]++){
-          p[axis]=layer-1;int l=w.cell(p[0],p[1],p[2]);
-          p[axis]=layer;int r=w.cell(p[0],p[1],p[2]);
-          m.mask[p[v]*W+p[u]]=uint8_t((!l==!r)?0:(l?l:16+r));
-        }
-        for(int j=0;j<H;j++)for(int i=0;i<W;){
-          uint8_t* start=m.mask+j*W+i;
-          uint8_t type=*start;
-          if(!type){i++;continue;}
-          int dx=1,dy=1;
-          while(i+dx<W&&start[dx]==type)++dx;
-          while(j+dy<H){
-            int k=0;while(k<dx&&start[dy*W+k]==type)++k;
-            if(k<dx)break;
-            ++dy;
-          }
-          for(int k=0;k<dy;k++)std::memset(start+k*W,0,dx);
-          if(m.faceCount>=MaxFaces){a.stats.overflow++;m.complete=false;return;}
-          m.faces[m.faceCount++]={uint8_t(axis),uint8_t(layer),uint8_t(i),uint8_t(j),uint8_t(dx),uint8_t(dy),type};
-          i+=dx;
-        }
-      }
-    }
+    layers<0>();
+    if(m.complete)layers<1>();
+    if(m.complete)layers<2>();
   }
   void palette(){
     for(int mat=0;mat<12;mat++)for(int axis=0;axis<3;axis++)for(int d=0;d<16;d++){
@@ -148,12 +158,15 @@ struct Renderer {
     }
   }
   // Scan-convert a convex clipped face. Inverse depth is affine on the screen.
-  void face(const Face& g){
-    int axis=g.axis,u=(axis+1)%3,v=(axis+2)%3;
+  void face(Face& g,int band,int step){
+    int axis=g.planeAxis>>6,plane=g.planeAxis&63,u=(axis+1)%3,v=(axis+2)%3;
     const float origin[]={eye.x,eye.y,eye.z};
-    if((origin[axis]<g.plane)!=bool(g.mat&16))return;
+    if(!band){
+      g.bands=0xf0;
+      if((origin[axis]<plane)!=bool(g.mat&16))return;
+    }
     int mat=g.mat&15;
-    float p[3];p[axis]=g.plane;
+    float p[3];p[axis]=float(plane);
     Point b[4],poly[6];int n=0;
     float top=float(height),bottom=-1;
     for(int i=0;i<4;i++){
@@ -166,8 +179,20 @@ struct Renderer {
       if((A.q>=Near)!=(B.q>=Near))poly[n++]=project(cut(A,B));
     }
     if(n<3)return;
-    for(int i=0;i<n;i++){top=std::min(top,poly[i].y);bottom=std::max(bottom,poly[i].y);}
-    if(bottom<first||top>=end)return;
+    float minX=float(width),maxX=-1;
+    for(int i=0;i<n;i++){
+      top=std::min(top,poly[i].y);bottom=std::max(bottom,poly[i].y);
+      minX=std::min(minX,poly[i].x);maxX=std::max(maxX,poly[i].x);
+    }
+    if(!band){
+      // First strip also classifies the rest. Include both bloom guard rows
+      // on each side, and keep an x margin against interpolation roundoff.
+      if(maxX<-.5f||minX>=float(width)||bottom<=0||top>=height)return;
+      int lo=std::max(0,int(std::ceil(top))),hi=std::min(height,int(std::ceil(bottom)));
+      if(lo>=hi)return;
+      g.bands=uint8_t(((lo-2)/step)*16+(hi+1)/step);
+      if(g.bands>=16)return;
+    }
     int y0=std::max(first,int(std::ceil(top))),y1=std::min(end,int(std::ceil(bottom)));
     const bool bright=mat==Power||mat==Dormant||mat==Brass||mat==Copper;
     const bool outline=a.style==Neon||(a.style==Hybrid&&(bright||mat==Path||mat==Rib));
@@ -199,6 +224,7 @@ struct Renderer {
       const float originU=axis==0?eye.z:eye.x,originV=axis==1?eye.z:eye.y;
       const float rayU=(axis==0?ch:sh)*forward;
       const float rayV=axis==1?ch*forward:sp+up*cp;
+      const float fixedDistance=(!neon && !dq && q>=256)?Scale/(q>>8):0.f;
       for(int x=xl;x<xr;x++,j++,q+=dq){
         int z=q>>8;
         if(z<=m.depth[j])continue;
@@ -210,7 +236,7 @@ struct Renderer {
           m.glow[j]=uint8_t(edge?energy:0);
           continue;
         }
-        float distance=Scale/z;
+        float distance=dq?Scale/z:fixedDistance;
         float across=x+.5f-cx;
         int tu=int((originU+(rayU+stepU*across)*distance)*64);
         int tv=int((originV+(rayV+stepV*across)*distance)*64);
@@ -250,12 +276,16 @@ struct Renderer {
     a.stats.faces=m.faceCount;a.stats.segments=count;
     // Strips overlap for bloom, and the 3x tier crops the last repeated sample.
     int step=div==3?24:div==2?28:24;
-    for(int base=0;base<height;base+=step){
+    for(int base=0,band=0;base<height;base+=step,++band){
       first=std::max(0,base-2);end=std::min(height,base+step+2);
       int size=width*(end-first);
       std::fill_n(m.color,size,a.style==Neon?rgb(8,6,24):rgb(23,35,51));
       std::fill_n(m.depth,size,uint16_t(0));std::fill_n(m.glow,size,uint8_t(0));
-      for(int i=0;i<m.faceCount;i++)face(m.faces[i]);
+      for(int i=0;i<m.faceCount;i++){
+        Face& g=m.faces[i];
+        if(band && ((g.bands>>4)>band || (g.bands&15)<band))continue;
+        face(g,band,step);
+      }
       for(int i=0;i<count;i++)segment(m.lines[i]);
       bloom();
       const int W=a.width(),last=std::min(a.height(),(base+step)*div);
@@ -279,7 +309,7 @@ bool initRenderer(){if(!mem)mem=new(std::nothrow) Memory;return mem!=nullptr;}
 size_t rendererBytes(){return sizeof(Memory);}
 void App::render(Sink sink,void* context){
   if(!sink||!initRenderer())return;
-  if(menu||map){
+  if(menu||map||journal){
     stats.faces=stats.segments=stats.overflow=0;
     for(int y=0;y<height();y+=8){
       overlay(y,8,mem->out);

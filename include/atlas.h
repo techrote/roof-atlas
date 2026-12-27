@@ -7,11 +7,11 @@ constexpr int Areas=8, SaveSize=128;
 enum Style : uint8_t { Stone, Neon, Hybrid };
 enum Quality : uint8_t { Auto, Third, Half, Native };
 enum Material : uint8_t { Air, Rock, Tile, Brass, Rib, Dormant, Power, Copper, Glass, Path, Dark, Moss };
-enum Object : uint8_t { Torus, Organ, Loom, Bloom, Harp, Ribbon, Ziggurat, Crown, Rosette, Waves, Lotus, Tower, Spire, Gate, Bridge, Lamp };
-enum Use : uint8_t { None, Ladder, Switch, Exit, Archive, Blocked };
+enum Object : uint8_t { Torus, Organ, Loom, Bloom, Harp, Ribbon, Ziggurat, Crown, Rosette, Waves, Lotus, Tower, Spire, Gate, Bridge, Lamp, Orrery };
+enum Use : uint8_t { None, Ladder, Switch, Exit, Archive, Blocked, Lift, Conduct };
 struct Vec {float x,y,z;};
 struct Feature { Object kind; Vec pos; float scale; uint8_t variant; };
-// Whole cells. x right, y up, z forward when yaw=0. Feet levels 1 and 5.
+// Whole cells. x right, y up, z forward when yaw=0. Feet levels 1, 5 and 9.
 struct Trigger { Use kind; Vec pos; uint8_t id; };
 struct Input {
   float drive=0,turn=0,strafe=0,look=0; // [-1,1], positive forward, yaw right, right, pitch up
@@ -34,14 +34,16 @@ struct World {
   float x=0,feet=1,z=0,yaw=0,pitch=0,speed=0; // radians, eye = feet + 1.43
   uint32_t tick=0,seed=1,revision=0,geometry=0; // revision requests save, geometry invalidates mesh
   uint8_t area=0,restored[Areas]{},discovered[Areas]{},visited=0;
-  bool climbing=false;
-  uint8_t seen[2][128]{}; // current area's lower/upper floor fog, bit (z*32+x)
+  bool climbing=false,finale=false;
+  uint8_t seen[3][128]{}; // current area's per-floor fog, bit (z*32+x)
   char message[48]{}; uint32_t messageTicks=0;
   // world.cpp implements these. init resets campaign, jump preserves progress.
   void init(uint32_t newSeed=1);
   void jump(int destination);
   void step(Input input);
   Use nearby()const;
+  bool attuned(int district)const;
+  int harmonies()const;
   void save(uint8_t out[SaveSize])const;
   bool load(const uint8_t in[SaveSize]);
   // WORLD_EXTRA
@@ -66,7 +68,7 @@ struct App {
   World world;
   Style style=Hybrid;
   Quality quality=Auto;
-  bool landscape=true,menu=false,map=false,paused=false,animation=true;
+  bool landscape=true,menu=false,map=false,journal=false,paused=false,animation=true;
   float sensitivity=1;
   Stats stats;
   int width()const{return landscape?320:240;}
@@ -76,6 +78,9 @@ struct App {
   void sample(uint32_t& clockUs,uint32_t atUs,bool down,int x,int y);
   void advance(uint32_t elapsedUs,Input keys={});
   void rotate();
+  int page=-1; // -1 for the district index, 0..7 for individual journal pages
+  void read(int district);
+  const char* hint(int district)const;
   void render(Sink,void* context);
   void overlay(int y,int rows,uint16_t* pixels)const;
   void stop();

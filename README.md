@@ -1,22 +1,28 @@
 # Roof Atlas
 
-[**Play in your browser**](https://techrote.github.io/roof-atlas/) · [Original Resonance Hall presentation](https://techrote.github.io/roof-atlas/concept.html) · [Render gallery](docs/gallery/README.md) · [Builds and CI](https://github.com/techrote/roof-atlas/actions/workflows/build.yml)
+[**Play the expedition**](https://techrote.github.io/roof-atlas/) · [**Visit the Orrery**](https://techrote.github.io/roof-atlas/#orrery) · [Original presentation](https://techrote.github.io/roof-atlas/concept.html) · [Gallery](docs/gallery/README.md) · [Builds and CI](https://github.com/techrote/roof-atlas/actions/workflows/build.yml)
 
-A small first-person exploration engine for the classic 4 MiB ESP32 CYD. Walk through eight connected worlds, climb above the rooms you entered, activate machines and find 16 archives. Stone, Neon and Hybrid share a single collision map and camera. Change styles in the middle of a walk.
+A first-person exploration engine for the classic 4 MiB ESP32 CYD and your browser. Walk eight connected districts, climb above the rooms you entered and recover 16 archive fragments. Switch between Stone, Neon and Hybrid without moving the camera.
+
+## 008 · The Orrery
+
+Each district wakes a moon when you find both archives and restore power. Finish Resonance Hall first to ride the new lift above the organ. From the roof, look down through the well at the ring you just walked around. Bring all eight moons into alignment at the lectern to extend a walk across the void.
+
+| One moon · Stone | Eight moons · Neon | After conducting · Hybrid |
+|---|---|---|
+| ![First orbit](docs/gallery/first-moon-stone.png) | ![Ready to conduct](docs/gallery/eight-moons-neon.png) | ![The aligned instrument](docs/gallery/finale-hybrid.png) |
+
+**Try the ending now.** [Open the roof preview](https://techrote.github.io/roof-atlas/#orrery) and tap the view or press **Space** to conduct. Compare one, four and eight moons, walk the perimeter, then choose **Return to walk**. The preview has its own temporary state. Ordinary play imports compatible 007 checkpoints and keeps subsequent progress separate.
+
+**Development build.** The browser runs the same C++ engine compiled to WebAssembly. The images are native host renders. The [renderer comparison](docs/renderer-008.md) matched all 768 original frames and 1,056 expanded frames pixel for pixel. The expanded host sweep took 26.3% less time with cached geometry and 29.9% less with forced rebuilds. Physical 008 timing, touch and endurance tests are pending.
+
+## First walk
 
 | Stone · Lower nave | Neon · Return aisle | Hybrid · High bridge |
 |---|---|---|
 | ![Stone](docs/gallery/lower-nave-stone.png) | ![Neon](docs/gallery/return-aisle-neon.png) | ![Hybrid](docs/gallery/high-bridge-hybrid.png) |
 
-**007 · Development build.** The browser runs the C++ engine compiled to WebAssembly. The images above are native host renders. See the [physical benchmark and endurance report](docs/COM14-007.md) for the Hybrid firmware on classic CYD hardware. [Roof Atlas 006](https://github.com/techrote/CYD-WANDERER/releases/tag/roof-atlas-orientation-006) remains available separately.
-
-### On the classic CYD
-
-In Resonance Hall, **Neon** led the 70-frame landscape Auto route at **9.40 FPS**, followed by **Stone at 7.86** and **Hybrid at 7.08**. These are render rates including LCD transfer. The 30-minute live test on COM14 recorded zero dropped simulation steps and stable free heap across all six style and orientation combinations. The owner confirmed the appearance and motion in portrait and landscape. A second board on COM19 matched all three landscape Auto rates within 0.02% in a separate paired check. Physical touch response and saved-game recovery remain open checks.
-
-## First walk
-
-Start in **Resonance Hall**. Go around the plinth and find the suspended pink archive on the far side. Follow the path to the gold ladder on your left. Climb, cross the bridge and power the Harmonic Organ. Follow the illuminated cable to see what changed below.
+Start in **Resonance Hall**. Go around the plinth to the pink archive on the far side. Follow the path to the gold ladder on your left. Climb, collect the second archive on the bridge and power the Harmonic Organ. Walk three cells south from the organ to find the lift. Open the journal for a clue at any time.
 
 | Action | Browser | Touchscreen |
 |---|---|---|
@@ -25,10 +31,15 @@ Start in **Resonance Hall**. Go around the plinth and find the suspended pink ar
 | Look up or down | Up/down arrows | Start a vertical drag in the left fifth of the screen |
 | Climb, activate or travel | Space | Tap when the action appears |
 | Map and menu | M and Esc | Tap away from an object, or hold and release, then choose Map |
+| Read archives or choose a destination | J → Atlas | Menu → Journal or Atlas |
 | Rotate or level the view | R or C | Choose Rotate or Level |
 | Resume from a checkpoint | Recover | Menu → Recover |
 
 Use **Next area** in the menu or pick a destination in the browser atlas for a direct jump. The portals near each entrance also connect all eight areas on foot. In the browser each seed keeps separate progress in local storage. On the CYD, checkpoints use two verified records in a dedicated namespace.
+
+### Classic CYD · 007 baseline
+
+In [007 on physical hardware](docs/COM14-007.md), Neon led the 70-frame landscape Auto route at **9.40 FPS**, followed by Stone at **7.86** and Hybrid at **7.08**, including LCD transfer. The 30-minute live test on COM14 recorded zero dropped simulation steps and stable free heap across all six style and orientation combinations. COM19 matched the landscape Auto rates within 0.02%. The [007 browser build](https://techrote.github.io/roof-atlas/007.html) and [WANDERER 006 firmware](https://github.com/techrote/CYD-WANDERER/releases/tag/roof-atlas-orientation-006) remain available.
 
 ## Two ways to see the project
 
@@ -46,8 +57,8 @@ Use **Next area** in the menu or pick a destination in the browser atlas for a d
 - [Architecture, source lineage and verification](docs/engine.md)
 - [Native builds, host replay, gallery and offline browser build](docs/building.md)
 - [ESP32 hardware, firmware packaging, rollback instructions and benchmark](docs/hardware.md)
-- [Measured frame times, memory and endurance](docs/COM14-007.md) · [Parallel sweeps](docs/hardware.md#parallel-sweeps)
-- [All 57 native views and a recorded walk](docs/gallery/README.md)
+- [008 renderer timings and pixel comparisons](docs/renderer-008.md) · [007 board measurements](docs/COM14-007.md) · [Parallel sweeps](docs/hardware.md#parallel-sweeps)
+- [All 81 native views and a recorded walk](docs/gallery/README.md)
 
 ## Build the host edition
 

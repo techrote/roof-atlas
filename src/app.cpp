@@ -12,15 +12,36 @@ unsigned age(unsigned time,unsigned dt){return std::min(60000u,time+dt);}
 const char* styles[]={"STONE","NEON","HYBRID"};
 const char* levels[]={"AUTO","THIRD","HALF","NATIVE"};
 constexpr uint16_t white=0xf7ff,cyan=0x6fb9,gold=0xfdae,muted=0x7c52,dark=0x08e5;
-const char* action(Use u) {
+const char* action(Use u,const World& w) {
+  if(w.climbing)return "REVERSE";
   switch(u){case Ladder:return "CLIMB";case Switch:return "POWER";case Exit:return "TRAVEL";
+  case Lift:return w.feet>7?"DESCEND":"ASCEND";
+  case Conduct:return w.harmonies()==Areas?"CONDUCT":"CHECK ORRERY";
   case Archive:return "READ";case Blocked:return "LOCKED";default:return "";}
 }
-int rowHeight(int h){return (h-40)/5;}
+int rowHeight(int h){return (h-34)/6;}
 int item(int x,int y,int w,int h){
-  if(y<32||y>=32+5*rowHeight(h)||x<0||x>=w)return -1;
-  return (y-32)/rowHeight(h)*2+(x>=w/2);
+  if(y<30||y>=30+6*rowHeight(h)||x<0||x>=w)return -1;
+  return (y-30)/rowHeight(h)*2+(x>=w/2);
 }
+int bookSlot(int x,int y,int w,int h,int page){
+  if(y>=h-44)return page<0?Areas:Areas+x*3/w;
+  if(y<32||page>=0)return -1;
+  return ((y-32)*4/(h-76))*2+(x>=w/2);
+}
+int countBits(int n){return (n&1)+((n>>1)&1)+((n>>2)&1);}
+// The Undercroft retains the archive IDs from the original 006 map.
+int archiveId(int district,int floor){return district==1?floor:1-floor;}
+constexpr const char* notes[Areas][2]={
+  {"A brass key cut into a bridge.","The organ has a silent ninth stop."},
+  {"Pump marks above the waterline.","Someone kept a garden in the loft."},
+  {"The tower windows keep time.","The last train left on foot."},
+  {"Eight moorings. One empty berth.","The canal once carried starlight."},
+  {"The ribbon has only one shore.","A map drawn on both sides."},
+  {"A bobbin wound with copper wire.","The missing thread points home."},
+  {"Harp strings strung between trees.","Even the roots know the tune."},
+  {"One petal for each district.","The conductor stood on the roof."}
+};
 constexpr uint8_t font[][5]={
  {126,9,9,9,126},{127,73,73,73,54},{62,65,65,65,34},{127,65,65,34,28},
  {127,73,73,73,65},{127,9,9,9,1},{62,65,73,73,122},{127,8,8,8,127},
@@ -59,13 +80,53 @@ struct Strip {
 }
 void App::init(Style mode,uint32_t seed){
   world.init(seed);style=mode;quality=Auto;
-  landscape=animation=true;menu=map=paused=false;sensitivity=1;
+  landscape=animation=true;menu=map=journal=paused=false;page=-1;sensitivity=1;
   phase=artTime=0;idle=turnIdle=500;stats={};stop();
 }
 void App::stop(){
   held=drag=lookPad=brake=false;finger={};contactMs=0;world.speed=0;
 }
 void App::rotate(){stop();landscape=!landscape;}
+void App::read(int district){
+  stop();menu=map=false;journal=true;
+  page=unsigned(district)<Areas?district:-1;
+}
+const char* App::hint(int d)const{
+  if(unsigned(d)>=Areas)return "";
+  const auto& w=world;
+  if(w.attuned(d)){
+    if(w.finale)return "The eight moons are in harmony.";
+    if(d==0){
+      if(w.area==0&&w.feet>7)
+        return w.harmonies()==Areas?"Conduct at the central lectern.":"Awaken a moon in each district.";
+      return "Ride the lift south of the organ.";
+    }
+    return w.attuned(0)?"See your moon above Resonance Hall.":"Restore the Hall to find the roof.";
+  }
+  if(d==1){
+    if(!(w.discovered[1]&1))return "Walk north from the field camp.";
+    if(!(w.restored[1]&1))return "Follow the high bridge east.";
+    if(!(w.restored[1]&2))return "Find the relay below the bridge.";
+    if(!(w.restored[1]&4))return "Power the pump in the northeast.";
+    return "Search the loft above the pump.";
+  }
+  if(d==0&&!(w.discovered[0]&2))return "Circle the plinth. Search the north.";
+  if(!(w.discovered[d]&1)){
+    constexpr const char* ascent[Areas]={"Climb west. Cross the south bridge.","",
+      "Take the west ladder to the skyline.","Climb east of the canal. Head west.",
+      "Climb southeast. Walk the south rim.","Climb north. Follow the dogleg.",
+      "Climb the canopy. Cross in the south.","Cross the south bridge upstairs."};
+    return ascent[d];
+  }
+  if(!w.restored[d]){
+    constexpr const char* relay[Areas]={"Power the organ east of the bridge.","",
+      "Power the southeast skyway.","Follow the west balcony south.",
+      "Find the north rim switch.","Reach the southwest end of the loom.",
+      "Follow the high path southeast.","Reach the southwest balcony."};
+    return relay[d];
+  }
+  return "Search both wings on the lower floor.";
+}
 void App::sample(uint32_t& clockUs,uint32_t atUs,bool down,int x,int y){
   // Replay acquired motion before the next edge, even across micros() wrap.
   if(int32_t(atUs-clockUs)>0){
@@ -84,7 +145,7 @@ void App::pointer(bool down,int x,int y){
   if(down){
     lastX=x;lastY=y;
     if(std::abs(x-startX)>8||std::abs(y-startY)>8)drag=true;
-    if(!menu&&!map&&drag){
+    if(!menu&&!map&&!journal&&drag){
       finger.turn=axis(x-startX,52);
       if(lookPad)finger.look=axis(startY-y,53);
       else finger.drive=axis(startY-y,54);
@@ -95,6 +156,15 @@ void App::pointer(bool down,int x,int y){
   const bool longPress=contactMs>550;
   stop();
   if(!tapped)return;
+  if(journal){
+    const int k=bookSlot(x,y,W,H,page);
+    if(k<0||bookSlot(startX,startY,W,H,page)!=k)return;
+    if(k<Areas)read(k);
+    else if(page<0||k==Areas+2)journal=false;
+    else if(k==Areas)read(-1);
+    else {world.jump(page);journal=paused=false;}
+    return;
+  }
   if(map){map=false;return;}
   if(menu){
     int k=item(x,y,W,H);
@@ -110,6 +180,8 @@ void App::pointer(bool down,int x,int y){
       case 7:animation=!animation;break;
       case 8:{Input i;i.recover=true;world.step(i);menu=false;break;}
       case 9:world.jump((world.area+1)%Areas);menu=false;break;
+      case 10:read(world.area);break;
+      case 11:read(-1);break;
       default:menu=false;break;
     }
   }else if(!longPress&&!paused&&world.nearby()!=None){
@@ -119,7 +191,7 @@ void App::pointer(bool down,int x,int y){
 void App::advance(uint32_t us,Input keys){
   const unsigned ms=std::min(60000u,unsigned(us/1000));
   if(held)contactMs=age(contactMs,ms);
-  if(paused||menu||map)return;
+  if(paused||menu||map||journal)return;
   uint64_t total=phase+uint64_t(us)*60u;
   unsigned due=unsigned(total/1000000u);phase=unsigned(total%1000000u);
   unsigned n=std::min(due,24u);stats.dropped+=due-n;
@@ -139,9 +211,59 @@ void App::overlay(int y,int rows,uint16_t* pixels)const{
   const int W=width(),H=height();
   const World& w=world;
   Strip s{y,rows,W,pixels};
+  if(journal){
+    s.rect(0,0,W,H,dark);
+    char buf[48];
+    if(page<0){
+      if(y<30){
+        s.text(9,9,"ATLAS",2,white);
+        std::snprintf(buf,sizeof buf,"%d / 8 MOONS",w.harmonies());
+        s.text(W-78,13,buf,1,gold);
+      }
+      for(int i=0;i<Areas;i++){
+        const int left=(i%2)*W/2,top=32+(i/2)*(H-76)/4,slot=(H-76)/4;
+        if(top>=y+rows||top+slot<=y)continue;
+        const bool complete=w.attuned(i);
+        s.rect(left+4,top+2,W/2-8,slot-4,i==w.area?0x1aac:0x1127);
+        if(i==w.area)s.rect(left+4,top+2,2,slot-4,cyan);
+        s.text(left+11,top+slot/2-10,areaName(i),1,complete?gold:white);
+        if(complete)s.text(left+11,top+slot/2+3,"MOON AWAKE",1,gold);
+        else if(w.visited&(1<<i)){
+          std::snprintf(buf,sizeof buf,"%d/2 LOGS  %d/%d ON",countBits(w.discovered[i]),
+                        countBits(w.restored[i]),i==1?3:1);
+          s.text(left+11,top+slot/2+3,buf,1,cyan);
+        }else s.text(left+11,top+slot/2+3,"UNVISITED",1,muted);
+      }
+      s.center(W/2,H-29,"CLOSE",2,cyan);
+      return;
+    }
+    if(y<50){
+      s.center(W/2,9,areaName(page),2,white);
+      std::snprintf(buf,sizeof buf,"POWER %d/%d   ARCHIVES %d/2   MOONS %d/8",
+        countBits(w.restored[page]),page==1?3:1,countBits(w.discovered[page]),w.harmonies());
+      s.center(W/2,34,buf,1,cyan);
+    }
+    const int space=(H-96)/3;
+    for(int i=0;i<2;i++){
+      int top=51+i*space;
+      const bool found=w.discovered[page]&(1<<archiveId(page,i));
+      s.rect(7,top,W-14,space-5,0x1127);
+      s.text(13,top+space/2-12,i?"UPPER ARCHIVE":"LOWER ARCHIVE",1,found?gold:muted);
+      s.text(13,top+space/2+1,found?notes[page][i]:"Undiscovered",1,found?white:muted);
+    }
+    int tip=51+space*2;
+    s.text(12,tip+space/2-12,w.attuned(page)?"MOON AWAKE":"FIELD NOTE",1,gold);
+    s.text(12,tip+space/2+2,hint(page),1,white);
+    for(int i=0;i<3;i++){
+      int cx=(2*i+1)*W/6;
+      s.rect(cx-W/6+3,H-32,W/3-6,20,0x1168);
+      s.center(cx,H-29,i==0?"ATLAS":i==1?"TRAVEL":"CLOSE",2,i==1?gold:cyan);
+    }
+    return;
+  }
   if(map){
     s.rect(0,0,W,H,dark);
-    int floor=w.feet>=3?1:0,level=1+floor*4;
+    int floor=w.feet>=7?2:w.feet>=3?1:0,level=1+floor*4;
     int size=(std::min(W,H)-42)/32,left=(W-size*32)/2,top=(H-size*32)/2;
     s.center(W/2,6,areaName(w.area),1,white);
     for(int z=0;z<32;z++){
@@ -158,14 +280,17 @@ void App::overlay(int y,int rows,uint16_t* pixels)const{
     for(int i=0;i<w.triggerCount;i++){
       auto t=w.triggers[i];int n=int(t.pos.z)*32+int(t.pos.x);
       if(n<0||n>=1024||!(w.seen[floor][n>>3]&(1<<(n&7))))continue;
-      if(t.kind!=Ladder&&std::abs(t.pos.y-level)>.8f)continue;
-      s.rect(left+int(t.pos.x)*size,top+(31-int(t.pos.z))*size,size-1,size-1,t.kind==Ladder?cyan:gold);
+      if(t.kind==Ladder?floor==2:t.kind==Lift?floor==0:std::abs(t.pos.y-level)>.8f)continue;
+      if(t.kind==Archive&&(w.discovered[w.area]&(1u<<t.id)))continue;
+      uint16_t mark=t.kind==Ladder||t.kind==Lift?cyan:t.kind==Archive?0xfbba:
+        t.kind==Switch&&(w.restored[w.area]&(1u<<t.id))?0x97ac:gold;
+      s.rect(left+int(t.pos.x)*size,top+(31-int(t.pos.z))*size,size-1,size-1,mark);
     }
     const int px=left+int(w.x*size),py=top+int((32-w.z)*size);
     s.rect(px-2,py-2,5,5,white);
     for(int i=0;i<8;i++)s.rect(px+int(i*std::sin(w.yaw)),py-int(i*std::cos(w.yaw)),2,2,white);
     char summary[48];
-    std::snprintf(summary,sizeof summary,"%s / ARCHIVES %d OF 2 / TAP TO RETURN",floor?"UPPER":"LOWER",
+    std::snprintf(summary,sizeof summary,"%s / ARCHIVES %d OF 2 / TAP TO RETURN",floor==2?"ROOF":floor?"UPPER":"LOWER",
       (w.discovered[w.area]&1)+((w.discovered[w.area]>>1)&1));
     s.center(W/2,H-13,summary,1,cyan);
     return;
@@ -174,15 +299,19 @@ void App::overlay(int y,int rows,uint16_t* pixels)const{
     s.rect(0,0,W,H,dark);
     s.center(W/2,10,areaName(w.area),2,white);
     const char* labels[]={"RESUME","MAP",styles[style],levels[quality],"ROTATE","LEVEL",
-      sensitivity<1?"SLOW":sensitivity>1?"FAST":"NORMAL",animation?"MOTION":"STILL","RECOVER","NEXT AREA"};
-    for(int i=0;i<10;i++){
-      int cx=W/4+(i%2)*W/2,top=32+rowHeight(H)*(i/2)+(rowHeight(H)-20)/2;
+      sensitivity<1?"SLOW":sensitivity>1?"FAST":"NORMAL",animation?"MOTION":"STILL","RECOVER","NEXT AREA",
+      "JOURNAL","ATLAS"};
+    for(int i=0;i<12;i++){
+      int cx=W/4+(i%2)*W/2,top=30+rowHeight(H)*(i/2)+(rowHeight(H)-20)/2;
       s.rect(cx-W/4+6,top,W/2-12,20,0x1168);
-      s.center(cx,top+3,labels[i],2,i==0||i==9?gold:cyan);
+      s.center(cx,top+3,labels[i],2,i>=10||i==0?gold:cyan);
     }
     return;
   }
-  const char* msg=paused?"PAUSED":w.nearby()!=None?action(w.nearby()):w.messageTicks?w.message:"";
+  if(y+rows<=H-29)return;
+  const Use nearby=w.nearby();
+  const char* msg=paused?"PAUSED":nearby==Conduct&&w.messageTicks?w.message:
+    nearby!=None?action(nearby,w):w.messageTicks?w.message:"";
   if(!*msg)return;
   int scale=std::strlen(msg)>18?1:2;
   int length=std::min(W-4,6*int(std::strlen(msg))*scale+12);

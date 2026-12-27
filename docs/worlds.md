@@ -16,11 +16,78 @@ turn green when powered. Approach a portal and use **TRAVEL**. Aqua goes
 forward in the table, violet goes back. You can always reach the neighboring
 areas. The switches open shortcuts and reveal how the floors fit together.
 
+## Expedition 008 · Awaken the eight moons
+
+Each district wakes one moon when you have found **both archives** and
+powered **every switch** in that district. There are 16 archives and 10
+switches. Three switches belong to the Undercroft. The other districts
+each have one. Visit them in any order. The Atlas tracks which moons are
+awake.
+
+Start with Resonance Hall. Walk north around the torus to (16,24) for the
+lower archive. Climb the west ladder and cross the bridge at (16,10) for
+the upper archive. Activate the organ at (22,12). Once all three conditions
+are met, the roof opens and a lift appears three cells south of the organ,
+on the upper gallery at (22,9). Use **ASCEND**. A second action during
+travel reverses the lift. **DESCEND** takes you back to the gallery.
+
+### Journal and Atlas
+
+Press **J** in the browser or choose **Journal** in the touch menu. The field note follows your progress. Each archive reveals a short passage on the corresponding floor. **Atlas** shows district progress. Tap a district to read its page, then choose **Travel** to move your checkpoint to its entrance or **Close** to resume without moving. The map and both journal screens pause the simulation.
+
+On a survey map, white marks your position and heading, mint marks vertical routes, pink marks uncollected archives and gold marks mechanisms and portals. Only nearby terrain appears during a walk.
+
+[Preview the roof](https://techrote.github.io/roof-atlas/#orrery) in a disposable session or see the [three renderers side by side](gallery/README.md).
+
+### The Orrery
+
+From the lift, face northwest across the open well. The walk around it has
+eight resonators, one per district. Start at the north post and walk
+clockwise to read them in the district order below. Each lit post marks
+an awakened moon. The southern lectern at (16,14) lets you **CHECK ORRERY**
+while any moon is asleep. When all eight are awake, return here and use
+**CONDUCT**. This last action aligns the instrument and extends a glass
+walk across the open well. You can approach the spindle, return downstairs
+or continue exploring.
+
+The plans cover roof cells x = 6 through 26, looking north. L marks the
+lift, C the lectern and * a resonator. Each + marks a new walkable cell
+after conducting. The central spindle remains solid.
+
+~~~text
+    FIRST ASCENT              AFTER CONDUCTING
+    000011111111112222222     000011111111112222222
+    678901234567890123456     678901234567890123456
+29 |   #.#.........#.#   |   |   #.#.........#.#   |
+28 |   ...............   |   |   ...............   |
+27 |   .......*.......   |   |   .......*.......   |
+26 |  .................  |   |  .................  |
+25 | ....*.........*.... |   | ....*.........*.... |
+24 |.....................|   |.....................|
+23 |#.......     .......#|   |#.......+++++.......#|
+22 |.......       .......|   |.......+++++++.......|
+21 |......         ......|   |......+++++++++......|
+20 |......   ###   ......|   |......+++###+++......|
+19 |..*...   ###   ...*..|   |..*...+++###+++...*..|
+18 |......   ###   ......|   |......+++###+++......|
+17 |......         ......|   |......+++++++++......|
+16 |.......       .......|   |.......+++++++.......|
+15 |#.......     .......#|   |#.......+++++.......#|
+14 |..........C..........|   |..........C..........|
+13 | ....*.........*.... |   | ....*.........*.... |
+12 |  .................  |   |  .................  |
+11 |   .......*.......   |   |   .......*.......   |
+10 |    ..............   |   |    ..............   |
+09 |     ...........L.   |   |     ...........L.   |
+08 |        ..........   |   |        ..........   |
+~~~
+
 ## District guide
 
 **Map coordinates** use (x, z) cell indices. East increases x, north increases
-z. The map always points north. The lower floor is at height 1, the upper at
-5. A ladder occupies the same cell on both floors.
+z. The map always points north. The lower floor is at height 1, the upper
+gallery at 5 and the Orrery at 9. The ladder links 1 and 5. Only the
+Resonance Hall lift links 5 and 9.
 
 | Area | What to look for | Ladders | Switches |
 |---|---|---|---|
@@ -124,10 +191,17 @@ visited mask, per-area archive and switch flags, and the last safe pose. It
 ends with a CRC-32. The current targets use little-endian 32-bit floats.
 Loading validates flags, the record version, the checksum and whether the
 restored pose fits. A bad pose causes the previous area to be reconstructed
-without allocating a second map. This is a new format, incompatible with
-the old cavern save.
+without allocating a second map.
 
-**Recover** returns to the last arrival, ladder landing or activated switch.
+008 reads 007 checkpoints. An already attuned Hall will open its roof when
+you return. A previously reserved byte at offset 48 stores the finale flag.
+The remaining reserved bytes stay zero. A roof landing requires an attuned
+Hall, and a finale requires all eight moons. Older 007 readers cannot load
+roof landings or a completed finale. The original WANDERER cavern uses a
+separate save format.
+
+**Recover** returns to the last arrival, ladder or lift landing, activated
+switch or successful conducting position.
 Walking and collecting an archive do not move that checkpoint. The map's
 nearby-cell visibility starts fresh on entry and load. Archive records,
 visited areas and opened paths persist. A portal enters at its counterpart
@@ -145,7 +219,14 @@ player directly between destination coordinates.
   all relays, visit both archives, use both directions of travel, and reload
   a checkpoint. Coverage includes seeds 0 through 15 in all eight areas.
 - A separate seed 32 circuit takes all eight forward exits, collects the 16
-  archives, activates all 10 switches and reloads the resulting campaign.
+  archives, activates all 10 switches, reloads the campaign, conducts at
+  the lectern, reloads on the roof and crosses the newly supported glass.
+- The seven locked combinations of organ and archive state retain the
+  seed 1 packed Hall fingerprints from 007. A completed Hall record from
+  007 loads and saves byte for byte before the first lift ride.
+- Roof checks include reversing the lift in both directions, recovering
+  during descent, all eight resonators, the inactive lectern and rejection
+  of unearned roof and finale records with valid CRCs.
 - Recovery tests cover climb reversal, unsupported ledges, headroom,
   collisions, single-bit changes in every record byte and an invalid
   checkpoint inside the plinth even with a valid checksum.

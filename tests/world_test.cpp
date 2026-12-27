@@ -76,18 +76,21 @@ void baseline(){
   }
 }
 
-int location(int x,int y,int z){return (y==5?1024:0)+z*32+x;}
+int location(int x,int y,int z){return ((y-1)/4)*1024+z*32+x;}
 int location(const World& w){return location(int(w.x),int(w.feet),int(w.z));}
+int level(int p){return 1+4*(p/1024);}
+constexpr int capacity=3*1024;
 
-// Find a shortest valid route on both floors. The planner proposes tile
+// Find a shortest valid route on all three floors. The planner proposes tile
 // centers, the tests then walk each edge through the live 60 Hz simulation.
 struct Route {
-  int parent[2048]{},queue[2048]{},n=0;
+  int16_t parent[capacity]{},queue[capacity]{};
+  int n=0;
   void visit(const World& w,int from,int x,int y,int z){
     if(!w.stand(x+.5f,float(y),z+.5f))return;
     auto id=location(x,y,z);
     if(parent[id]!=-1)return;
-    parent[id]=from;queue[n++]=id;
+    parent[id]=int16_t(from);queue[n++]=int16_t(id);
   }
   Route(const World& w){
     for(auto& p:parent)p=-1;
@@ -95,13 +98,15 @@ struct Route {
     visit(w,start,int(w.x),int(w.feet),int(w.z));
     assert(n==1);
     for(int i=0;i<n;i++){
-      int p=queue[i],x=p%32,z=p/32%32,y=p<1024?1:5;
+      int p=queue[i],x=p%32,z=p/32%32,y=level(p);
       visit(w,p,x-1,y,z);visit(w,p,x+1,y,z);
       visit(w,p,x,y,z-1);visit(w,p,x,y,z+1);
       for(int k=0;k<w.triggerCount;k++){
         auto t=w.triggers[k];
-        if(t.kind==Ladder&&int(t.pos.x)==x&&int(t.pos.z)==z)
-          visit(w,p,x,6-y,z);
+        if((t.kind==Ladder||t.kind==Lift)&&int(t.pos.x)==x&&int(t.pos.z)==z){
+          if(y==t.pos.y)visit(w,p,x,y+4,z);
+          if(y==t.pos.y+4)visit(w,p,x,y-4,z);
+        }
       }
     }
   }
@@ -109,20 +114,20 @@ struct Route {
     int x=int(t.pos.x),z=int(t.pos.z),y=int(t.pos.y);
     for(int i=0;i<n;i++){
       int p=queue[i],dx=x-p%32,dz=z-p/32%32;
-      if(y!=(p<1024?1:5))continue;
-      if(dx*dx+dz*dz==(t.kind==Switch?1:0))return p;
+      if(y!=level(p))continue;
+      if(dx*dx+dz*dz==((t.kind==Switch||t.kind==Conduct)?1:0))return p;
     }
     return -1;
   }
   void walk(World& w,int end)const{
     assert(end>=0&&parent[end]!=-1);
-    int path[2048],count=0;
-    for(int p=end;p!=parent[p];p=parent[p])path[count++]=p;
+    int16_t path[capacity];int count=0;
+    for(int p=end;p!=parent[p];p=parent[p])path[count++]=int16_t(p);
     while(count){
       int p=path[--count];
       int dx=p%32-int(w.x),dz=p/32%32-int(w.z);
       if(!dx&&!dz){
-        assert(w.nearby()==Ladder);
+        assert(w.nearby()==(w.feet==9||level(p)==9?Lift:Ladder));
         w.step(action());
         assert(w.climbing);
         for(int i=0;i<160&&w.climbing;i++){
@@ -174,8 +179,10 @@ void areaTest(int a,uint32_t seed){
   auto before=hashVolume(w);
   if(a!=1)assert(!w.stand(16.5f,1,6.5f));
   // Validate all entrances, archives and activators with the doors shut.
-  Route r(w);
-  for(int i=0;i<w.triggerCount;i++)assert(r.find(w.triggers[i])!=-1);
+  {
+    Route r(w);
+    for(int i=0;i<w.triggerCount;i++)assert(r.find(w.triggers[i])!=-1);
+  }
   for(int i=0;i<(a==1?3:1);i++){
     go(w,Switch,i);
     assert(w.restored[a]&(1u<<i));
@@ -235,12 +242,116 @@ void edgeCases(){
   assert(!w.load(buf)&&w.seed==1&&hashVolume(w)==original);
 }
 
+bool has(const World& w,Use kind){
+  for(int i=0;i<w.triggerCount;i++)if(w.triggers[i].kind==kind)return true;
+  return false;
+}
+void check007(){
+  // Seed 1, two archive bits and one power bit in every possible order.
+  // Packed-byte fingerprints and an already-completed Hall checkpoint are
+  // from 56380ab, before the roof opened in 008.
+  World w;
+  for(int n=0;n<7;n++){
+    w.init(1);
+    w.restored[0]=uint8_t(n&1);w.discovered[0]=uint8_t(n>>1);
+    w.rebuild();
+    assert(!w.attuned(0)&&!w.attuned(-1)&&!w.attuned(Areas)&&!w.harmonies());
+    assert(!has(w,Lift)&&!has(w,Conduct)&&!w.stand(22.5f,9,9.5f));
+    uint32_t packed=2166136261u;
+    for(auto byte:w.cells)packed=(packed^byte)*16777619u;
+    assert(packed==(n&1?0xcb94bc1fu:0xde90f4afu));
+  }
+  uint8_t old[SaveSize]={
+    0x52,0x41,0x54,0x37,0x01,0x00,0x01,0x00,0x01,0x00,0x00,0x00,0x01,0x00,0x00,0x00,
+    0x00,0x00,0x00,0x00,0x03,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x84,0x41,
+    0x00,0x00,0x80,0x3f,0x00,0x00,0x48,0x41,0x00,0x00,0x00,0x00,0x9a,0x99,0x99,0x3e
+  };
+  old[124]=0x73;old[125]=0xe7;old[126]=0xb9;old[127]=0x4d;
+  assert(w.load(old)&&w.attuned(0)&&w.harmonies()==1&&has(w,Lift));
+  assert(!w.finale&&w.feet==1&&w.seed==1);
+  uint8_t current[SaveSize];w.save(current);
+  assert(std::memcmp(old,current,SaveSize)==0);
+}
+
+void finishRide(World& w,int y){
+  assert(w.climbing);
+  for(int n=0;n<160&&w.climbing;n++)w.step({});
+  assert(!w.climbing&&w.feet==y&&w.stand(w.x,w.feet,w.z));
+}
+
+void roofTest(){
+  World w;w.init();
+  go(w,Archive,1);
+  go(w,Archive,0);
+  assert(!has(w,Lift));
+  go(w,Switch,0);
+  assert(has(w,Lift)&&w.harmonies()==1);
+  go(w,Lift,0);
+  for(int i=0;i<70;i++)w.step({});
+  assert(w.feet>6&&w.feet<8&&w.nearby()==Lift);
+  w.step(action());finishRide(w,5);
+  w.step(action());finishRide(w,9);
+  assert(w.nearby()==Lift&&w.pitch==.13f&&w.yaw==-.54f);
+  assert(w.seen[2][(9*32+22)/8]&(1<<(22%8)));
+  uint8_t saved[SaveSize];w.save(saved);
+  w.step(action());
+  for(int i=0;i<72;i++)w.step({});
+  w.step(action());finishRide(w,9);
+  w.step(action());w.step({});w.step(recover());
+  assert(!w.climbing&&w.feet==9&&w.nearby()==Lift);
+  World resume;resume.init();assert(resume.load(saved)&&resume.feet==9);
+  // Verify the ordinary ladder cannot carry a player to or from the roof.
+  assert(resume.stand(10.5f,9,24.5f));
+  Route(resume).walk(resume,location(10,9,24));
+  assert(resume.nearby()!=Ladder);
+  assert(!resume.stand(14.5f,9,19.5f));
+  go(resume,Conduct,0);
+  assert(!resume.finale&&resume.nearby()==Conduct);
+  assert(!resume.stand(14.5f,9,19.5f));
+  // Approach and ride back down from the other side of the gallery.
+  Route(resume).walk(resume,location(22,9,9));
+  resume.step(action());finishRide(resume,5);
+  assert(resume.nearby()==Lift);
+  // No synthetic checkpoint can enter the upper volume without a real key.
+  World bad;bad.init();
+  bad.safe={22.5f,9,9.5f};bad.save(saved);
+  assert(!resume.load(saved)&&resume.attuned(0)&&resume.feet==5);
+  bad.safe={22.5f,5,9.5f};bad.finale=true;bad.save(saved);
+  assert(!resume.load(saved)&&!resume.finale);
+}
+
+void resonators(){
+  World w;w.init();
+  constexpr int posts[Areas][2]={
+    {16,27},{21,25},{24,19},{21,13},{16,11},{11,13},{8,19},{11,25}
+  };
+  for(int district=0;district<Areas;district++){
+    w.discovered[district]=3;
+    w.restored[district]=1;
+    if(district==1){
+      assert(!w.attuned(1));
+      w.restored[1]=7;
+    }
+    w.visited|=uint8_t(1u<<district);
+    w.rebuild();
+    assert(w.harmonies()==district+1);
+    Route gallery(w);
+    for(int i=0;i<Areas;i++){
+      int x=posts[i][0],z=posts[i][1];
+      assert(w.cell(x,9,z)==(i<=district?Power:Dormant));
+      assert(gallery.find({Switch,{x+.5f,9,z+.5f},0})>=0);
+    }
+    assert(w.cell(16,9,14)==(district==7?Power:Dormant));
+  }
+}
+
 void campaign(){
   World w;w.init(32);
   for(int i=0;i<Areas;i++){
     assert(w.area==i);
     for(int k=0;k<(i==1?3:1);k++)go(w,Switch,k);
     go(w,Archive,0);go(w,Archive,1);
+    assert(w.attuned(i)&&w.harmonies()==i+1);
     go(w,Exit,(i+1)%Areas);
   }
   assert(w.area==0&&w.visited==255);
@@ -250,6 +361,27 @@ void campaign(){
     assert(resume.restored[i]==(i==1?7:1));
     assert(resume.discovered[i]==3);
   }
+  assert(!resume.finale&&resume.harmonies()==8);
+  go(resume,Conduct,0);
+  assert(resume.finale&&resume.feet==9&&resume.nearby()!=Conduct);
+  int newWalk=0;
+  for(int z=0;z<32;z++)for(int x=0;x<32;x++){
+    bool before=w.stand(x+.5f,9,z+.5f),after=resume.stand(x+.5f,9,z+.5f);
+    assert(!before||after);
+    if(!before&&after){
+      ++newWalk;
+      assert(resume.cell(x,8,z)==Glass);
+    }
+  }
+  assert(newWalk==60);
+  resume.save(buf);
+  assert(buf[48]==1&&w.load(buf)&&w.finale&&w.feet==9);
+  assert(w.stand(14.5f,9,19.5f)&&w.cell(14,8,19)==Glass);
+  Route(w).walk(w,location(14,9,19));
+  go(w,Exit,1);
+  assert(w.finale&&w.area==1);
+  w.save(buf);assert(resume.load(buf)&&resume.finale&&resume.area==1);
+  w.init();assert(!w.finale&&w.harmonies()==0);
 }
 
 void wings(){
@@ -274,10 +406,13 @@ void wings(){
 
 int main(){
   baseline();
+  check007();
   edgeCases();
+  roofTest();
+  resonators();
   campaign();
   wings();
   for(uint32_t seed=0;seed<16;seed++)
     for(int area=0;area<Areas;area++)areaTest(area,seed);
-  std::puts("PASS 70 legacy poses, 32 material fields, 8 areas x 16 seeds, portals, progression and saves");
+  std::puts("PASS 70 legacy poses, 32 material fields, 8 areas x 16 seeds, lift, Orrery, finale, 007 save");
 }

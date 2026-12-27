@@ -79,7 +79,7 @@ void isolated(){
   World w;
   w.area=1;
   w.featureCount=1;
-  for(int kind=0;kind<=Lamp;++kind)for(int tier=0;tier<=2;++tier){
+  for(int kind=0;kind<=Orrery;++kind)for(int tier=0;tier<=2;++tier){
     w.features[0]={Object(kind),{0,3,5},1,0};
     w.tick=0;
     Trace base=trace(w,tier);
@@ -109,10 +109,73 @@ void isolated(){
   CHECK(trace(w,3).hash==trace(w,2).hash);
   drawArt(w,0,Stone,nullptr,nullptr);
 }
+
+void tune(World& w,int mask){
+  for(int i=0;i<Areas;++i) {
+    w.discovered[i]=mask&(1<<i)?3:0;
+    w.restored[i]=mask&(1<<i)?(i==1?7:1):0;
+  }
+}
+void orrery(){
+  // Isolate the instrument so that a newly lit station or a UI change
+  // cannot masquerade as a change to the moving geometry itself.
+  World model;
+  model.area=1;
+  model.features[0]={Orrery,{0,3,5},1,0};
+  model.featureCount=1;
+  model.tick=170;
+  for(int tier=0;tier<3;++tier){
+    uint32_t unique[256]{};
+    model.finale=false;
+    tune(model,0);
+    int empty=trace(model,tier).count;
+    for(int mask=0;mask<256;++mask) {
+      tune(model,mask);
+      auto t=trace(model,tier);
+      CHECK(t.count==empty+model.harmonies()*(tier==0?4:tier==1?10:23));
+      for(int j=0;j<mask;++j)CHECK(t.hash!=unique[j]);
+      unique[mask]=t.hash;
+    }
+    model.finale=true;
+    auto end=trace(model,tier);
+    CHECK(end.count==(tier==0?221:tier==1?461:793));
+    CHECK(end.hash!=unique[255]);
+  }
+
+  World w;
+  w.init();
+  Input action;
+  action.action=true;
+  for(int mask=1;mask<256;mask+=2) {
+    tune(w,mask);
+    w.rebuild();
+    w.x=16.5f;w.feet=9;w.z=13.5f;w.yaw=0;w.pitch=.21f;
+    CHECK(w.stand(w.x,w.feet,w.z)&&w.nearby()==Conduct);
+    for(int tier=0;tier<3;++tier){
+      w.tick=170;
+      auto staged=trace(w,tier);
+      CHECK(staged.count>0 && trace(w,tier).hash==staged.hash);
+      w.tick=0xffffffffu;
+      CHECK(trace(w,tier,Neon).count==staged.count);
+      w.tick=0;
+      CHECK(trace(w,tier,Stone).count==staged.count);
+    }
+    if(mask==255)break;
+    w.step(action);
+    CHECK(!w.finale);
+  }
+  w.step(action);
+  CHECK(w.finale && w.nearby()!=Conduct);
+  for(int tier=0;tier<3;++tier) {
+    auto final=trace(w,tier);
+    CHECK(final.count>=(tier==0?221:tier==1?461:793));
+  }
+}
 }
 
 int main(){
   isolated();
   maps();
-  std::puts("Landmarks passed: variants, drawing bounds, camera independence, animation and replay.");
+  orrery();
+  std::puts("Landmarks passed: variants, drawing bounds, all district combinations, finale, camera independence, animation and replay.");
 }

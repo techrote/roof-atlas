@@ -16,7 +16,7 @@ files = ['src/app.cpp', 'src/world.cpp', 'src/render.cpp', 'src/art.cpp', 'web/b
 subprocess.run([em, '-std=c++17', '-Iinclude', '-O3', '-ffp-contract=off',
                 *files, '--no-entry', '-sSINGLE_FILE=1', '-sENVIRONMENT=web',
                 '-sFILESYSTEM=0', '-sMODULARIZE=1', '-sEXPORT_NAME=AtlasCore',
-                '-sEXPORTED_RUNTIME_METHODS=HEAPU8,HEAPU16',
+                '-sEXPORTED_RUNTIME_METHODS=HEAPU8,HEAPU16,UTF8ToString',
                 '-sINITIAL_MEMORY=4194304', '-sSTACK_SIZE=262144',
                 '-o', str(BUILD / 'explorer.js')], check=True, cwd=ROOT)
 html = (ROOT / 'web/index.html').read_text(encoding='utf8')

@@ -1,9 +1,11 @@
 #include "atlas.h"
+#include "preview.h"
 #include <cassert>
 #include <cstdio>
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstring>
 using namespace atlas;
 
 struct Frame {
@@ -20,6 +22,51 @@ struct Frame {
     assert(std::any_of(pixels.begin(),pixels.end(),[&](uint16_t p){return p!=pixels[0];}));
   }
 };
+static void tap(App& a,int x,int y){
+  a.pointer(true,x,y);a.pointer(false,x,y);
+}
+static void expedition(App& a,Frame& first,Frame& second){
+  for(bool landscape:{false,true}){
+    a.init();a.landscape=landscape;
+    const int W=a.width(),H=a.height();
+    auto& w=a.world;
+    // The thin text sits within a full-height touch row.
+    tap(a,W/2,H/2);assert(a.menu);
+    tap(a,W/4,H-9);assert(a.journal&&a.page==0&&!a.menu);
+    a.advance(120000);assert(!w.tick);
+    first.draw(a);assert(!a.stats.faces&&!a.stats.segments);
+    tap(a,W/6,H-20);assert(a.page==-1);
+    second.draw(a);assert(second.pixels!=first.pixels);
+    for(int d=0;d<Areas;d++){
+      tap(a,(d%2*2+1)*W/4,32+(2*(d/2)+1)*(H-76)/8);
+      assert(a.page==d&&a.journal&&std::strlen(a.hint(d))<=37);
+      first.draw(a);
+      tap(a,W/6,H-20);
+    }
+    tap(a,W-30,H-60);assert(a.page==7);
+    a.pointer(true,W/2,H-35);a.pointer(true,W/2+20,H-36);a.pointer(false,W/2,H-35);
+    assert(a.journal&&w.area==0); // a drag must never trigger travel
+    tap(a,W/2,H-35);assert(!a.journal&&w.area==7);
+    a.read(7);tap(a,W-10,H-27);assert(!a.journal&&w.area==7);
+    assert(!previewOrrery(a,0)&&!previewOrrery(a,10));
+    for(int stage=1;stage<=9;stage++){
+      assert(previewOrrery(a,stage));
+      assert(w.harmonies()==std::min(stage,8)&&w.finale==(stage==9));
+      assert(w.feet==9&&w.nearby()==(stage==9?None:Conduct));
+      a.map=true;first.draw(a);assert(!a.stats.segments);
+      tap(a,50,50);assert(!a.map);
+      a.artTime=170;
+      for(int style=0;style<3;style++)for(int quality=0;quality<4;quality++){
+        a.style=Style(style);a.quality=Quality(quality);
+        first.draw(a);assert(a.stats.segments>0&&a.stats.faces>0);
+        const float yaw=w.yaw;w.yaw=1.57f;second.draw(a);
+        assert(first.pixels!=second.pixels);
+        w.yaw=yaw;second.draw(a);assert(first.pixels==second.pixels);
+      }
+      if(stage==8){tap(a,W/2,H/2);assert(w.finale);}
+    }
+  }
+}
 int main(){
   App a;a.init();auto& w=a.world;
   static Frame before,after;
@@ -63,5 +110,6 @@ int main(){
   assert(a.stats.segments&&before.pixels==after.pixels);
   for(int x=0;x<32;x++)for(int y=0;y<12;y++)w.set(x,y,14,Air);
   w.geometry++;after.draw(a);assert(before.pixels!=after.pixels);
+  expedition(a,before,after);
   return 0;
 }

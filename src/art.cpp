@@ -16,6 +16,8 @@ inline float wave(int t) {
 }
 inline float cosine(int t) { return wave(t + Turn / 4); }
 inline Vec plus(Vec a, float x, float y, float z) { return {a.x+x, a.y+y, a.z+z}; }
+// The same order around the balcony, on the lectern and in orbit.
+constexpr Ink districts[Areas]={Aqua,Gold,Pink,Amber,Violet,Ice,Lime,Red};
 
 struct Pen {
   LineFn send;
@@ -47,6 +49,16 @@ struct Pen {
     }
   }
 };
+
+void jewel(Pen& p,Vec center,float r,int phase,Ink color,bool simple) {
+  Vec top=plus(center,0,r,0),bottom=plus(center,0,-r,0);
+  for(int i=0;i<(simple?2:4);++i) {
+    const int a=phase+angle(i,simple?2:4);
+    Vec shoulder=plus(center,r*.82f*cosine(a),0,r*.82f*wave(a));
+    p.line(top,shoulder,color,15,2);
+    p.line(shoulder,bottom,color,13,2);
+  }
+}
 
 struct Sculpture {
   Pen& p;
@@ -272,7 +284,91 @@ struct Sculpture {
     }
   }
 
-  void draw() {
+  // An inclined ecliptic, two precessing inner hoops and a faceted sun.
+  // The outer tick marks stay fixed as the eight district sockets revolve.
+  void orrery(const World& w) {
+    const int n=compact?16:count(24,40,64), marks=count(8,24,48);
+    const int orbit=int((w.tick*43u)&65535u);
+    const bool lit=w.finale;
+    auto ecliptic=[&](int a,float r) {
+      float s=r*wave(a);
+      return point(r*cosine(a),.42f*s,-.765f*s);
+    };
+    p.stroke(n,[&](int j){return ecliptic(angle(j,n),.95f);},Gold,13);
+    if(lod)p.stroke(n,[&](int j){return ecliptic(angle(j,n),.91f);},Amber,9);
+    for(int j=0;j<marks;++j) {
+      int a=angle(j,marks);
+      bool major=(j%(marks/8))==0;
+      p.line(ecliptic(a,.95f),ecliptic(a,major?1.025f:.978f),major?Ice:Gold,major?15:9);
+    }
+    // Tracery under the spheres joins a brass bearing on the real pedestal.
+    if(!compact){
+      ring(.29f,-.64f,Amber,count(8,16,24));
+      for(int i=0;i<4;++i) {
+        int a=angle(i,4)+Turn/8;
+        Vec knee=radial(a,.16f,-.5f);
+        p.line(radial(a,.29f,-.64f),knee,Gold);
+        p.line(knee,point(0,-.27f,0),Amber);
+      }
+      p.line(point(0,-.64f,0),point(0,.54f,0),Amber,11);
+      jewel(p,point(0,.54f,0),.06f,t,Gold,!lod);
+    }
+    // The cardinal spin rates are integral multiples of the phase clock.
+    // Each pair of planes retains perpendicular axes as it turns.
+    for(int s=-1;s<=1;s+=2) {
+      int a=s*orbit+Turn/8;
+      const float u=cosine(a),v=wave(a),radius=s>0?.52f:.44f;
+      int steps=compact?12:count(16,32,48);
+      p.stroke(steps,[&](int j) {
+        int q=angle(j,steps);
+        float x=radius*cosine(q),z=.6f*radius*wave(q);
+        return point(x*u-z*v,.8f*radius*wave(q),x*v+z*u);
+      },s>0?Aqua:Pink,11);
+      int arcs=count(8,14,24);
+      p.stroke(arcs,[&](int j){
+        int q=angle(j,arcs);
+        float y=.18f*wave(q);
+        return point(.18f*cosine(q),.8f*y,s*.6f*y);
+      },lit?Ice:Gold,15,2);
+    }
+    // A vacant socket is a short radial notch. Restoring its own district
+    // replaces it with a moon, an arc of trailing light and an equator.
+    for(int i=0;i<Areas;++i) {
+      const int a=angle(i,Areas)+orbit;
+      const Ink ink=districts[i];
+      Vec c=ecliptic(a,.75f);
+      if(!w.attuned(i)) {
+        p.line(ecliptic(a,.79f),ecliptic(a,.88f),Ice,6);
+        p.line(ecliptic(a-920,.80f),ecliptic(a+920,.80f),Ice,5);
+        continue;
+      }
+      const float r=.084f+.015f*wave(a+t);
+      jewel(p,c,r,lod?2*t+a:0,ink,!lod);
+      if(compact)continue;
+      int trail=count(2,4,7);
+      for(int k=0;k<trail;++k) {
+        int q=a-1300-k*550;
+        p.line(ecliptic(q,.75f),ecliptic(q-550,.75f),ink,14-2*k);
+      }
+      if(lod==2) p.stroke(10,[&](int j){
+        int b=angle(j,10);
+        return plus(c,f.scale*r*cosine(b),f.scale*.27f*r*wave(b),f.scale*.96f*r*wave(b));
+      },ink,11);
+      if(!lit)continue;
+      // The finale joins each moving moon to the sun with a folded petal.
+      // Rotation and breathing are phase-locked, so closures never drift.
+      int steps=count(8,16,28);
+      p.stroke(steps,[&](int j){
+        int q=angle(j,steps);
+        float radius=.445f+.305f*cosine(q);
+        Vec b=ecliptic(a+int(2410*wave(q)),radius);
+        return plus(b,0,f.scale*(.13f+.06f*wave(t+a))*wave(q),0);
+      },ink,12);
+      p.line(ecliptic(a,.97f),ecliptic(a,1.075f+.06f*wave(t+a)),ink,15,2);
+    }
+  }
+
+  void draw(const World& world) {
     switch(f.kind) {
       case Torus: nexus(); break;
       case Organ: organ(); break;
@@ -294,13 +390,45 @@ struct Sculpture {
         break;
       case Bridge: suspension(); break;
       case Lamp: lantern(false); break;
+      case Orrery: orrery(world); break;
     }
   }
 };
 
 void marker(Pen& p, const World& w, const Trigger& h) {
   auto at=[&](float x,float y,float z){return plus(h.pos,x,y,z);};
-  if(h.kind==Ladder) {
+  if(h.kind==Lift) {
+    // Both landings share one trigger at the lower floor.
+    const bool upper=w.feet>7.f;
+    float base=upper?4.f:0.f;
+    p.stroke(8,[&](int i){
+      int q=angle(i,8);
+      return at(.51f*cosine(q),base+.055f,.51f*wave(q));
+    },Aqua,13);
+    for(int k=0;k<2;++k) {
+      float y=base+.85f+.42f*k+.10f*wave(2*p.phase);
+      Vec apex=at(0,y+(upper?-.24f:.24f),0);
+      for(int side=-1;side<=1;side+=2) {
+        p.line(at(.32f*side,y,0),apex,Ice,14,2);
+        p.line(at(0,y,.32f*side),apex,Aqua,14,2);
+      }
+    }
+  } else if(h.kind==Conduct) {
+    // Reading from the approach, each bar represents one district.
+    for(int i=0;i<Areas;++i) {
+      float x=(i-3.5f)*.108f;
+      bool tuned=w.attuned(i);
+      p.line(at(x,1.01f,.42f),at(x,tuned?1.13f:1.045f,.42f),
+             tuned?districts[i]:Ice,tuned?15:7,2);
+    }
+    if(w.harmonies()==Areas&&!w.finale) {
+      float y=1.10f+.024f*wave(p.phase*2);
+      for(int s=-1;s<=1;s+=2) {
+        p.line(at(.50f*s,y+.06f,.35f),at(.43f*s,y,.35f),Gold,15,2);
+        p.line(at(.43f*s,y,.35f),at(.50f*s,y-.06f,.35f),Gold,15,2);
+      }
+    }
+  } else if(h.kind==Ladder) {
     for(int s=-1;s<=1;s+=2)
       p.line(at(-.44f,.05f,s*.38f),at(-.44f,5.6f,s*.38f),Gold,15,2);
     for(int i=0;i<13;++i) {
@@ -332,6 +460,62 @@ void marker(Pen& p, const World& w, const Trigger& h) {
       Vec corner=at(r*cosine(q),y,r*wave(q));
       p.line(at(0,y+r,0),corner,ink,15,2);
       p.line(at(0,y-r,0),corner,ink,14);
+    }
+  }
+}
+
+// The sky and balcony stay fixed when the player turns. The eight stations
+// match the clockwise octagon of solid posts on the Hall roof.
+void observatory(Pen& p,const World& w,int tier) {
+  static constexpr int8_t x[Areas]={16,21,24,21,16,11,8,11};
+  static constexpr int8_t z[Areas]={27,25,19,13,11,13,19,25};
+  for(int i=0;i<Areas;++i){
+    Vec c{x[i]+.5f,10.67f,z[i]+.5f};
+    if(!w.attuned(i)) {
+      p.line(plus(c,-.23f,-.47f,0),plus(c,.23f,-.47f,0),Ice,6);
+      p.line(plus(c,0,-.47f,-.23f),plus(c,0,-.47f,.23f),Ice,6);
+      continue;
+    }
+    Ink ink=districts[i];
+    int a=angle(i,Areas)+p.phase;
+    jewel(p,c,.31f,tier?a:Turn/8,ink,!tier);
+    p.line(plus(c,0,-.66f,0),plus(c,0,-.33f,0),ink);
+    if(w.finale) {
+      int j=(i+1)%Areas;
+      p.line(c,{x[j]+.5f,10.67f,z[j]+.5f},ink,10);
+      if(tier) p.line(plus(c,0,.31f,0),plus(c,0,2.4f+.73f*wave(a),0),ink,9);
+    }
+  }
+  const int stars=tier==0?22:tier==1?48:96;
+  for(int i=0;i<stars;++i) {
+    const int a=i*25033;
+    const float height=11.25f+float((i*53)%37)*.40f;
+    const Vec star{16.5f+18.f*cosine(a),height,19.5f+18.f*wave(a)};
+    float r=(i%5? .065f:.14f)+.026f*wave(a+p.phase);
+    p.line(plus(star,-r,0,0),plus(star,r,0,0),Ice,i%5?7:13);
+    if(!(i%5))p.line(plus(star,0,-r,0),plus(star,0,r,0),Gold,14);
+  }
+  // Six small constellations sit beyond the posts. Each follows the local
+  // tangent of the sky, so walking around the plinth reveals different groups.
+  constexpr int8_t shape[3][5][2]={
+    {{-9,4},{-5,-2},{-1,1},{4,-4},{9,-1}},
+    {{-9,-3},{-3,-1},{0,5},{4,-2},{8,-3}},
+    {{-9,0},{-4,3},{0,-3},{4,-1},{7,4}}};
+  for(int k=0;k<6;++k) {
+    const int a=k<4?angle(k,4)+Turn/8:angle(k-4,2);
+    const float u=cosine(a),v=wave(a);
+    Vec last{};
+    for(int j=0;j<5;++j) {
+      const float xoff=.24f*shape[k%3][j][0],yoff=.25f*shape[k%3][j][1];
+      Vec star{16.5f+u*23-v*xoff,20.7f+1.3f*(k%3)+yoff,19.5f+v*23+u*xoff};
+      if(j)p.line(last,star,Violet,6);
+      if(tier || j%2==0){
+        const float r=.145f+.045f*wave(p.phase+a+j*15000);
+        p.line(plus(star,0,r,0),plus(star,0,-r,0),k%2?Pink:Aqua,15);
+        if(tier==2||j==2)
+          p.line(plus(star,-v*r,0,u*r),plus(star,v*r,0,-u*r),Gold,14);
+      }
+      last=star;
     }
   }
 }
@@ -398,9 +582,9 @@ constexpr int cost[][3]={
   {128,288,512}, {20,43,59}, {142,290,530}, {120,240,504},
   {86,230,472}, {96,240,512}, {153,153,153}, {84,136,220},
   {96,192,432}, {144,312,544}, {96,192,432}, {89,105,121},
-  {31,31,31}, {24,24,24}, {36,60,92}, {12,12,12}
+  {31,31,31}, {24,24,24}, {36,60,92}, {12,12,12}, {232,480,832}
 };
-static_assert(sizeof(cost)/sizeof(cost[0])==Lamp+1,"add a bound for new sculptures");
+static_assert(sizeof(cost)/sizeof(cost[0])==Orrery+1,"add a bound for new sculptures");
 } // namespace
 
 void drawArt(const World& w,int detail,Style mode,LineFn send,void* context) {
@@ -408,10 +592,18 @@ void drawArt(const World& w,int detail,Style mode,LineFn send,void* context) {
   const int tier=detail<0?0:detail>2?2:detail;
   const int phase=int((w.tick*137u)&65535u);
   Pen p{send,context,mode,150,phase,w.restored[w.area]!=0};
-  for(int i=0;i<w.triggerCount && p.remaining>=15;++i) marker(p,w,w.triggers[i]);
+  const bool sky=w.area==0 && w.feet>7.f && w.attuned(0);
+  for(int i=0;i<w.triggerCount && p.remaining>=16;++i) {
+    const auto& h=w.triggers[i];
+    if(h.kind!=Lift && sky!=(h.kind==Conduct)) continue;
+    marker(p,w,h);
+  }
   p.remaining+=tier==0?300:tier==1?650:1100;
-  if(w.area==0&&w.featureCount && w.features[0].kind==Torus) hallCable(p,tier);
-  if(w.area!=1 && w.cell(16,1,16)!=Air) inlay(p,w.area,tier);
+  if(sky)observatory(p,w,tier);
+  else {
+    if(w.area==0&&w.featureCount && w.features[0].kind==Torus) hallCable(p,tier);
+    if(w.area!=1 && w.cell(16,1,16)!=Air) inlay(p,w.area,tier);
+  }
 
   const float sx=std::sin(w.yaw)*std::cos(w.pitch);
   const float sz=std::cos(w.yaw)*std::cos(w.pitch), sy=std::sin(w.pitch);
@@ -419,22 +611,32 @@ void drawArt(const World& w,int detail,Style mode,LineFn send,void* context) {
   // along the path must remain recognizable even in the lowest sampling tier.
   for(int pass=0;pass<2;++pass) for(int i=0;i<w.featureCount;++i) {
     const Feature& f=w.features[i];
-    if(f.kind>Lamp || !(f.scale>0) || (f.kind==Lamp)!=(pass==1)) continue;
+    if(f.kind>Orrery || !(f.scale>0) || (f.kind==Lamp)!=(pass==1)) continue;
+    if(w.area==0 && sky && f.kind!=Orrery) continue;
     const float dx=f.pos.x-w.x,dy=f.pos.y-(w.feet+1.43f),dz=f.pos.z-w.z;
     // Conservative behind-camera rejection. A bridge has world-sized cables.
     const float bound=f.kind==Bridge?f.scale+3.f:2.f*f.scale;
     if(sx*dx+sy*dy+sz*dz < -bound) continue;
+    if(w.area==0 && !sky && f.kind==Orrery) {
+      // The open light well reveals the instrument from below. Conducting
+      // fills the well with a traversable floor and closes this sightline.
+      if(!w.finale && p.remaining>=96)Sculpture{p,f,0,phase,true}.draw(w);
+      continue;
+    }
     const float d2=dx*dx+dy*dy+dz*dz;
     int lod=tier;
-    if(i && lod>0 && f.kind!=Bridge) --lod;
+    if(i && lod>0 && f.kind!=Bridge && f.kind!=Orrery) --lod;
     if(i && f.kind==Torus) lod=0; // Paired auxiliary rings share the back gallery.
     if(d2>256) lod=0;
     else if(d2>144 && lod>1) lod=1;
     while(lod>0 && p.remaining<cost[f.kind][lod]) --lod;
-    const bool compact=i && tier==0;
+    const bool compact=i && tier==0 && f.kind!=Orrery;
     const int required=compact&&f.kind==Torus?72:compact&&f.kind==Crown?48:cost[f.kind][lod];
     if(p.remaining<required) continue;
-    Sculpture{p,f,lod,phase,compact}.draw();
+    Sculpture{p,f,lod,phase,compact}.draw(w);
   }
+  // Looking down into the same well shows the original ring under the deck.
+  if(sky&&!w.finale&&w.featureCount&&w.features[0].kind==Torus&&p.remaining>=72)
+    Sculpture{p,w.features[0],0,phase,p.remaining<128||tier==0}.draw(w);
 }
 } // namespace atlas

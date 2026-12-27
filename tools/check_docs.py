@@ -14,12 +14,18 @@ for p in [root/'README.md',*(root/'docs').rglob('*.md')]:
         target=(p.parent/unquote(link.split('#')[0])).resolve()
         assert root in target.parents and target.exists(),(p,link)
 manifest=json.loads((gallery/'manifest.json').read_bytes())
-assert len(manifest)==57
+assert len(manifest)==81
 assert {p.name for p in gallery.glob('*.png')}=={r['file'] for r in manifest}
 for record in manifest:
     data=(gallery/record['file']).read_bytes()
     assert data.startswith(bytes.fromhex('89504e470d0a1a0a'))
     assert hashlib.sha256(data).hexdigest()==record['sha256']
-    assert record['contacts']=='0' and record['divisor']=='1'
+    assert record['contacts']=='0'
+    if record['file'] in ('journal.png','atlas.png','map.png'):
+        assert record['faces']==record['segments']=='0'
+    else:
+        assert record['divisor']=='1'
+assert all((gallery/f'open-well-{mode}.png').read_bytes()!=(gallery/f'glass-walk-{mode}.png').read_bytes()
+           for mode in ('stone','neon','hybrid'))
 assert (gallery/'walk.gif').read_bytes().startswith(b'GIF')
-print('Local Markdown links, movie and 57 stills verified')
+print('Local Markdown links, movie and 81 stills verified')

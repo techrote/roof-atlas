@@ -132,10 +132,12 @@ with sync_playwright() as pw:
     page.goto(base+'/index.html#orrery')
     page.reload()
     page.wait_for_function("document.querySelector('h1').textContent==='The Orrery'")
-    for width in (320,390,820,1200):
+    for width in (320,390,820,851,1200):
         page.set_viewport_size({'width':width,'height':880})
         page.wait_for_timeout(150)
         fits()
+        assert page.locator('[data-stage]').evaluate_all(
+            'buttons=>new Set(buttons.map(b=>b.offsetTop)).size===1')
     choose('[data-stage="9"]')
     assert page.locator('#score').text_content()=='Orrery aligned'
     choose('#trip')

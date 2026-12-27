@@ -56,6 +56,11 @@ p{margin:8px 0;color:var(--muted);font-size:14px}
 #visit[hidden]{display:none}
 #visit button{padding:7px 11px}
 #visit .meta{flex:auto;color:var(--gold)}
+@media(max-width:650px),(min-width:851px) and (max-width:960px){
+ #visit{gap:6px}
+ #visit .meta{flex-basis:100%}
+ #visit button{flex:1;white-space:nowrap;padding:7px 1px;font-size:12px}
+}
 #prompt{color:var(--gold);font:14px/1.5 system-ui,sans-serif;min-height:42px;margin-top:10px}
 footer{border-top:1px solid var(--rule);padding:18px 0 25px;color:var(--muted);font-size:13px}
 label{display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:14px}

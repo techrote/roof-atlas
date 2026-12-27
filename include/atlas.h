@@ -68,6 +68,7 @@ struct App {
   World world;
   Style style=Hybrid;
   Quality quality=Auto;
+  uint8_t pack=0; // Classic 008, automatic by area, then the generated packs
   bool landscape=true,menu=false,map=false,journal=false,paused=false,animation=true;
   float sensitivity=1;
   Stats stats;

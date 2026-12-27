@@ -40,6 +40,7 @@ struct RoofVisit {
     guest->init(active->style,active->world.seed);
     guest->landscape=active->landscape;
     guest->quality=active->quality;
+    guest->pack=active->pack;
     if(!previewOrrery(*guest,requested)){delete guest;return false;}
     guest->world.geometry=active->world.geometry+1;
     player=active;

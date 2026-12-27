@@ -104,6 +104,20 @@ class Tests(unittest.TestCase):
                        dict(edition=9),dict(overlay=1),dict(preview=1)]:
             with self.assertRaises(ValueError):preflight([a,{**a,**change}])
 
+    def test_materials(self):
+        b=Fake(9)
+        b.meta.update(pack=1)
+        initial=b.status()
+        self.assertEqual(preflight([initial,Fake(8).status()]),'matched')
+        out=io.StringIO()
+        runs=run(b,initial,[(0,0)],out)
+        self.assertEqual(summary([initial],[runs])['boards'][0]['pack'],1)
+        self.assertEqual(json.loads(out.getvalue())['bench']['pack'],1)
+        for setting in [True,-1,10,None]:
+            with self.assertRaises(ValueError):preflight([dict(initial,pack=setting)])
+        b.override={'pack':2}
+        with self.assertRaises(ValueError):run(b,initial,[(0,0)],io.StringIO())
+
     def test_cross_cli(self):
         with TemporaryDirectory() as temp:
             out=Path(temp)/'results'

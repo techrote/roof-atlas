@@ -1,4 +1,4 @@
-"""Compare resident Roof Atlas 007 and 008 benchmarks on one or two CYDs.
+"""Compare resident Roof Atlas 007, 008 and 009 benchmarks on one or two CYDs.
 
 No flash, reset commands, area changes or NVS updates. Keep both boards in
 the same room, at the same seed and in the same orientation for comparisons.
@@ -12,7 +12,7 @@ import time
 
 STYLES=('stone','neon','hybrid')
 QUALITIES=('auto','third','half','native')
-COUNTERS=('style quality width area edition seed frames tick overflows input_drops '
+COUNTERS=('style quality width area edition seed pack frames tick overflows input_drops '
           'steps_dropped save_errors writes batches touch_ready nvs overlay preview divisor '
           'segments faces min_heap free_heap largest_dma largest_8bit stack_margin workspace '
           'touch_gap_us input_p95_ms worst_us total_us render_us').split()
@@ -77,11 +77,13 @@ class Board:
 def profile(sample):
     edition=sample.get('edition',7)
     seed=sample.get('seed')
-    if type(edition) is not int or edition not in (7,8):
+    if type(edition) is not int or edition not in (7,8,9):
         raise ValueError('Unsupported edition')
-    if edition==8 and sample.get('preview',0)!=0:
+    if edition>=8 and sample.get('preview',0)!=0:
         raise ValueError('Exit preview before running a sweep')
-    if ('seed' in sample or edition==8) and not (type(seed) is int and 0<=seed<2**32):
+    if edition==9 and (type(sample.get('pack')) is not int or not 0<=sample['pack']<=9):
+        raise ValueError('Invalid or absent pack setting')
+    if ('seed' in sample or edition>=8) and not (type(seed) is int and 0<=seed<2**32):
         raise ValueError('Invalid or missing seed')
     return edition,seed
 
@@ -92,12 +94,13 @@ def preflight(states):
     seeds=[profile(s)[1] for s in states]
     if len(set(seeds)-{None})>1:raise ValueError('Seed mismatch')
     for s in states:
-        if s.get('overlay',profile(s)[0]==8):raise ValueError('Close all overlays')
+        if s.get('overlay',profile(s)[0]>=8):raise ValueError('Close all overlays')
     return 'single' if len(states)==1 else 'unknown' if None in seeds else 'matched'
 
 
 def check(sample,expected,initial):
     if profile(sample)!=profile(initial):raise ValueError('Edition or seed changed')
+    if sample.get('pack')!=initial.get('pack'):raise ValueError('Texture pack changed')
     if sample.get('overlay'):raise ValueError('Overlay opened')
     if tuple(sample[k] for k in ('style','quality','area','width'))!=expected:
         raise ValueError('Style, quality, area or orientation changed')
@@ -108,7 +111,7 @@ def timings(bench):
     if (bench.get('cancelled') or bench['frames']!=70 or not isinstance(us,list) or len(us)!=70
         or not all(type(t) is int and t>0 for t in us) or sum(us)!=bench['total_us']
         or max(us)!=bench['worst_us'] or bench['input_drops']
-        or bench.get('overflows',profile(bench)[0]==8)):
+        or bench.get('overflows',profile(bench)[0]>=8)):
         raise ValueError('Invalid, overflowing or interrupted benchmark')
     warm=us[1:]
     return dict(first_us=us[0],fps=70e6/sum(us),warm_fps=69e6/sum(warm),
@@ -176,7 +179,7 @@ def summary(states,runs):
     boards=[]
     for i,state in enumerate(states):
         edition,seed=profile(state)
-        boards.append(dict(slot=i+1,edition=edition,inferred='edition' not in state,seed=seed,
+        boards.append(dict(slot=i+1,edition=edition,inferred='edition' not in state,seed=seed,pack=state.get('pack',0),
                            cells=[dict(style=STYLES[s],quality=QUALITIES[q],pass_number=n,**metrics)
                                   for (s,q,n),metrics in runs[i].items()]))
     result=dict(area=states[0]['area'],width=states[0]['width'],boards=boards,

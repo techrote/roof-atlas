@@ -34,6 +34,42 @@ with sync_playwright() as pw:
     fits()
     choose('#motion')
     first = data()
+    # At one fixed pose the active pack should change pixels without a reload.
+    pack=page.locator('#pack')
+    names=pack.locator('option').all_text_contents()[2:]
+    assert names and pack.input_value()=='By district'
+    assert page.locator('#finish').text_content() in names
+    choose('#inspect summary')
+    assert page.locator('#swatches button').count()==9
+    choose('#swatches button:nth-child(3)')
+    assert page.locator('#tileName').text_content().startswith('Brass')
+    images=set()
+    for i in range(4):
+        page.locator('#mip').select_option(index=i)
+        images.add(page.locator('#repeat').evaluate('e=>e.style.backgroundImage'))
+    assert len(images)==4
+    for width in (320,820,1200):
+        page.set_viewport_size({'width':width,'height':870})
+        fits()
+    choose('#inspect summary')
+    for i,name in enumerate(names,2):
+        pack.select_option(index=i)
+        assert page.locator('#finish').text_content()==name
+    last=data()
+    page.keyboard.press('b')
+    assert data()!=last and pack.input_value()=='Classic'
+    choose('#trip')
+    pack.select_option(index=1)
+    choose('#trip')
+    assert pack.input_value()=='Classic'
+    page.keyboard.press('b')
+    assert data()==last
+    pack.select_option(index=1)
+    assert data()==first
+    choose('[data-style="1"]')
+    assert pack.is_disabled() and page.locator('#inspect').is_hidden()
+    choose('[data-style="2"]')
+    assert data()==first
     def storage():
         return page.evaluate("Object.fromEntries(Object.entries(localStorage).filter(([key])=>key.startsWith('roof-atlas.')))")
     def tap(x,y):
@@ -58,6 +94,8 @@ with sync_playwright() as pw:
     saved=storage()
     choose('#trip')
     assert page.locator('h1').inner_text()=='The Orrery'
+    assert page.locator('#finish').text_content() in names
+    pack.select_option(index=2)
     shots=set()
     for stage in (1,4,8):
         choose(f'[data-stage="{stage}"]')
@@ -73,6 +111,7 @@ with sync_playwright() as pw:
     assert saved==storage()
     choose('#trip')
     assert saved==storage() and first==data() and canvas.get_attribute('width')=='320'
+    assert pack.input_value()=='By district'
     page.keyboard.down('d')
     page.wait_for_timeout(400)
     page.keyboard.up('d')
@@ -162,12 +201,14 @@ with sync_playwright() as pw:
     struct.pack_into('<I',roof,124,zlib.crc32(roof[:124]))
     player=browser.new_page(has_touch=True,viewport={'width':390,'height':844})
     player.add_init_script("if (!localStorage.getItem('roof-atlas.008.1')) "
-                           f"localStorage.setItem('roof-atlas.008.1','{json.dumps(list(roof))}')")
+                           f"localStorage.setItem('roof-atlas.008.1','{json.dumps(list(roof))}');"
+                           "if (!localStorage.getItem('roof-atlas.009.1')) localStorage.setItem('roof-atlas.009.1','{bad');")
     player.goto(base+'/index.html')
     player.wait_for_function("document.querySelector('#score').textContent==='8 / 8 moons'")
     assert player.locator('#visit').is_hidden()
     player.locator('canvas').tap()
-    player.wait_for_function("JSON.parse(localStorage.getItem('roof-atlas.008.1'))[48]===1")
+    player.wait_for_function("JSON.parse(localStorage.getItem('roof-atlas.009.1'))[48]===1")
+    assert player.evaluate("JSON.parse(localStorage.getItem('roof-atlas.008.1'))")==list(roof)
     player.reload()
     player.wait_for_function("document.querySelector('#score').textContent==='Orrery aligned'")
     assert player.locator('h1').inner_text()=='The Orrery'
@@ -188,5 +229,5 @@ with sync_playwright() as pw:
     page.locator('a[href="index.html"]').first.click()
     page.locator('#status').wait_for(state='hidden')
     assert not errors, errors
-    print('PASS: eight areas, 007 import, 008 save/reload, Orrery preview isolation, finale, journals, rotation, map, keyboard, pointer, layout, 36 concept selections and return')
+    print('PASS: pack comparison, four mips, eight areas, 007/008 imports, 009 save/reload, Orrery preview isolation, finale, journals, rotation, map, keyboard, pointer, layout, 36 concept selections and return')
     browser.close()

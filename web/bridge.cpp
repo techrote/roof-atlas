@@ -1,6 +1,8 @@
 // No duplicate simulation in JavaScript. Browser input enters the same App as touch.
 #include "atlas.h"
 #include "preview.h"
+#include "textures.h"
+#include <algorithm>
 #include <emscripten.h>
 #include <cstring>
 
@@ -14,7 +16,32 @@ void strip(void*,int y,int rows,const uint16_t* data){
 }
 }
 extern "C" {
-EMSCRIPTEN_KEEPALIVE void start(unsigned seed){visiting=false;app.init(atlas::Hybrid,seed);app.quality=atlas::Native;}
+EMSCRIPTEN_KEEPALIVE void start(unsigned seed){visiting=false;app.init(atlas::Hybrid,seed);app.quality=atlas::Native;app.pack=1;}
+EMSCRIPTEN_KEEPALIVE const char* packName(int i){
+  return unsigned(i)<atlas::skin::PackCount?atlas::skin::packs[i].name:"";
+}
+// Show the compiled mip texels under uniform lighting, away from the game
+// framebuffer. Only the browser inspector needs this temporary 32 x 32 tile.
+EMSCRIPTEN_KEEPALIVE const char* patternName(int slot){
+  const int p=atlas::skin::resolve(app);
+  if(p<0||unsigned(slot)>atlas::Moss)return "";
+  return atlas::skin::patternNames[atlas::skin::packs[p].materials[slot].tile];
+}
+EMSCRIPTEN_KEEPALIVE uint8_t* swatch(int slot,int level){
+  using namespace atlas::skin;
+  static uint8_t imageTile[32*32*4];
+  const int p=resolve(app);
+  if(p<0||unsigned(slot)>atlas::Moss||unsigned(level)>3)return nullptr;
+  const auto& m=packs[p].materials[slot];
+  const int size=32>>level, stride=level+m.repeat;
+  for(int y=0,i=0;y<size;y++)for(int x=0;x<size;x++){
+    int shade=texel(tiles[m.tile],x<<stride,(size-y-1)<<stride,level,m.repeat)-8;
+    const int brightness=96+shade*m.contrast;
+    for(int c:{m.r,m.g,m.b})imageTile[i++]=uint8_t(std::min(255,(c*brightness+64)/128));
+    imageTile[i++]=255;
+  }
+  return imageTile;
+}
 EMSCRIPTEN_KEEPALIVE const char* clue(){return app.hint(app.world.area);}
 EMSCRIPTEN_KEEPALIVE void visit(int stage){
   app.stop();
@@ -46,6 +73,7 @@ EMSCRIPTEN_KEEPALIVE void command(int code,int arg){
     case 9:{atlas::Input k;k.recover=true;app.world.step(k);app.menu=app.map=app.journal=false;break;}
     case 10:if(!app.menu&&!app.map&&!app.journal&&!app.paused){atlas::Input k;k.action=true;app.world.step(k);}break;
     case 11:if(app.journal)app.journal=false;else app.read(app.world.area);break;
+    case 12:if(unsigned(arg)<atlas::skin::PackCount+2)app.pack=uint8_t(arg);break;
   }
 }
 EMSCRIPTEN_KEEPALIVE int state(int code){
@@ -61,6 +89,9 @@ EMSCRIPTEN_KEEPALIVE int state(int code){
     case 28:return visiting;
     case 29:return app.world.feet>=7?2:app.world.feet>=3?1:0;
     case 30:return app.page;
+    case 31:return app.pack;
+    case 32:return atlas::skin::resolve(app);
+    case 33:return atlas::skin::PackCount;
     default:if(code>=20&&code<28)return app.world.discovered[code-20]|(app.world.restored[code-20]<<2);
   }
   return -1;

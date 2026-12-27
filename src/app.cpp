@@ -1,4 +1,5 @@
 #include "atlas.h"
+#include "textures.h"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -79,7 +80,7 @@ struct Strip {
 };
 }
 void App::init(Style mode,uint32_t seed){
-  world.init(seed);style=mode;quality=Auto;
+  world.init(seed);style=mode;quality=Auto;pack=0;
   landscape=animation=true;menu=map=journal=paused=false;page=-1;sensitivity=1;
   phase=artTime=0;idle=turnIdle=500;stats={};stop();
 }
@@ -167,6 +168,10 @@ void App::pointer(bool down,int x,int y){
   }
   if(map){map=false;return;}
   if(menu){
+    if(startY<30&&y<30){
+      pack=uint8_t((pack+1)%(skin::PackCount+2));
+      return;
+    }
     int k=item(x,y,W,H);
     if(item(startX,startY,W,H)!=k)return;
     switch(k){
@@ -297,7 +302,11 @@ void App::overlay(int y,int rows,uint16_t* pixels)const{
   }
   if(menu){
     s.rect(0,0,W,H,dark);
-    s.center(W/2,10,areaName(w.area),2,white);
+    s.rect(6,9,W-12,13,0x1168);
+    s.text(12,12,"PACK / TAP TO CYCLE",1,cyan);
+    const int active=skin::resolve(*this);
+    const char* finish=active<0?"CLASSIC":pack==1?"AUTO":skin::packs[active].name;
+    s.text(W-12-int(std::strlen(finish))*6,12,finish,1,gold);
     const char* labels[]={"RESUME","MAP",styles[style],levels[quality],"ROTATE","LEVEL",
       sensitivity<1?"SLOW":sensitivity>1?"FAST":"NORMAL",animation?"MOTION":"STILL","RECOVER","NEXT AREA",
       "JOURNAL","ATLAS"};

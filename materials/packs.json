@@ -1,0 +1,92 @@
+{
+  "version": 1,
+  "seed": 8293,
+  "districts": [
+    "sunken-brass",
+    "sunken-brass",
+    "arc-light",
+    "arc-light",
+    "verdigris",
+    "silk-engine",
+    "verdigris",
+    "silk-engine",
+    "midnight-dial"
+  ],
+  "packs": [
+    {
+      "id": "sunken-brass",
+      "name": "Sunken Brass",
+      "materials": {
+        "Rock":   {"pattern": "ashlar",    "color": "#9A7970", "repeat": 2, "contrast": 6},
+        "Tile":   {"pattern": "flagstone", "color": "#BB9064", "repeat": 2, "contrast": 4},
+        "Brass":  {"pattern": "brass",     "color": "#E89B47", "repeat": 1, "contrast": 6},
+        "Rib":    {"pattern": "fluted",    "color": "#518984", "repeat": 1, "contrast": 5},
+        "Copper": {"pattern": "patina",    "color": "#C86D44", "repeat": 2, "contrast": 7},
+        "Glass":  {"pattern": "pane",      "color": "#6EC3B3", "repeat": 1, "contrast": 6},
+        "Path":   {"pattern": "inlay",     "color": "#84DAC3", "repeat": 1, "contrast": 5},
+        "Dark":   {"pattern": "basalt",    "color": "#484651", "repeat": 2, "contrast": 6},
+        "Moss":   {"pattern": "lichen",    "color": "#859557", "repeat": 2, "contrast": 6}
+      }
+    },
+    {
+      "id": "arc-light",
+      "name": "Arc Light",
+      "materials": {
+        "Rock":   {"pattern": "basalt",    "color": "#375478", "repeat": 2, "contrast": 5},
+        "Tile":   {"pattern": "ceramic",   "color": "#77A5BC", "repeat": 2, "contrast": 4},
+        "Brass":  {"pattern": "lattice",   "color": "#EE7445", "repeat": 1, "contrast": 6},
+        "Rib":    {"pattern": "etched",    "color": "#637AC2", "repeat": 1, "contrast": 7},
+        "Copper": {"pattern": "conduit",   "color": "#C55952", "repeat": 1, "contrast": 6},
+        "Glass":  {"pattern": "pane",      "color": "#65CBE9", "repeat": 1, "contrast": 6},
+        "Path":   {"pattern": "inlay",     "color": "#87DED6", "repeat": 1, "contrast": 5},
+        "Dark":   {"pattern": "circuit",   "color": "#5264AF", "repeat": 1, "contrast": 8},
+        "Moss":   {"pattern": "scaled",    "color": "#417B96", "repeat": 1, "contrast": 6}
+      }
+    },
+    {
+      "id": "verdigris",
+      "name": "Verdigris",
+      "materials": {
+        "Rock":   {"pattern": "slate",     "color": "#546D6D", "repeat": 2, "contrast": 5},
+        "Tile":   {"pattern": "roots",     "color": "#81AC79", "repeat": 2, "contrast": 5},
+        "Brass":  {"pattern": "patina",    "color": "#DEAC70", "repeat": 1, "contrast": 6},
+        "Rib":    {"pattern": "canopy",    "color": "#488D69", "repeat": 2, "contrast": 6},
+        "Copper": {"pattern": "etched",    "color": "#B67355", "repeat": 1, "contrast": 6},
+        "Glass":  {"pattern": "ripple",    "color": "#79CBA9", "repeat": 2, "contrast": 5},
+        "Path":   {"pattern": "lichen",    "color": "#D0DC68", "repeat": 1, "contrast": 6},
+        "Dark":   {"pattern": "basalt",    "color": "#344D4F", "repeat": 2, "contrast": 6},
+        "Moss":   {"pattern": "scaled",    "color": "#57A574", "repeat": 1, "contrast": 6}
+      }
+    },
+    {
+      "id": "silk-engine",
+      "name": "Silk Engine",
+      "materials": {
+        "Rock":   {"pattern": "weave",     "color": "#825277", "repeat": 2, "contrast": 5},
+        "Tile":   {"pattern": "marble",    "color": "#C591A2", "repeat": 2, "contrast": 4},
+        "Brass":  {"pattern": "etched",    "color": "#ED9368", "repeat": 1, "contrast": 6},
+        "Rib":    {"pattern": "weave",     "color": "#B34B74", "repeat": 1, "contrast": 5},
+        "Copper": {"pattern": "lattice",   "color": "#DF8189", "repeat": 2, "contrast": 6},
+        "Glass":  {"pattern": "ripple",    "color": "#98B4DF", "repeat": 1, "contrast": 6},
+        "Path":   {"pattern": "conduit",   "color": "#82C8D0", "repeat": 1, "contrast": 6},
+        "Dark":   {"pattern": "scaled",    "color": "#834571", "repeat": 2, "contrast": 6},
+        "Moss":   {"pattern": "roots",     "color": "#857C77", "repeat": 2, "contrast": 5}
+      }
+    },
+    {
+      "id": "midnight-dial",
+      "name": "Midnight Dial",
+      "materials": {
+        "Rock":   {"pattern": "slate",     "color": "#55557B", "repeat": 2, "contrast": 5},
+        "Tile":   {"pattern": "marble",    "color": "#908AB6", "repeat": 2, "contrast": 4},
+        "Brass":  {"pattern": "sundial",   "color": "#E4A94C", "repeat": 1, "contrast": 7},
+        "Rib":    {"pattern": "crystal",   "color": "#7B7FD3", "repeat": 2, "contrast": 6},
+        "Copper": {"pattern": "brass",     "color": "#C26E66", "repeat": 1, "contrast": 6},
+        "Glass":  {"pattern": "crystal",   "color": "#66C4EB", "repeat": 2, "contrast": 5},
+        "Path":   {"pattern": "inlay",     "color": "#EDDAA1", "repeat": 1, "contrast": 5},
+        "Dark":   {"pattern": "starfield", "color": "#445FA8", "repeat": 2, "contrast": 8},
+        "Moss":   {"pattern": "canopy",    "color": "#71B7A5", "repeat": 2, "contrast": 5}
+      }
+    }
+  ]
+}

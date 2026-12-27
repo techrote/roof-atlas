@@ -1,0 +1,52 @@
+# Surface patterns
+
+Start with a silhouette large enough to read across a courtyard. The arches in `pane`, for example, carry the shape of a window. Dark bars separate the panes, then a pair of bright streaks catches the eye at close range. Grain only breaks up the flat areas. This order keeps the shapes distinct as the camera moves away.
+
+## Sampling a tile
+
+Select a motif with `sample = PATTERNS[name]` from the [pattern library](../tools/patterns.py). Each call to `sample(x, y, seed)` returns one integer light sample. A value of 8 leaves the surface shade unchanged, 0 cuts a deep seam and 15 picks out a bright edge. The [pack manifest](../materials/packs.json) supplies the color, contrast, seed and scale. The same carving can appear in several materials.
+
+Each axis has 32 distinct sample positions. Sample 32 wraps to 0, including on paths and interpolated fields. On a wall, x runs horizontally and y increases **upward**. Put row 31 at the top of a swatch. On horizontal faces the axes follow world X and Z. A repeat of 1 spans one world cell, while 2 spans two cells on each axis. Use 2 for broad elements such as windows or tree roots.
+
+## Motif guide
+
+| Key | What to look for | Suggested placement |
+| --- | --- | --- |
+| `ashlar` | Three staggered courses of dressed stone | Long walls, joints horizontal |
+| `flagstone` | Cut corners meeting at diamond keystones | Paving and landings |
+| `fluted` | Three concave reeds under a stepped capital | Upright pilasters |
+| `brass` | Four fasteners around a brushed inset panel | Doors or machinery |
+| `patina` | Bright rims around islands of oxidized metal | Aged cladding, any direction |
+| `pane` | Twin pointed windows with folded reflections | Upright façades |
+| `inlay` | Concentric diamonds and short crossbars | Thresholds and trim |
+| `basalt` | Irregular volcanic columns split by dark cracks | Broken stone, any direction |
+| `lichen` | Pale scalloped margins on spreading colonies | Damp rock, any direction |
+| `circuit` | Stepped traces joining drilled pads | Equipment walls or paths |
+| `lattice` | Crossed diagonal bars over alternating diamonds | Grilles and screens |
+| `etched` | Paired Greek key bands | Horizontal friezes |
+| `weave` | Alternating strips passing over and under | Woven panels or mats |
+| `scaled` | Offset rows of overlapping curved plates | Cladding, rounded tips down |
+| `marble` | Broken diagonal veins through broad swirls | Polished floors or walls |
+| `ripple` | Two wavefronts crossing in bright arcs | Reflective surfaces |
+| `crystal` | Diamond facets with alternating light planes | Glass or jewel settings |
+| `roots` | A heavy winding stem with fine branching tendrils | Vertical walls |
+| `canopy` | Overlapping pointed leaves with split veins | Upright foliage |
+| `sundial` | Compass rose with a ring of division marks | Plinths and landings |
+| `starfield` | Four bright flares among scattered points | Dark ceilings or recesses |
+| `ceramic` | Four-petal rosettes with small square corner stones | Glazed paving and borders |
+| `conduit` | Paired pipes with staggered collars | Vertical service shafts |
+| `slate` | Undulating layers broken by fine clefts | Rock faces, strata horizontal |
+
+## Building and checking changes
+
+All drawing runs offline in standard Python. Integer coordinates, a fixed wave table, integer square roots and a seeded coordinate hash keep the results independent of platform math libraries and sampling order. The [compiler](../tools/texture_pack.py) makes 16, 8 and 4 pixel levels directly from the 32 pixel source by averaging square blocks and rounding halves up. It packs the left sample into the low nibble of each byte. The four levels use 680 bytes per unique motif, or 16,320 bytes for all 24 shared across the packs. Air, Dormant and Power keep their own rendering.
+
+From the repository root, run the following after an edit.
+
+```sh
+python tests/test_patterns.py
+python tools/texture_pack.py
+python tools/texture_pack.py --check
+```
+
+The [tests](../tests/test_patterns.py) check signed repeat coordinates, seed variation, tone limits, contrast at all four sizes and reference hashes for four seeds. For an intentional art change, inspect a two-by-two repeat and the reduced sizes before updating those hashes. Check that paths meet across boundaries, the large shape survives at 8 pixels, and the texture leaves room for the brighter interaction cues.

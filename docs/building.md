@@ -6,6 +6,8 @@ Use a C++17 compiler and CMake 3.16 or newer. Native tests do not require a boar
 
 ## Native host
 
+For the [009 materials preview](materials.md), the generated header ships with the source. Choose `--pack 1` for automatic district finishes. The default `--pack 0` preserves the Classic reference views. Changes to [packs.json](../materials/packs.json) require `python tools/texture_pack.py` before rebuilding.
+
 ~~~sh
 cmake -S . -B build/native -DCMAKE_BUILD_TYPE=Release
 cmake --build build/native --config Release --parallel
@@ -53,7 +55,7 @@ python tools/build_web.py
 python -m http.server 8000 --directory dist/web
 ~~~
 
-Open [localhost](http://localhost:8000/). You can also open the generated index.html directly. It contains the compiled WebAssembly module, CSS and controller. Keep concept.html next to it so the two pages can link to each other. The concept source is copied byte for byte. Neither page needs remote assets for rendering. Storage restrictions in private browsing or file URLs can prevent persistent saves. 008 uses `roof-atlas.008.<seed>` and imports an earlier `roof-atlas.007.<seed>` only if the new key is absent. The new last-seed pointer is separate. The disposable [Orrery visit](https://techrote.github.io/roof-atlas/#orrery) holds the original session in memory, blocks preview saves and restores the player, camera, settings and art phase on return.
+Open [localhost](http://localhost:8000/). You can also open the generated index.html directly. It contains the compiled WebAssembly module, CSS and controller. Keep concept.html next to it so the two pages can link to each other. The concept source is copied byte for byte. Neither page needs remote assets for rendering. Storage restrictions in private browsing or file URLs can prevent persistent saves. 009 uses `roof-atlas.009.<seed>` and checks 008 followed by 007 for a compatible checkpoint if its own record is missing or invalid. Older records remain untouched. The new last-seed pointer is separate. The disposable [Orrery visit](https://techrote.github.io/roof-atlas/#orrery) holds the original session in memory, blocks preview saves and restores the player, camera, settings and art phase on return.
 
 For a fresh SDK on Linux or macOS:
 
@@ -72,11 +74,11 @@ Windows PowerShell can use `../emsdk/emsdk.bat` for install and activate, follow
 python -m pip install playwright==1.56.0
 python -m playwright install chromium
 python tests/browser.py
-python tests/browser.py https://techrote.github.io/roof-atlas/
+python tests/browser.py http://localhost:8000/
 ~~~
 
-To use an existing Chrome install set the environment variable `CHROME_CHANNEL=chrome`. Each test starts in a new browser context. It visits all eight areas, checks preview isolation, the eight-moon action, journal navigation, 007 save migration, rotation, persistence, renderer switching and widths down to 320 pixels. It also walks every control combination of the original study and returns to the playable page.
+To use an existing Chrome install set the environment variable `CHROME_CHANNEL=chrome`. Each test starts in a new browser context. It visits all eight areas, checks preview isolation, the eight-moon action, journal navigation, 007 and 008 save migration, tile inspection and comparison, rotation, persistence, renderer switching and widths down to 320 pixels. It also walks every control combination of the original study and returns to the playable page.
 
 ### Publishing
 
-The public source is [techrote/roof-atlas](https://github.com/techrote/roof-atlas). The live pages are a reviewed static copy under [techrote.github.io/roof-atlas](https://github.com/techrote/techrote.github.io/tree/main/roof-atlas). Run the local test first. Copy only dist/web/index.html and dist/web/concept.html into that directory in a clean checkout of the hosting repository. Keep the archived 007.html intact. Update the hosting README source revision and SHA-256 list, review the diff and deploy via the normal Pages workflow. Run the URL form of the browser test and compare the downloaded bytes to the build. The source CI has read-only repository permissions and cannot change the live site.
+The public source is [techrote/roof-atlas](https://github.com/techrote/roof-atlas). The live pages are a reviewed static copy under [techrote.github.io/roof-atlas](https://github.com/techrote/techrote.github.io/tree/main/roof-atlas). Use the URL form of the preview test only against a matching 009 deployment. The public site currently serves 008. Run the local test first. Copy only dist/web/index.html and dist/web/concept.html into that directory in a clean checkout of the hosting repository. Keep the archived 007.html intact. Update the hosting README source revision and SHA-256 list, review the diff and deploy via the normal Pages workflow. Run the URL form of the browser test and compare the downloaded bytes to the build. The source CI has read-only repository permissions and cannot change the live site.

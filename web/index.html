@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#0c1014">
-<title>Roof Atlas · The Orrery</title>
+<title>Roof Atlas · 009 Material studies</title>
 <style>
 :root{color-scheme:dark;--paper:#f2f1e7;--mint:#90ecce;--gold:#fbc577;--muted:#a2b1b6;--rule:#2e393d;--panel:#161e22}
 *{box-sizing:border-box}
@@ -71,6 +71,19 @@ details{font-size:14px;margin-top:12px}summary{cursor:pointer;color:var(--mint)}
 #status{position:absolute;color:var(--gold);pointer-events:none}
 #motion{font-size:12px;color:var(--muted)}
 #motion[aria-pressed=true]{color:#14211f}
+.finishes{margin-top:15px;display:flex;flex-direction:column;gap:9px}
+#pack{max-width:64%;width:180px}
+.finishes p{margin:0;font-size:13px}
+#compare{font-size:12px;padding:7px 10px}
+#finish{color:var(--gold)}
+#inspect{margin-top:0}
+#inspect summary{font-size:13px}
+#swatches{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:10px}
+#swatches button{padding:4px;font-size:12px;line-height:1.7}
+#swatches img{display:block;width:100%;aspect-ratio:1.65;object-fit:cover;image-rendering:pixelated}
+#repeat{height:132px;margin-bottom:8px;border:1px solid var(--rule);border-radius:5px;image-rendering:pixelated}
+#detail{margin-top:10px}
+#mip{font-size:13px;padding:6px}
 @media(max-width:850px){.layout{grid-template-columns:1fr;gap:16px;margin:18px 0}.stage{max-height:none}aside{display:grid;grid-template-columns:1fr 1fr;gap:22px}.block{padding-top:0;grid-column:1}.block:nth-child(2){grid-row:1/3;grid-column:2}}
 @media(max-width:580px){header{padding:12px 0}nav{gap:13px;font-size:13px}.brand{font-size:19px}aside{display:flex;flex-direction:column;gap:16px}.tools button{font-size:13px;padding:10px 7px}button,select{min-height:42px}.meta{font-size:10px}h1{margin-bottom:10px}.block:first-child{order:-1}.block:nth-child(2){order:2}.block:nth-child(3){order:3}#prompt{min-height:0}.layout{gap:20px}}
 </style>
@@ -103,6 +116,18 @@ details{font-size:14px;margin-top:12px}summary{cursor:pointer;color:var(--mint)}
 <aside>
 <div class="block"><div class="row"><h2>Renderer</h2><button id="motion" data-cmd="6">Freeze art</button></div>
 <div class="switches" role="group" aria-label="Renderer"><button data-style="0">Stone</button><button data-style="1">Neon</button><button data-style="2" aria-pressed="true">Hybrid</button></div>
+<div class="finishes">
+<label>Materials <select id="pack"><option>Classic</option><option selected>By district</option></select></label>
+<div class="row"><small id="finish"></small><button id="compare" title="Toggle the original materials (B)">Compare</button></div>
+<p id="neonNote" hidden>Neon keeps its untextured linework. Choose Stone or Hybrid to see the surfaces.</p>
+<details id="inspect"><summary>Inspect the tiles</summary>
+<div id="swatches"></div>
+<div id="detail">
+<div id="repeat" role="img" aria-label="Repeating tile"></div>
+<label><span id="tileName"></span><select id="mip" aria-label="Tile resolution"><option>32 × 32</option><option>16 × 16</option><option>8 × 8</option><option>4 × 4</option></select></label>
+<p>These are the packed tiles under even light. Surfaces in the scene also respond to distance and orientation.</p>
+</div></details>
+</div>
 </div>
 <div class="block"><div class="row"><h2>World atlas</h2><small id="visited"></small></div>
 <div id="areas"></div>
@@ -116,7 +141,7 @@ details{font-size:14px;margin-top:12px}summary{cursor:pointer;color:var(--mint)}
 </div>
 </aside></div>
 </main>
-<footer><span>Roof Atlas 008 · Browser edition · Same C++ core as the CYD</span><a href="https://github.com/techrote/roof-atlas/blob/main/docs/worlds.md">Field guide ↗</a></footer>
+<footer><span>Roof Atlas 009 · Material studies · Development preview</span><a href="https://github.com/techrote/roof-atlas/blob/feature/009-materials/docs/materials.md">Materials guide ↗</a></footer>
 <!--engine-->
 <script>
 'use strict';
@@ -134,12 +159,17 @@ details{font-size:14px;margin-top:12px}summary{cursor:pointer;color:var(--mint)}
    if(!image||canvas.width!==w){canvas.width=w;canvas.height=h;image=ctx.createImageData(w,h)}
  }
  function start(seed){
-   saveKey='roof-atlas.008.'+seed;core._start(seed);$('seed').value=seed;
+   saveKey='roof-atlas.009.'+seed;core._start(seed);$('seed').value=seed;
    try{
-     const data=JSON.parse(localStorage.getItem(saveKey)??localStorage.getItem('roof-atlas.007.'+seed));
-     if(Array.isArray(data)&&data.length===128){
+     for(const key of [saveKey,'roof-atlas.008.'+seed,'roof-atlas.007.'+seed]){
+       const raw=localStorage.getItem(key);
+       if(!raw)continue;
+       let data;
+       try{data=JSON.parse(raw)}catch(e){continue}
+       if(!Array.isArray(data)||data.length!==128||!data.every(v=>Number.isInteger(v)&&v>=0&&v<256))continue;
        core.HEAPU8.set(data,core._save());
-       if(!core._restore()||state(14)!==seed)core._start(seed);
+       if(core._restore()&&state(14)===seed)break;
+       core._start(seed);
      }
    }catch(e){storage=false}
    revision=-1;prior='';dirty=true;keys.clear();down=null;fit();
@@ -150,7 +180,7 @@ details{font-size:14px;margin-top:12px}summary{cursor:pointer;color:var(--mint)}
    try{
      if(storage){
        localStorage.setItem(saveKey,JSON.stringify(Array.from(core.HEAPU8.subarray(ptr,ptr+128))));
-       localStorage.setItem('roof-atlas.008.last',String(state(14)));
+       localStorage.setItem('roof-atlas.009.last',String(state(14)));
      }
    }catch(e){storage=false}
    if(!storage)$('saveInfo').textContent='Storage unavailable. Progress lasts for this visit.';
@@ -160,8 +190,49 @@ details{font-size:14px;margin-top:12px}summary{cursor:pointer;color:var(--mint)}
    b.innerHTML='<span class="id">0'+(i+1)+'</span>'+name+'<span class="progress"></span>';
    b.onclick=()=>command(0,i);$('areas').appendChild(b);return b;
  });
+ const packName=i=>core.UTF8ToString(core._packName(i));
+ for(let i=0;i<state(33);i++)$('pack').add(new Option(packName(i)));
+ const surfaces=[[1,'Rock'],[2,'Tile'],[3,'Brass'],[4,'Rib'],[7,'Copper'],[8,'Glass'],[9,'Path'],[10,'Dark'],[11,'Moss']];
+ let returnPack=1,expeditionPack=1,selected=0,drawn=-1;
+ function tile(slot,level){
+   const size=32>>level,ptr=core._swatch(slot,level),c=document.createElement('canvas');
+   c.width=c.height=size;
+   const pen=c.getContext('2d'),data=pen.createImageData(size,size);
+   data.data.set(core.HEAPU8.subarray(ptr,ptr+size*size*4));pen.putImageData(data,0,0);
+   return c.toDataURL();
+ }
+ function inspect(){
+   if(!$('inspect').open||state(32)<0)return;
+   if(drawn!==state(32)){
+     drawn=state(32);$('swatches').replaceChildren();
+     for(const [i,[slot,label]] of surfaces.entries()){
+       const b=document.createElement('button'),img=document.createElement('img');
+       img.alt='';img.src=tile(slot,0);b.append(img,label);
+       b.onclick=()=>{selected=i;inspect()};$('swatches').appendChild(b);
+     }
+   }
+   Array.from($('swatches').children).forEach((b,i)=>b.setAttribute('aria-pressed',String(i===selected)));
+   const [slot,label]=surfaces[selected],level=$('mip').selectedIndex;
+   const name=core.UTF8ToString(core._patternName(slot));
+   $('repeat').style.backgroundImage='url('+tile(slot,level)+')';
+   $('repeat').style.backgroundSize='66px 66px';
+   $('repeat').setAttribute('aria-label',label+' · '+name);
+   $('tileName').textContent=label+' · '+name;
+ }
+ function materials(){
+   const active=state(32),neon=state(1)===1;
+   if(state(31))returnPack=state(31);
+   $('pack').selectedIndex=state(31);$('pack').disabled=neon;
+   $('finish').textContent=neon?'Wireframe':active<0?'Classic 008':packName(active);
+   $('compare').disabled=neon;$('compare').textContent=active<0?'Back to pack':'Classic · B';
+   $('inspect').hidden=active<0||neon;$('neonNote').hidden=!neon;
+   if(!neon)inspect();
+ }
+ $('inspect').ontoggle=inspect;$('mip').onchange=inspect;
+ $('pack').onchange=e=>command(12,e.target.selectedIndex);
+ $('compare').onclick=()=>command(12,state(31)?0:returnPack);
  function sync(){
-   const stamp=[0,1,2,3,4,5,6,7,8,11,15,17,18,19,28,29,30].map(state).join(',');
+   const stamp=[0,1,2,3,4,5,6,7,8,11,15,17,18,19,28,29,30,31,32].map(state).join(',');
    if(prior===stamp)return;prior=stamp;
    const index=state(0),visiting=!!state(28),roof=state(29)===2;fit();
    $('title').textContent=roof?'The Orrery':names[index];
@@ -176,6 +247,7 @@ details{font-size:14px;margin-top:12px}summary{cursor:pointer;color:var(--mint)}
    $('size').textContent=canvas.width+' × '+canvas.height+' · RGB565';
    $('pause').textContent=state(5)?'Resume':'Pause';$('motion').textContent=state(6)?'Freeze art':'Animate art';
    $('quality').selectedIndex=state(7);
+   materials();
    $('visited').textContent=(state(10).toString(2).split('1').length-1)+' visited';
    $('score').textContent=state(19)?'Orrery aligned':state(18)+' / 8 moons';
    areas.forEach((b,i)=>{
@@ -195,6 +267,8 @@ details{font-size:14px;margin-top:12px}summary{cursor:pointer;color:var(--mint)}
    core._command(cmd,arg);keys.clear();down=null;dirty=true;sync();save();
  }
  function visit(stage){
+   if(stage&&!state(28))expeditionPack=returnPack;
+   if(!stage&&state(28))returnPack=expeditionPack;
    core._visit(stage);keys.clear();down=null;prior='';dirty=true;sync();canvas.focus({preventScroll:true});
    // A shared #orrery link opens a disposable visit. Returning clears it
    // so a subsequent reload goes to the player's own checkpoint.
@@ -227,7 +301,11 @@ details{font-size:14px;margin-top:12px}summary{cursor:pointer;color:var(--mint)}
  const move=['KeyW','KeyA','KeyS','KeyD','KeyQ','KeyE','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'];
  const actions={KeyM:3,KeyJ:11,KeyP:5,KeyR:2,KeyC:8,Space:10,Escape:4};
  addEventListener('keydown',e=>{
-   if(e.ctrlKey||e.metaKey||e.altKey||/INPUT|SELECT/.test(e.target.tagName))return;
+   if(e.ctrlKey||e.metaKey||e.altKey||e.target.tagName==='INPUT')return;
+   if(e.code==='KeyB'){
+     e.preventDefault();if(!e.repeat)$('compare').click();return;
+   }
+   if(e.target.tagName==='SELECT')return;
    if(move.includes(e.code)){keys.add(e.code);e.preventDefault()}
    if(e.code in actions){
      if(e.code==='Space'&&e.target.tagName==='BUTTON'&&e.target.matches(':focus-visible'))return;
@@ -252,7 +330,7 @@ details{font-size:14px;margin-top:12px}summary{cursor:pointer;color:var(--mint)}
    }
    requestAnimationFrame(draw);
  }
- let seed=1;try{const k=localStorage.getItem('roof-atlas.008.last')??localStorage.getItem('roof-atlas.last');if(k!==null&&/^\d{1,10}$/.test(k)&&+k<=2147483647)seed=+k}catch(e){}
+ let seed=1;try{const k=localStorage.getItem('roof-atlas.009.last')??localStorage.getItem('roof-atlas.008.last')??localStorage.getItem('roof-atlas.last');if(k!==null&&/^\d{1,10}$/.test(k)&&+k<=2147483647)seed=+k}catch(e){}
  start(seed);sync();
  if(location.hash==='#orrery')visit(8);else save();
  $('status').hidden=true;requestAnimationFrame(draw);

@@ -1,6 +1,7 @@
 // A single bounded renderer shared by the desktop, browser and classic ESP32.
 // Greedy exterior faces carry both visibility and the visible architectural lines.
 #include "atlas.h"
+#include "textures.h"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -43,6 +44,7 @@ uint16_t light(Ink i,int scale){
 struct Point {float x,y,q;}; // q is camera z before projection and scaled reciprocal z after
 struct Renderer {
   App& a; World& w; Memory& m;
+  const skin::Pack* pack=nullptr;
   int div,width,height,first,end,count=0;
   float f,cx,cy,sh,ch,sp,cp;
   Ink hot,cool;
@@ -52,6 +54,11 @@ struct Renderer {
     eye={w.x,w.feet+1.43f,w.z};
     sh=std::sin(w.yaw);ch=std::cos(w.yaw);sp=std::sin(w.pitch);cp=std::cos(w.pitch);
     cool=accents[w.area][0];hot=accents[w.area][1];
+    const int selected=skin::resolve(a);
+    if(a.style!=Neon && selected>=0)pack=&skin::packs[selected];
+  }
+  const skin::MaterialDef* surface(int mat)const{
+    return pack && mat!=Air && mat!=Power && mat!=Dormant ? &pack->materials[mat] : nullptr;
   }
   Point camera(Vec v)const{
     float x=v.x-eye.x,y=v.y-eye.y,z=v.z-eye.z,t=x*sh+z*ch;
@@ -124,14 +131,17 @@ struct Renderer {
     if(m.complete)layers<2>();
   }
   void palette(){
-    for(int mat=0;mat<12;mat++)for(int axis=0;axis<3;axis++)for(int d=0;d<16;d++){
-      Color c=stone[mat],t=inks[cool];
-      int k=(axis==0?165:axis==1?214:194)*(d+4)/19;
-      if(a.style==Neon)k/=6;
-      int haze=(16-d)*(a.style==Neon?1:2);
-      uint16_t col=rgb(4+c.r*k/256+t.r*haze/320,7+c.g*k/256+t.g*haze/320,16+c.b*k/256+2*haze/3);
-      if(mat==Power||mat==Dormant)col=light(mat==Power?cool:Amber,70+d*6);
-      m.lut[mat][axis][d]=col;
+    for(int mat=0;mat<12;mat++){
+      const auto* def=surface(mat);
+      const Color c=def?Color{def->r,def->g,def->b}:stone[mat],t=inks[cool];
+      for(int axis=0;axis<3;axis++)for(int d=0;d<16;d++){
+        int k=(axis==0?165:axis==1?214:194)*(d+4)/19;
+        if(a.style==Neon)k/=6;
+        int haze=(16-d)*(a.style==Neon?1:2);
+        uint16_t col=rgb(4+c.r*k/256+t.r*haze/320,7+c.g*k/256+t.g*haze/320,16+c.b*k/256+2*haze/3);
+        if(mat==Power||mat==Dormant)col=light(mat==Power?cool:Amber,70+d*6);
+        m.lut[mat][axis][d]=col;
+      }
     }
   }
   void point(int x,int y,int q,uint16_t color,int power){
@@ -157,8 +167,10 @@ struct Renderer {
       }
     }
   }
-  // Scan-convert a convex clipped face. Inverse depth is affine on the screen.
-  void face(Face& g,int band,int step){
+  // Specialize the surface treatment before scan conversion. The classic
+  // inner loop needs neither a branch per pixel nor any sampler registers.
+  template<bool textured>
+  void face(Face& g,int band,int step,const skin::MaterialDef* def){
     int axis=g.planeAxis>>6,plane=g.planeAxis&63,u=(axis+1)%3,v=(axis+2)%3;
     const float origin[]={eye.x,eye.y,eye.z};
     if(!band){
@@ -200,10 +212,13 @@ struct Renderer {
     const int energy=bright?168:mat==Path?115:76;
     const uint16_t trim=light(ink,energy);
     const auto* lut=m.lut[mat][axis];
-    const bool neon=a.style==Neon;
+    const bool neon=!textured && a.style==Neon;
     // Recover world coordinates on the plane for mortar, grain and guide lines.
     // Pitch is a real camera rotation. Each row shares the vertical ray term.
     const float invF=1.f/f;
+    const uint8_t* tile=textured?skin::tiles[def->tile]:nullptr;
+    const int repeat=textured?def->repeat:1, contrast=textured?def->contrast:0;
+    const skin::Footprint coverage(invF,textured?std::abs(origin[axis]-plane):1.f,repeat);
     const float stepU=(axis==0?-sh:ch)*invF;
     const float stepV=axis==1?-sh*invF:0;
     for(int y=y0;y<y1;y++){
@@ -225,11 +240,13 @@ struct Renderer {
       const float rayU=(axis==0?ch:sh)*forward;
       const float rayV=axis==1?ch*forward:sp+up*cp;
       const float fixedDistance=(!neon && !dq && q>=256)?Scale/(q>>8):0.f;
+      const int fixedLod=textured && !dq?skin::lod(coverage.at(fixedDistance)):0;
+      const bool horizontalEdge=y-top<1.f||bottom-y<=1.f;
       for(int x=xl;x<xr;x++,j++,q+=dq){
         int z=q>>8;
         if(z<=m.depth[j])continue;
         m.depth[j]=uint16_t(z);
-        bool edge=(x-left<lt||right-x<=rt||y-top<1.f||bottom-y<=1.f);
+        bool edge=(horizontalEdge||x-left<lt||right-x<=rt);
         if(neon){
           // Hidden-line path. Keep the opaque depth even for an unlit interior.
           m.color[j]=edge?trim:lut[std::min(15,z>>7)];
@@ -240,14 +257,22 @@ struct Renderer {
         float across=x+.5f-cx;
         int tu=int((originU+(rayU+stepU*across)*distance)*64);
         int tv=int((originV+(rayV+stepV*across)*distance)*64);
-        const unsigned hash=(unsigned(tu>>2)*2971u)^(unsigned(tv>>1)*863u);
-        const bool mortar=((tv&63)<2||((tu+(axis==1?0:((tv&64)>>1)))&63)<2);
-        int d=cap(17-int(distance*.83f)-int((hash>>3)&1u)-((((tu>>6)^(tv>>6))&1)),0,15);
-        uint16_t col=lut[d];
-        if((g.mat&16)&&axis==1)col=uint16_t((col>>1)&0x7bef);
-        if(!edge&&mortar&&z>780)col=uint16_t(((col>>1)&0x7bef)+((col>>2)&0x39e7));
-        if(mat==Brass&&((tv&63)==5||(tv&63)==58))col=add(col,0x3141);
-        if(mat==Rock&&((hash&7u)==0))col=add(col,0x0821);
+        uint16_t col;
+        if constexpr(textured){
+          const int level=dq?skin::lod(coverage.at(distance)):fixedLod;
+          const int relief=skin::biasAt(tile,tu,tv,repeat,contrast,level);
+          col=lut[cap(15-int(distance*.83f)+relief,0,15)];
+          if((g.mat&16)&&axis==1)col=uint16_t((col>>1)&0x7bef);
+        }else{
+          const unsigned hash=(unsigned(tu>>2)*2971u)^(unsigned(tv>>1)*863u);
+          const bool mortar=((tv&63)<2||((tu+(axis==1?0:((tv&64)>>1)))&63)<2);
+          int d=cap(17-int(distance*.83f)-int((hash>>3)&1u)-((((tu>>6)^(tv>>6))&1)),0,15);
+          col=lut[d];
+          if((g.mat&16)&&axis==1)col=uint16_t((col>>1)&0x7bef);
+          if(!edge&&mortar&&z>780)col=uint16_t(((col>>1)&0x7bef)+((col>>2)&0x39e7));
+          if(mat==Brass&&((tv&63)==5||(tv&63)==58))col=add(col,0x3141);
+          if(mat==Rock&&((hash&7u)==0))col=add(col,0x0821);
+        }
         if(edge)col=outline?add(col,trim):uint16_t(((col>>1)&0x7bef)+((col>>2)&0x39e7));
         m.color[j]=col;
         m.glow[j]=uint8_t(edge&&outline?energy:0);
@@ -284,7 +309,8 @@ struct Renderer {
       for(int i=0;i<m.faceCount;i++){
         Face& g=m.faces[i];
         if(band && ((g.bands>>4)>band || (g.bands&15)<band))continue;
-        face(g,band,step);
+        if(const auto* def=surface(g.mat&15))face<true>(g,band,step,def);
+        else face<false>(g,band,step,nullptr);
       }
       for(int i=0;i<count;i++)segment(m.lines[i]);
       bloom();

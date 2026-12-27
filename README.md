@@ -1,5 +1,17 @@
 # Roof Atlas
 
+## 009 · Material studies
+
+**Development preview** · [Try the packs](docs/materials.md) · [36 comparison renders](docs/finishes/README.md) · [All 45 surfaces](docs/finishes/tiles.png) · [Author a finish](docs/materials.md#make-a-pack-for-a-new-world)
+
+Choose **By district** to travel from the brass galleries to the woven halls and the Midnight Dial. In the [009 browser build](docs/materials.md#try-the-finishes), freeze the art and press **B** to compare the same view with Classic. The five finishes share 24 procedural patterns. Physical testing on the CYD is still open for 009.
+
+| Sunken Brass | Arc Light | Verdigris |
+|---|---|---|
+| ![Hall](docs/finishes/00-hybrid.png) | ![Metropolis](docs/finishes/02-hybrid.png) | ![Garden](docs/finishes/04-hybrid.png) |
+
+## 008 · The public expedition
+
 [**Play the expedition**](https://techrote.github.io/roof-atlas/) · [**Visit the Orrery**](https://techrote.github.io/roof-atlas/#orrery) · [Original presentation](https://techrote.github.io/roof-atlas/concept.html) · [Gallery](docs/gallery/README.md) · [Builds and CI](https://github.com/techrote/roof-atlas/actions/workflows/build.yml)
 
 A first-person exploration engine for the classic 4 MiB ESP32 CYD and your browser. Walk eight connected districts, climb above the rooms you entered and recover 16 archive fragments. Switch between Stone, Neon and Hybrid without moving the camera.

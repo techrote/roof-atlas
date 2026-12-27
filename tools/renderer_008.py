@@ -37,12 +37,21 @@ def main():
         if not args.original:
             support.append("include/preview.h")
             extra.append("-DPROBE_ORRERY")
+        # 009 needs these headers even when the active renderer is Classic.
+        # Never replace the archived world or app with their newer versions.
+        for rel in ("textures.h", "generated/tiles.h"):
+            dest = temp / rel
+            dest.parent.mkdir(exist_ok=True)
+            dest.write_bytes((ROOT / "include" / rel).read_bytes())
         for rel in support:
             content = (subprocess.check_output(["git", "show", args.base + ":" + rel], cwd=ROOT)
                        if args.original else (ROOT / rel).read_bytes())
             if rel.endswith("atlas.h") and b"journal=" not in content:
                 # 007 has no journal. Leave this additional flag false for the probe.
                 content = content.replace(b"map=false,", b"map=false,journal=false,")
+            if rel.endswith("atlas.h") and b"uint8_t pack" not in content:
+                # Add only the inactive field for the Classic comparison.
+                content = content.replace(b"struct App {", b"struct App { uint8_t pack=0;")
             (temp / Path(rel).name).write_bytes(content)
         exe = [temp / (name + ".exe") for name in ("baseline", "candidate")]
         raw = [temp / (name + ".rgb565") for name in ("baseline", "candidate")]

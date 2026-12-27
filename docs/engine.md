@@ -1,4 +1,6 @@
-# Roof Atlas 008 · Engine notes
+# Roof Atlas 009 · Engine notes
+
+The [materials preview](materials.md) adds a per-player finish selection and world-space surface sampling for Stone and Hybrid. The shared core defaults to Classic. The 009 browser and CYD adapters select automatic finishes at startup. The sections below describe the underlying 008 engine.
 
 The test for a convincing room is simple. Approach a landmark, let a pier hide it, climb to another level and find it again. Animation should never drag a building along with the camera.
 

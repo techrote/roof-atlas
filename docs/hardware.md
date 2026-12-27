@@ -1,5 +1,7 @@
 # Classic CYD firmware
 
+**009 preview** · [Material packs](materials.md) are compiled into the application. These development images have offline package checks only. They use the same v2 checkpoint namespace as 008. Finish selection stays in RAM. The device starts with automatic district selection. In the menu, tap **Pack** to cycle. The serial command `pack N` takes 0 for Classic, 1 for automatic or 2–6 for a named finish. Status and benchmark replies include the selection. The sweep tool supports 009 and records each board's pack. The hardware results below apply to earlier builds.
+
 **Status** · 008 development firmware for the ESP32-2432S028R with a 320 × 240 ILI9341 and XPT2046 resistive touch. [Physical measurements for 007](COM14-007.md) cover Hybrid startup, all three styles in both orientations and a live 30-minute COM14 run. All three 008 variants have offline package checks only. Physical 008 frame timing, NVS migration, endurance and touch tests remain open. The earlier WANDERER and VISI0NS measurements belong to different firmware.
 
 ## Choose a build

@@ -2,6 +2,7 @@
 // b46048e, platform/esp32/board.hpp. Third-party credits in docs/notices.
 #include "atlas.h"
 #include "preview.h"
+#include "textures.h"
 #include <Arduino.h>
 #include <SPI.h>
 #include <LovyanGFX.hpp>
@@ -247,6 +248,7 @@ struct Benchmark {
     fence();
     test->init(app->style, app->world.seed);
     test->quality=app->quality;
+    test->pack=app->pack;
     test->landscape=app->landscape;
     if (app->world.area) test->world.jump(app->world.area);
     test->world.geometry=app->world.geometry+1;
@@ -264,10 +266,10 @@ struct Benchmark {
     if (complete) {
       uint32_t sum=0;
       for (auto t:time) sum+=t;
-      Serial.printf("{\"type\":\"benchmark\",\"edition\":8,\"seed\":%u,\"overflows\":%u,"
+      Serial.printf("{\"type\":\"benchmark\",\"edition\":9,\"pack\":%u,\"seed\":%u,\"overflows\":%u,"
                     "\"frames\":70,\"area\":%u,\"style\":%u,\"quality\":%u,"
                     "\"width\":%d,\"total_us\":%u,\"worst_us\":%u,\"input_drops\":%u,\"render_us\":[",
-                    app->world.seed,overflow,unsigned(app->world.area),unsigned(app->style),unsigned(player->quality),
+                    unsigned(app->pack),app->world.seed,overflow,unsigned(app->world.area),unsigned(app->style),unsigned(player->quality),
                     app->width(),sum,worst,inputDrops-drops);
       for(int i=0;i<70;++i) Serial.printf("%s%u",i?",":"",time[i]);
       Serial.println("]}");
@@ -304,7 +306,7 @@ struct Benchmark {
 void status() {
   auto& w=app->world;
   auto& s=app->stats;
-  Serial.printf("{\"type\":\"status\",\"build\":\"%s\",\"edition\":8,\"seed\":%u,\"overlay\":%d,"
+  Serial.printf("{\"type\":\"status\",\"build\":\"%s\",\"edition\":9,\"pack\":%u,\"seed\":%u,\"overlay\":%d,"
                 "\"preview\":%d,\"roof\":%d,\"can_conduct\":%d,\"largest_8bit\":%u,"
                 "\"moons\":%d,\"aligned\":%d,\"area\":%u,\"style\":%u,\"quality\":%u,"
                 "\"divisor\":%d,\"width\":%d,\"tick\":%u,\"frames\":%u,\"render_us\":%u,"
@@ -313,7 +315,7 @@ void status() {
                 "\"free_heap\":%u,\"min_heap\":%u,\"largest_dma\":%u,\"stack_margin\":%u,"
                 "\"workspace\":%u,\"nvs\":%d,\"restored\":%d,\"pending\":%d,"
                 "\"writes\":%u,\"save_errors\":%u,\"batches\":%u,\"input_p95_ms\":%u}\n",
-                identity,w.seed,app->menu||app->map||app->journal,
+                identity,unsigned(app->pack),w.seed,app->menu||app->map||app->journal,
                 visit.stage,w.feet==9,w.nearby()==atlas::Conduct&&w.harmonies()==atlas::Areas,
                 heap_caps_get_largest_free_block(MALLOC_CAP_8BIT|MALLOC_CAP_INTERNAL),w.harmonies(),w.finale,
                 unsigned(w.area),unsigned(app->style),unsigned(app->quality),
@@ -350,6 +352,8 @@ void command(const char* cmd) {
     app->world.step(i);
   } else if (n==7 && !strncmp(cmd,"scene ",6) && arg>=0 && arg<atlas::Areas) {
     fence(); app->world.jump(arg);
+  } else if (n==6 && !strncmp(cmd,"pack ",5) && arg>=0 && arg<atlas::skin::PackCount+2) {
+    app->pack=uint8_t(arg);
   } else if (n==7 && !strncmp(cmd,"style ",6) && arg>=0 && arg<=2) {
     app->style=atlas::Style(arg);
   } else if (n==9 && !strncmp(cmd,"quality ",8) && arg>=0 && arg<=3) {
@@ -395,6 +399,7 @@ void setup() {
   app=new(std::nothrow) atlas::App;
   if (!dma || !app) { Serial.println("ERR startup memory"); return; }
   app->init(atlas::Style(ATLAS_MODE));
+  app->pack=1;
   journal.begin(app->world);
   ready=true;
   lastRead=micros();

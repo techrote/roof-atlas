@@ -1,5 +1,6 @@
 #include "atlas.h"
 #include "preview.h"
+#include "generated/tiles.h"
 #include <algorithm>
 #include <array>
 #include <cstdio>
@@ -45,14 +46,14 @@ int number(const char* s,int upper){
 }
 int main(int argc,char** argv)try{
   if(argc<4){
-    std::cerr<<"atlas_host OUTPUT AREA STYLE [--portrait] [--seed N] [--ticks N] [--quality 0..3] [--pose X FEET Z YAW PITCH] [--replay FILE] [--plan] [--orrery 1..9] [--journal | --atlas | --map | --chart]\n";
+    std::cerr<<"atlas_host OUTPUT AREA STYLE [--portrait] [--seed N] [--ticks N] [--quality 0..3] [--pack N] [--pose X FEET Z YAW PITCH] [--replay FILE] [--plan] [--orrery 1..9] [--journal | --atlas | --map | --chart]\n";
     return 2;
   }
   App a;World& w=a.world;
   uint32_t seed=1;int ticks=0;
   std::string replay;
   bool portrait=false,plan=false,pose=false;
-  int stage=0;
+  int stage=0,pack=0;
   std::string panel;
   float p[5]={};Quality quality=Native;
   for(int i=4;i<argc;i++){
@@ -66,13 +67,14 @@ int main(int argc,char** argv)try{
     else if(flag=="--seed"&&i+1<argc)seed=number(argv[++i],2147483647);
     else if(flag=="--ticks"&&i+1<argc)ticks=number(argv[++i],1000000);
     else if(flag=="--quality"&&i+1<argc)quality=Quality(number(argv[++i],3));
+    else if(flag=="--pack"&&i+1<argc)pack=number(argv[++i],skin::PackCount+1);
     else if(flag=="--plan")plan=true;
     else if(flag=="--pose"&&i+5<argc){pose=true;for(float& value:p)value=std::stof(argv[++i]);}
     else if(flag=="--replay"&&i+1<argc)replay=argv[++i];
     else throw std::runtime_error("bad flag or missing arguments: "+flag);
   }
   a.init(Style(number(argv[3],2)),seed);w.jump(number(argv[2],7));w.messageTicks=0;
-  a.quality=quality;a.landscape=!portrait;
+  a.quality=quality;a.landscape=!portrait;a.pack=uint8_t(pack);
   if(stage&&(w.area!=0||!previewOrrery(a,stage)))
     throw std::runtime_error("Orrery requires a valid landing in area 0");
   if(pose){

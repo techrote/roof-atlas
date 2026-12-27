@@ -1,0 +1,459 @@
+"""Roof Atlas material studies. Each sample is a 4-bit light level.
+
+Coordinates increase right and up on walls. The tile has 32 unique samples
+per axis. A repeated edge starts at sample 32, not sample 31.
+"""
+from functools import lru_cache, wraps
+from math import isqrt
+
+
+def _tile(sample):
+    @wraps(sample)
+    def repeat(x, y, seed):
+        level = sample(x & 31, y & 31, seed & 0xffffffff)
+        return min(15, max(0, level))
+    return repeat
+
+
+def _hash(x, y, seed):
+    """Stable unsigned arithmetic, independent of the Python hash salt."""
+    a = (seed + x * 0x9e3779b1 + y * 0x85ebca77) & 0xffffffff
+    a = ((a ^ (a >> 16)) * 0x7feb352d) & 0xffffffff
+    a = ((a ^ (a >> 15)) * 0x846ca68b) & 0xffffffff
+    return a ^ (a >> 16)
+
+
+def _grain(x, y, seed):
+    return (-1, 0, 0, 1)[_hash(x, y, seed) & 3]
+
+
+@lru_cache(maxsize=4096)
+def _node(x, y, seed):
+    return _hash(x, y, seed) & 63
+
+
+def _cloud(x, y, seed, step):
+    """Bilinear 0..63 field. Wrap the sample lattice before interpolation."""
+    i, u = divmod(x & 31, step)
+    j, v = divmod(y & 31, step)
+    a, b = (i + 1) % (32 // step), (j + 1) % (32 // step)
+    lo = _node(i, j, seed) * (step - u) + _node(a, j, seed) * u
+    hi = _node(i, b, seed) * (step - u) + _node(a, b, seed) * u
+    return (lo * (step - v) + hi * v) // (step * step)
+
+
+def _delta(a, b):
+    return ((a - b + 16) & 31) - 16
+
+
+_SIN = (0, 3, 6, 9, 11, 13, 15, 16, 16, 16, 15, 13, 11, 9, 6, 3,
+        0, -3, -6, -9, -11, -13, -15, -16, -16, -16, -15, -13, -11, -9, -6, -3)
+
+
+def _wave(t):
+    return _SIN[t & 31]
+
+
+def _paths(*paths):
+    """Rasterize hand-drawn centerlines, including spans that cross the seam."""
+    points = set()
+    for path in paths:
+        for (x, y), (u, v) in zip(path, path[1:]):
+            n = max(abs(u - x), abs(v - y))
+            for i in range(n + 1):
+                a = x + ((u - x) * i + n // 2) // n
+                b = y + ((v - y) * i + n // 2) // n
+                points.add((a & 31, b & 31))
+    return frozenset(points)
+
+
+def _relief(path, x, y):
+    if (x, y) in path:
+        return 14
+    if (x, (y + 1) & 31) in path or ((x - 1) & 31, y) in path:
+        return 3
+    if (x, (y - 1) & 31) in path or ((x + 1) & 31, y) in path:
+        return 10
+    return 0
+
+
+@_tile
+def ashlar(x, y, seed):
+    # Three staggered courses of paired long and short blocks.
+    row = (y >= 11) + (y >= 21)
+    offset = (x + (0, 10, 5)[row]) & 31
+    split = 12 + _hash(row, 1, seed) % 7
+    left, right = (0, split) if offset < split else (split, 32)
+    l, r = offset - left, right - offset - 1
+    b, t = y - (0, 11, 21)[row], (10, 20, 31)[row] - y
+    grit = _grain(x, y, seed)
+    if not l or not b or (min(l, r + 1) == min(b, t + 1) == 1 and grit < 0):
+        return 1 + grit
+    if l == 1 or not t:
+        return 13 + grit
+    if not r or b == 1:
+        return 5 + grit
+    return 7 + (_hash(left, row, seed) & 3) + grit
+
+
+@_tile
+def flagstone(x, y, seed):
+    # Paving slabs with a cut corner around each small diamond keystone.
+    u, v = x & 15, y & 15
+    corner = min(u, 16 - u) + min(v, 16 - v)
+    grain = _grain(x, y, seed)
+    if corner <= 3:
+        return (12 if corner == 3 else 6) + grain
+    if corner == 4 or not u or not v:
+        return 1
+    if corner == 5 or u == 1 or v == 15:
+        return 14
+    if corner == 6 or u == 15 or v == 1:
+        return 5
+    return 8 + ((x ^ y) >> 4) + grain + (_cloud(x, y, seed, 4) >> 5)
+
+
+@_tile
+def fluted(x, y, seed):
+    # Carved pilaster with three concave reeds and a capital.
+    if y >= 26:
+        return (3, 9, 15, 6, 12, 14)[y - 26]
+    if y < 3:
+        return (1, 6, 13)[y]
+    u = (x * 3) & 31
+    inset = max(0, abs(y - 14) - 8)
+    if min(u, 31 - u) < inset * 2:
+        return 11 + _grain(x, y, seed)
+    return (4, 5, 6, 8, 10, 12, 14, 8)[u >> 2] + _grain(x, y >> 2, seed)
+
+
+@_tile
+def brass(x, y, seed):
+    u, v = min(x, 31 - x), min(y, 31 - y)
+    edge = min(u, v, u + v - 4)
+    if edge <= 0:
+        return 2
+    if edge <= 2:
+        return 14 if u == x or v == 31 - y else 5
+    bolt = (u - 5) ** 2 + (v - 5) ** 2
+    if bolt <= 5:
+        return 2 if bolt >= 4 else 15 if v <= 5 else 8
+    border = min(u, v, u + v - 9)
+    if border in (7, 8):
+        return 4 if border == 7 else 12
+    brush = _hash(x >> 3, y, seed) % 3 - 1
+    return 9 + brush + _wave(x + y // 2) // 5
+
+
+@_tile
+def patina(x, y, seed):
+    # Pitted copper, with a bright reaction front around the darker islands.
+    field = (2 * _cloud(x, y, seed, 8) + _cloud(x, y, seed + 17, 4)
+             + _cloud(x * 2, y, seed + 2, 8) + 2 * _grain(x, y, seed))
+    if field < 112:
+        return 4 + (field >> 6) + _grain(x, y, seed)
+    if field < 130:
+        return 14 if field < 121 else 7
+    return 10 + _grain(x, y, seed) + _wave(x + 2 * y) // 12
+
+
+@_tile
+def pane(x, y, seed):
+    # Twin lancets with folded highlights in the glass.
+    u = x & 15
+    distance = min(u, 16 - u)
+    arch = 30 - abs(u - 8) - y
+    d = min(distance - 1, arch, y - 1)
+    if d < 0:
+        return 3 + _grain(x, y, seed)
+    if d == 0 or y in (9, 20):
+        return 1
+    if d == 1 or y in (10, 21):
+        return 14
+    highlight = (2 * x - y + (seed & 7)) & 31
+    return (14 if highlight < 6 or 9 <= highlight < 11 else 7) + y // 12
+
+
+@_tile
+def inlay(x, y, seed):
+    u, v = abs(x - 16), abs(y - 16)
+    d = u + v
+    if d in (4, 10, 15, 17, 22, 28):
+        return 15
+    if d in (5, 9, 14, 16, 18, 23, 27):
+        return 2
+    if min(u, v) <= 1 and 5 < d < 14:
+        return 12
+    tone = 12 if d < 4 or d > 28 else 9 if d < 10 or d > 22 else 5
+    return tone + _grain(x, y, seed)
+
+
+@_tile
+def basalt(x, y, seed):
+    # Staggered volcanic columns. The nearest and second-nearest seeds set
+    # the facet color and distance to a crack, including across a tile edge.
+    first, second, tone, dx, dy = 9999, 9999, 0, 0, 0
+    for row in range(4):
+        for col in range(3):
+            h = _hash(col, row, seed)
+            sx = col * 32 // 3 + 3 + 5 * (row & 1) + h % 5 - 2
+            sy = row * 8 + 4 + (h >> 5) % 3 - 1
+            u, v = _delta(x, sx), _delta(y, sy)
+            d = u * u + v * v
+            if d < first:
+                first, second, tone, dx, dy = d, first, (h >> 13) % 5, u, v
+            elif d < second:
+                second = d
+    if second - first < 8:
+        return 1
+    if second - first < 22:
+        return 14 if dy > dx else 4
+    return 7 + tone + (dy - dx) // 5
+
+
+@_tile
+def lichen(x, y, seed):
+    # A thin pale fringe follows the lobes of each colony.
+    best = 9999
+    for i, (a, b) in enumerate(((3, 23), (8, 6), (22, 13), (25, 29))):
+        h = _hash(i, 9, seed)
+        u, v = _delta(x, a + h % 5), _delta(y, b + (h >> 8) % 5)
+        d = isqrt((u * u + v * v) * 16)
+        best = min(best, d - 21 - i + _wave(3 * u + 5 * v) // 4)
+    if best > 3:
+        return 4 + (_cloud(x, y, seed, 4) >> 4)
+    if best >= 0:
+        return 15
+    return (11 if best > -10 else 8) + 2 * _grain(x, y, seed)
+
+
+_TRACES = _paths(
+    ((-1, 4), (6, 4), (12, 10), (22, 10), (28, 4), (32, 4)),
+    ((0, 20), (10, 20), (16, 26), (24, 26), (30, 20), (32, 20)),
+    ((7, -2), (7, 0), (10, 3), (19, 3), (22, 0), (22, -2)),
+    ((7, 30), (7, 27), (3, 23)), ((22, 30), (26, 30)),
+    ((9, 16), (16, 16), (20, 20), (24, 20)), ((1, 12), (5, 12), (9, 16)),
+)
+
+
+@_tile
+def circuit(x, y, seed):
+    for a, b in ((4, 4), (21, 10), (9, 16), (24, 20), (17, 26), (1, 12), (26, 30)):
+        r = _delta(x, a) ** 2 + _delta(y, b) ** 2
+        if r <= 5:
+            return 15 if r else 2
+    return _relief(_TRACES, x, y) or 6 + _grain(x >> 2, y >> 2, seed)
+
+
+@_tile
+def lattice(x, y, seed):
+    u, v = (x + y) & 31, (x - y) & 31
+    bright = (u ^ v) & 16
+    u, v = u & 15, v & 15
+    if abs(u - 8) + abs(v - 8) < 4:
+        return 13 if (u, v) != (8, 8) else 5
+    edge = u if u < 5 else v
+    if edge < 5:
+        return (2, 6, 12, 15, 7)[edge]
+    return (9 if bright else 3) + _grain(x, y, seed)
+
+
+_KEY = _paths(
+    ((0, 12), (12, 12), (12, 4), (5, 4), (5, 8), (8, 8)),
+    ((0, 12), (0, 0), (16, 0), (16, 12)),
+)
+
+
+@_tile
+def etched(x, y, seed):
+    u, v = x & 15, y & 15
+    if y < 16:
+        u, v = (-x) & 15, (-y) & 15
+    if (u, v) in _KEY:
+        return 2
+    if ((u + 1) & 15, v) in _KEY or (u, (v + 1) & 15) in _KEY:
+        return 14
+    return 8 + _grain(x, y, seed) + _wave(x + y) // 8
+
+
+@_tile
+def weave(x, y, seed):
+    u, v = x & 7, y & 7
+    if u == v == 7:
+        return 1
+    vertical = v == 7 or (u < 7 and not ((x ^ y) & 8))
+    stripe, cross = (u, y) if vertical else (6 - v, x)
+    shade = (5, 12, 14, 11, 9, 9, 4)[stripe]
+    return shade + (1 if vertical else -2) - (3 if (cross & 7) == 7 else 0) + _grain(x, y, seed)
+
+
+@_tile
+def scaled(x, y, seed):
+    row = y // 8
+    u = ((x + 8 * (row & 1)) & 15) - 8
+    v = y & 7
+    tier = v - u * u // 10
+    if tier < 0:
+        row -= 1
+        u = 8 - abs(u)
+        tier = v + 8 - u * u // 10
+    if tier == 0:
+        return 1
+    if tier == 1:
+        return 14
+    col = (x + 8 * (row & 1)) >> 4
+    bias = 2 if (row ^ col) & 1 else -3
+    return 12 - tier // 2 - abs(u) // 3 + bias + _grain(x, y, seed)
+
+
+@_tile
+def marble(x, y, seed):
+    displacement = (_cloud(x, y, seed, 8) // 3 +
+                    _cloud(x, y, seed + 31, 4) // 6 + _grain(x, y, seed))
+    vein = (x + y + displacement) & 31
+    if vein < 2 or vein in (6, 18):
+        return 15
+    if vein < 5 or vein == 17:
+        return 4
+    return 8 + _wave(vein * 2) // 6
+
+
+@_tile
+def ripple(x, y, seed):
+    # Two offset wavefronts form narrow, bright caustics.
+    u = _wave(x + 2 * y + _wave(y) // 3)
+    v = _wave(2 * x - y + _wave(x + seed) // 2)
+    w = abs(u + v)
+    return 15 if w < 4 else 11 if w < 9 else 5 + (u - v) // 9 + _grain(x, y, seed)
+
+
+@_tile
+def crystal(x, y, seed):
+    # Diamond facets. Upper left planes catch the light.
+    a, b = (x + y) & 31, (x - y) & 31
+    u, v = a - 16, b - 16
+    if min(u, v) <= -15:
+        return 2
+    if abs(u) == abs(v):
+        return 14
+    face = (13 if u < 0 else 4) if abs(u) > abs(v) else (10 if v < 0 else 7)
+    return face + _grain(a >> 3, b >> 3, seed)
+
+
+_ROOT = _paths(((15, 32), (17, 28), (16, 24), (13, 20), (13, 16),
+                (18, 10), (18, 6), (15, 0)))
+_BRANCH = _paths(
+    ((16, 25), (10, 22), (7, 17), (2, 16), (-2, 12)),
+    ((8, 19), (7, 14), (3, 9), (4, 5)),
+    ((17, 28), (21, 24), (26, 24), (29, 20), (34, 19)),
+    ((17, 11), (22, 14), (25, 18), (24, 21)),
+    ((22, 14), (27, 13), (30, 8), (30, 5)),
+    ((18, 7), (13, 9), (10, 9), (8, 5), (8, 1), (5, -3)),
+    ((16, 2), (21, 3), (24, 0), (24, -3)),
+)
+
+
+@_tile
+def roots(x, y, seed):
+    bark = _relief(_ROOT, x, y)
+    if bark:
+        return bark
+    if ((x + 2) & 31, y) in _ROOT:
+        return 12
+    return _relief(_BRANCH, x, y) or 5 + _cloud(x, y, seed, 4) // 14
+
+
+@_tile
+def canopy(x, y, seed):
+    # Overlapping pairs of pointed leaves with contrasting halves and veins.
+    row = (y + 4) // 8
+    for j in (row, row - 1, row - 2):
+        v = y - j * 8 + 4
+        u = ((x + 8 * (j & 1)) & 15) - 8
+        reach = isqrt(max(0, v * (16 - v) * 3 // 4))
+        if abs(u) > reach:
+            continue
+        if abs(u) == reach:
+            return 2
+        if u == 0 or (v - abs(u)) % 6 == 0:
+            return 14
+        return (11 if u < 0 else 5) + (1 if j & 1 else -1) + _grain(x, y, seed)
+    return 3
+
+
+@_tile
+def sundial(x, y, seed):
+    a, b = abs(x - 16), abs(y - 16)
+    r = isqrt(a * a + b * b)
+    u, v = max(a, b), min(a, b)
+    if r in (3, 11, 14):
+        return 14
+    if r < 3:
+        return 11
+    if r < 11:
+        if u + 3 * v <= 11 or 3 * u - 2 * v <= 7:
+            return 13 if (x > 16) ^ (y > 16) else 10
+        return 4
+    if r < 14:
+        return 12 if v == 0 or a == b or abs(2 * v - u) <= 1 else 3
+    return 8 + _grain(x >> 1, y >> 1, seed)
+
+
+@_tile
+def starfield(x, y, seed):
+    for i, (a, b) in enumerate(((6, 23), (13, 7), (22, 16), (28, 29))):
+        u, v = abs(_delta(x, a)), abs(_delta(y, b))
+        if u + v <= 2 or (not min(u, v) and u + v <= 5 - i):
+            return 15
+        if u * u + v * v <= 16 - i * 3:
+            return 10
+    if _hash(x, y, seed) % 39 == 0:
+        return 13
+    return 4 + (_cloud(x, y, seed, 8) >> 4)
+
+
+@_tile
+def ceramic(x, y, seed):
+    # Glazed four-petal rosettes and small square corner stones.
+    u, v = abs((x & 15) - 8), abs((y & 15) - 8)
+    if max(u, v) == 8:
+        return 2
+    if min(u, v) >= 6 or max(u, v) < 2:
+        return 14
+    u, v = max(u, v), min(u, v)
+    petal = (u - 4) ** 2 + 2 * v * v
+    if petal <= 6:
+        return 13 + _grain(x, y, seed)
+    if petal <= 10:
+        return 3
+    return 7 + _grain(x >> 4, y >> 4, seed)
+
+
+@_tile
+def conduit(x, y, seed):
+    pipe = x & 15
+    if pipe >= 13:
+        return 3 + _grain(x, y, seed)
+    collar = (y + (x >> 4) * 16) & 31
+    level = (3, 7, 9, 12, 15, 13, 10, 9, 8, 6, 5, 4, 8)[pipe]
+    if collar < 6:
+        return (1, 6, 10, 11, 15, 5)[collar] + (level - 8) // 3
+    return level + _grain(x, y >> 2, seed)
+
+
+@_tile
+def slate(x, y, seed):
+    strata = (2 * y + _wave(x) // 3 + _cloud(x, y, seed, 8) // 8) & 31
+    if strata in (0, 1, 11, 24):
+        return 2
+    if strata in (10, 22, 23, 31):
+        return 13
+    grain = _grain(x >> 2, y, seed)
+    return (7 if strata < 11 else 10 if strata < 24 else 6) + grain
+
+
+PATTERNS = {fn.__name__: fn for fn in (
+    ashlar, flagstone, fluted, brass, patina, pane, inlay, basalt,
+    lichen, circuit, lattice, etched, weave, scaled, marble, ripple,
+    crystal, roots, canopy, sundial, starfield, ceramic, conduit, slate,
+)}

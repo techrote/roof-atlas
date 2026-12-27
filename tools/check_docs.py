@@ -29,3 +29,14 @@ assert all((gallery/f'open-well-{mode}.png').read_bytes()!=(gallery/f'glass-walk
            for mode in ('stone','neon','hybrid'))
 assert (gallery/'walk.gif').read_bytes().startswith(b'GIF')
 print('Local Markdown links, movie and 81 stills verified')
+finishes=root/'docs/finishes'
+records=json.loads((finishes/'manifest.json').read_bytes())
+packs=json.loads((root/'materials/packs.json').read_bytes())['packs']
+assert len(records)==31+len(packs)
+assert {p.name for p in finishes.glob('*.png')}=={'tiles.png',*(r['file'] for r in records)}
+for r in records:
+    data=(finishes/r['file']).read_bytes()
+    assert data.startswith(bytes.fromhex('89504e470d0a1a0a'))
+    assert hashlib.sha256(data).hexdigest()==r['sha256']
+    assert r['contacts']=='0' and r['divisor']=='1'
+print(f"{len(records)} material studies verified")

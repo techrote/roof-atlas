@@ -21,7 +21,10 @@ with sync_playwright() as pw:
     page.wait_for_function("document.querySelectorAll('#areas button').length===8")
     canvas = page.locator('canvas')
     def data():
-        return canvas.evaluate('c=>c.toDataURL()')
+        # The command changes DOM labels synchronously. The renderer submits
+        # the resulting pixels on its next animation frame.
+        return canvas.evaluate('''c=>new Promise(resolve=>requestAnimationFrame(
+            ()=>requestAnimationFrame(()=>resolve(c.toDataURL()))))''')
     def fits():
         assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
         assert canvas.evaluate('c=>c.getBoundingClientRect().right<=innerWidth')
@@ -150,6 +153,25 @@ with sync_playwright() as pw:
     guest.wait_for_function("document.querySelector('#score').textContent==='Orrery aligned'")
     assert guest.evaluate('localStorage.length')==0
     guest.close()
+    # A normal campaign saved at the lectern must persist a touch action.
+    roof=bytearray(128)
+    struct.pack_into('<4sBBBBI',roof,0,b'RAT7',1,0,255,0,1)
+    roof[12:20]=bytes([1,7,1,1,1,1,1,1])
+    roof[20:28]=bytes([3]*8)
+    struct.pack_into('<5f',roof,28,16.5,9,13.5,0,.21)
+    struct.pack_into('<I',roof,124,zlib.crc32(roof[:124]))
+    player=browser.new_page(has_touch=True,viewport={'width':390,'height':844})
+    player.add_init_script("if (!localStorage.getItem('roof-atlas.008.1')) "
+                           f"localStorage.setItem('roof-atlas.008.1','{json.dumps(list(roof))}')")
+    player.goto(base+'/index.html')
+    player.wait_for_function("document.querySelector('#score').textContent==='8 / 8 moons'")
+    assert player.locator('#visit').is_hidden()
+    player.locator('canvas').tap()
+    player.wait_for_function("JSON.parse(localStorage.getItem('roof-atlas.008.1'))[48]===1")
+    player.reload()
+    player.wait_for_function("document.querySelector('#score').textContent==='Orrery aligned'")
+    assert player.locator('h1').inner_text()=='The Orrery'
+    player.close()
     choose('a[href="concept.html"]')
     assert page.url.endswith('concept.html')
     combinations=set()

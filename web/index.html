@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#0c1014">
-<title>Roof Atlas · 009 Material studies</title>
+<title>Tideworks · Roof Atlas</title>
 <style>
 :root{color-scheme:dark;--paper:#f2f1e7;--mint:#90ecce;--gold:#fbc577;--muted:#a2b1b6;--rule:#2e393d;--panel:#161e22}
 *{box-sizing:border-box}
@@ -84,6 +84,11 @@ details{font-size:14px;margin-top:12px}summary{cursor:pointer;color:var(--mint)}
 #repeat{height:132px;margin-bottom:8px;border:1px solid var(--rule);border-radius:5px;image-rendering:pixelated}
 #detail{margin-top:10px}
 #mip{font-size:13px;padding:6px}
+#city{color:var(--gold);flex:1;white-space:nowrap}
+#city[aria-pressed=true]{background:var(--gold);color:#121820}
+#tide{margin:14px 0;color:var(--muted);border-top:1px solid var(--rule)}
+#tide strong{color:var(--gold)}
+#tide p{margin:8px 0}
 @media(max-width:850px){.layout{grid-template-columns:1fr;gap:16px;margin:18px 0}.stage{max-height:none}aside{display:grid;grid-template-columns:1fr 1fr;gap:22px}.block{padding-top:0;grid-column:1}.block:nth-child(2){grid-row:1/3;grid-column:2}}
 @media(max-width:580px){header{padding:12px 0}nav{gap:13px;font-size:13px}.brand{font-size:19px}aside{display:flex;flex-direction:column;gap:16px}.tools button{font-size:13px;padding:10px 7px}button,select{min-height:42px}.meta{font-size:10px}h1{margin-bottom:10px}.block:first-child{order:-1}.block:nth-child(2){order:2}.block:nth-child(3){order:3}#prompt{min-height:0}.layout{gap:20px}}
 </style>
@@ -103,8 +108,14 @@ details{font-size:14px;margin-top:12px}summary{cursor:pointer;color:var(--mint)}
 <div class="tools">
 <button data-cmd="3">Map</button><button data-cmd="11">Journal</button><button data-cmd="2">Rotate</button><button data-cmd="5" id="pause">Pause</button><button data-cmd="4">Menu</button><button id="full">Full screen</button>
 <button id="trip">Preview Orrery</button>
+<button id="city">Visit Tideworks</button>
 </div>
 <div id="prompt" aria-live="polite"></div>
+<div id="tide" hidden><p><strong id="district"></strong></p>
+<p>Freight once ran along the lower street. The flood gates sealed it under a new road, and the families who stayed built homes into the old concrete piers.</p>
+<details><summary>Follow the freight line</summary>
+<p>Walk north to the first painted crossing. Take the cyan lift on your left down to the service level. Find the pump on the north side of the rusted manifold and restart it.</p>
+<p>Ride either lift back to street level. Beneath the viaduct, the west freight lift reaches the upper crossing. Cross east and ride up again. Follow the roof north to the gantry. Three pink logs tell the story.</p></details></div>
 <p><kbd>W</kbd> <kbd>S</kbd> Walk &nbsp; <kbd>A</kbd> <kbd>D</kbd> Turn &nbsp; <kbd>Q</kbd> <kbd>E</kbd> Strafe &nbsp; <kbd>↑</kbd> <kbd>↓</kbd> Look &nbsp; <kbd>Space</kbd> Use</p>
 <details><summary>Touch controls and shortcuts</summary>
 <p>Drag to walk and steer. Start a drag in the left fifth of the view to look up or down. Release to stop. Tap near a marked object to use it, or tap elsewhere to open the menu. A long press opens the menu near an object.</p>
@@ -141,7 +152,7 @@ details{font-size:14px;margin-top:12px}summary{cursor:pointer;color:var(--mint)}
 </div>
 </aside></div>
 </main>
-<footer><span>Roof Atlas 009 · Material studies · Development preview</span><a href="https://github.com/techrote/roof-atlas/blob/feature/009-materials/docs/materials.md">Materials guide ↗</a></footer>
+<footer><span>Roof Atlas 009 · Tideworks · Development preview</span><a href="https://github.com/techrote/roof-atlas/blob/feature/tideworks/docs/tideworks.md">District guide ↗</a></footer>
 <!--engine-->
 <script>
 'use strict';
@@ -175,7 +186,7 @@ details{font-size:14px;margin-top:12px}summary{cursor:pointer;color:var(--mint)}
    revision=-1;prior='';dirty=true;keys.clear();down=null;fit();
  }
  function save(){
-   if(state(28)||revision===state(8))return;
+   if(state(28)||state(34)||revision===state(8))return;
    revision=state(8);let ptr=core._save();
    try{
      if(storage){
@@ -232,14 +243,21 @@ details{font-size:14px;margin-top:12px}summary{cursor:pointer;color:var(--mint)}
  $('pack').onchange=e=>command(12,e.target.selectedIndex);
  $('compare').onclick=()=>command(12,state(31)?0:returnPack);
  function sync(){
-   const stamp=[0,1,2,3,4,5,6,7,8,11,15,17,18,19,28,29,30,31,32].map(state).join(',');
+   const stamp=[0,1,2,3,4,5,6,7,8,11,15,17,18,19,28,29,30,31,32,34,35,36,37,38].map(state).join(',');
    if(prior===stamp)return;prior=stamp;
-   const index=state(0),visiting=!!state(28),roof=state(29)===2;fit();
-   $('title').textContent=roof?'The Orrery':names[index];
-   $('areaNo').textContent=visiting?'Preview / '+names[index]:roof?'Resonance Hall / Roof':'Expedition 0'+(index+1)+' / 08';
+   const index=state(0),visiting=!!state(28),city=!!state(34),roof=!city&&state(29)===2;fit();
+   $('title').textContent=city?'Tideworks':roof?'The Orrery':names[index];
+   $('areaNo').textContent=city?'Side trip / '+['Buried works','Flood street','Freight viaduct','Rooftop gantry'][state(37)]:visiting?'Preview / '+names[index]:roof?'Resonance Hall / Roof':'Expedition 0'+(index+1)+' / 08';
+   $('city').textContent=city?'Leave Tideworks':'Visit Tideworks';
+   $('city').setAttribute('aria-pressed',String(city));$('city').disabled=visiting||!!state(15);
+   $('tide').hidden=!city;$('trip').disabled=city;
+   $('district').textContent=(state(35)?'Pumps running':'Pumps offline')+' · '+[1,2,4].filter(bit=>state(36)&bit).length+' / 3 freight logs';
+   if(!city&&location.hash.startsWith('#tideworks')&&started){
+     try{history.replaceState(null,'',location.href.split('#')[0])}catch(e){}
+   }
    $('visit').hidden=!visiting;$('trip').textContent=visiting?'Return to walk':'Preview Orrery';
-   $('seedForm').hidden=visiting;$('seedForm').style.display=visiting?'none':'';
-   $('saveInfo').textContent=visiting?'Preview progress is temporary. Your expedition is on hold.':
+   $('seedForm').hidden=visiting||city;$('seedForm').style.display=visiting||city?'none':'';
+   $('saveInfo').textContent=city?'Freight logs and pump power last for this session. Leave Tideworks to resume your walk.':visiting?'Preview progress is temporary. Your expedition is on hold.':
     storage?'Checkpoints save locally for each seed.':'Storage unavailable. Progress lasts for this visit.';
    document.querySelectorAll('[data-stage]').forEach(b=>b.setAttribute('aria-pressed',String(roof&&+b.dataset.stage===(state(19)?9:state(18)))));
    for(const [cmd,flag] of [[3,3],[4,4],[5,5],[11,17]])
@@ -252,7 +270,8 @@ details{font-size:14px;margin-top:12px}summary{cursor:pointer;color:var(--mint)}
    $('score').textContent=state(19)?'Orrery aligned':state(18)+' / 8 moons';
    areas.forEach((b,i)=>{
      const p=state(20+i),counts=(p&1)+((p>>1)&1);
-     b.setAttribute('aria-current',String(index===i));
+     b.setAttribute('aria-current',String(!city&&index===i));
+     b.disabled=city;
      const complete=counts===2&&(p>>2)===(i===1?7:1);
      const el=b.querySelector('span.progress');el.textContent=complete?'● 2/2':counts+'/2';
      el.classList.toggle('done',complete);moons[i].classList.toggle('on',complete);
@@ -260,6 +279,7 @@ details{font-size:14px;margin-top:12px}summary{cursor:pointer;color:var(--mint)}
    document.querySelectorAll('[data-style]').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.style===state(1))));
    $('prompt').textContent=state(17)?(state(30)<0?'Choose a district to read its journal.':'Atlas opens all eight journals. Travel moves your checkpoint to this district.'):
     state(3)?'Survey map · Tap to return.':state(4)?'Menu · Select an entry in the view.':state(5)?'Paused.':state(15)?'Tap or press Space to reverse.':
+    city?(state(38)?'Roof lift locked · Restart the pumps below.':state(11)===6?'Freight lift · Tap or press Space to ride.':state(11)===2?'Flood pumps · Tap or press Space to start.':state(11)===3?'South gate · Tap or press Space to return.':core.UTF8ToString(core._clue())):
     ['', 'Ladder · Tap or press Space to climb.', 'Mechanism · Tap or press Space to restore power.', 'Portal · Tap or press Space to travel.',
      '', '', 'Lift · Tap or press Space to change floors.', state(18)===8?'Tap or press Space to conduct the eight moons.':'Wake all eight moons to conduct the Orrery.'][state(11)]||core.UTF8ToString(core._clue());
  }
@@ -277,8 +297,10 @@ details{font-size:14px;margin-top:12px}summary{cursor:pointer;color:var(--mint)}
    }
  }
  $('trip').onclick=()=>{save();visit(state(28)?0:8)};
+ $('city').onclick=()=>{save();command(13);canvas.focus({preventScroll:true})};
  addEventListener('hashchange',()=>{
-   if(location.hash==='#orrery'&&!state(28)){save();visit(8)}
+   if(location.hash==='#tideworks'&&!state(34)&&!state(28))command(13);
+   else if(location.hash==='#orrery'&&!state(28)&&!state(34)){save();visit(8)}
    else if(location.hash!=='#orrery'&&state(28))visit(0);
  });
  document.querySelectorAll('[data-stage]').forEach(b=>b.onclick=()=>visit(+b.dataset.stage));
@@ -331,8 +353,9 @@ details{font-size:14px;margin-top:12px}summary{cursor:pointer;color:var(--mint)}
    requestAnimationFrame(draw);
  }
  let seed=1;try{const k=localStorage.getItem('roof-atlas.009.last')??localStorage.getItem('roof-atlas.008.last')??localStorage.getItem('roof-atlas.last');if(k!==null&&/^\d{1,10}$/.test(k)&&+k<=2147483647)seed=+k}catch(e){}
- start(seed);sync();
- if(location.hash==='#orrery')visit(8);else save();
+ let started=false;
+ start(seed);sync();started=true;
+ if(location.hash==='#tideworks')command(13);else if(location.hash==='#orrery')visit(8);else save();
  $('status').hidden=true;requestAnimationFrame(draw);
 })().catch(e=>{document.getElementById('status').textContent='Unable to load the engine.';console.error(e)});
 </script>

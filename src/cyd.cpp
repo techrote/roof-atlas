@@ -307,6 +307,7 @@ void status() {
   auto& w=app->world;
   auto& s=app->stats;
   Serial.printf("{\"type\":\"status\",\"build\":\"%s\",\"edition\":9,\"pack\":%u,\"seed\":%u,\"overlay\":%d,"
+                "\"city\":%d,\"pumps\":%d,\"logs\":%u,\"level\":%d,"
                 "\"preview\":%d,\"roof\":%d,\"can_conduct\":%d,\"largest_8bit\":%u,"
                 "\"moons\":%d,\"aligned\":%d,\"area\":%u,\"style\":%u,\"quality\":%u,"
                 "\"divisor\":%d,\"width\":%d,\"tick\":%u,\"frames\":%u,\"render_us\":%u,"
@@ -316,7 +317,8 @@ void status() {
                 "\"workspace\":%u,\"nvs\":%d,\"restored\":%d,\"pending\":%d,"
                 "\"writes\":%u,\"save_errors\":%u,\"batches\":%u,\"input_p95_ms\":%u}\n",
                 identity,unsigned(app->pack),w.seed,app->menu||app->map||app->journal,
-                visit.stage,w.feet==9,w.nearby()==atlas::Conduct&&w.harmonies()==atlas::Areas,
+                w.city,w.cityPower,unsigned(w.cityNotes),int(w.feet),
+                visit.stage,!w.city&&w.feet==9,w.nearby()==atlas::Conduct&&w.harmonies()==atlas::Areas,
                 heap_caps_get_largest_free_block(MALLOC_CAP_8BIT|MALLOC_CAP_INTERNAL),w.harmonies(),w.finale,
                 unsigned(w.area),unsigned(app->style),unsigned(app->quality),
                 s.divisor,app->width(),w.tick,s.frames,lastRenderUs,worstRenderUs,s.dropped,
@@ -332,13 +334,19 @@ void command(const char* cmd) {
   if (bench.player) return;
   if (!strcmp(cmd,"status")) { status(); return; }
   if (!strcmp(cmd,"bench")) {
-    if(visit.player)Serial.println("ERR exit preview first");
+    if(visit.player||app->world.city)Serial.println("ERR exit preview first");
     else bench.start();
     return;
   }
   const size_t n=std::strlen(cmd);
   const int arg=n?cmd[n-1]-'0':-1;
-  if ((n==8 && !strncmp(cmd,"orrery ",7) && arg>=1 && arg<=9)||!strcmp(cmd,"return")) {
+  if (!strcmp(cmd,"tideworks")||(!strcmp(cmd,"return")&&app->world.city)) {
+    if(journal.pending||(!strcmp(cmd,"tideworks")&&(visit.player||app->world.city))||!app->world.cityTrip()){
+      Serial.println("ERR trip unavailable");return;
+    }
+    fence();app->menu=app->map=app->journal=app->paused=false;lastUs=micros();
+  } else if ((n==8 && !strncmp(cmd,"orrery ",7) && arg>=1 && arg<=9)||!strcmp(cmd,"return")) {
+    if(app->world.city){Serial.println("ERR exit city first");return;}
     fence();
     const bool ok=cmd[0]=='o'?visit.start(app,arg,journal.pending):visit.end(app);
     fence();

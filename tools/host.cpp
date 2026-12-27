@@ -46,19 +46,21 @@ int number(const char* s,int upper){
 }
 int main(int argc,char** argv)try{
   if(argc<4){
-    std::cerr<<"atlas_host OUTPUT AREA STYLE [--portrait] [--seed N] [--ticks N] [--quality 0..3] [--pack N] [--pose X FEET Z YAW PITCH] [--replay FILE] [--plan] [--orrery 1..9] [--journal | --atlas | --map | --chart]\n";
+    std::cerr<<"atlas_host OUTPUT AREA STYLE [--portrait] [--seed N] [--ticks N] [--quality 0..3] [--pack N] [--pose X FEET Z YAW PITCH] [--replay FILE] [--plan] [--orrery 1..9 | --tideworks [--powered]] [--journal | --atlas | --map | --chart]\n";
     return 2;
   }
   App a;World& w=a.world;
   uint32_t seed=1;int ticks=0;
   std::string replay;
-  bool portrait=false,plan=false,pose=false;
+  bool portrait=false,plan=false,pose=false,city=false,power=false;
   int stage=0,pack=0;
   std::string panel;
   float p[5]={};Quality quality=Native;
   for(int i=4;i<argc;i++){
     std::string flag=argv[i];
     if(flag=="--portrait")portrait=true;
+    else if(flag=="--tideworks")city=true;
+    else if(flag=="--powered")power=true;
     else if(flag=="--orrery"&&i+1<argc){
       stage=number(argv[++i],Areas+1);
       if(!stage)throw std::runtime_error("Orrery needs 1 to 8 moons or 9 for the finale");
@@ -75,6 +77,8 @@ int main(int argc,char** argv)try{
   }
   a.init(Style(number(argv[3],2)),seed);w.jump(number(argv[2],7));w.messageTicks=0;
   a.quality=quality;a.landscape=!portrait;a.pack=uint8_t(pack);
+  if((city&&stage)||(!city&&power))throw std::runtime_error("invalid district flags");
+  if(city){w.cityPower=power;w.cityTrip();}
   if(stage&&(w.area!=0||!previewOrrery(a,stage)))
     throw std::runtime_error("Orrery requires a valid landing in area 0");
   if(pose){
@@ -88,7 +92,7 @@ int main(int argc,char** argv)try{
   }
   if(plan){
     std::ofstream out(argv[1]);
-    for(int y=1;y<=(stage?9:5);y+=4)for(int z=31;z>=0;z--){
+    for(int y=1;y<=(city?13:stage?9:5);y+=4)for(int z=w.extent(2)-1;z>=0;z--){
       for(int x=0;x<32;x++)out<<(w.cell(x,y,z)?'#':w.stand(x+.5f,float(y),z+.5f)?'.':' ');
       out<<'\n';
     }

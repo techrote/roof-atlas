@@ -39,7 +39,9 @@ def main():
             extra.append("-DPROBE_ORRERY")
         # 009 needs these headers even when the active renderer is Classic.
         # Never replace the archived world or app with their newer versions.
-        for rel in ("textures.h", "generated/tiles.h"):
+        for rel in ("textures.h", "generated/tiles.h", "tideworks.h", "skyline.h", "cityart.h"):
+            if not (ROOT/"include"/rel).exists():
+                continue
             dest = temp / rel
             dest.parent.mkdir(exist_ok=True)
             dest.write_bytes((ROOT / "include" / rel).read_bytes())
@@ -52,6 +54,9 @@ def main():
             if rel.endswith("atlas.h") and b"uint8_t pack" not in content:
                 # Add only the inactive field for the Classic comparison.
                 content = content.replace(b"struct App {", b"struct App { uint8_t pack=0;")
+            if rel.endswith("atlas.h") and b"bool city=" not in content:
+                content = content.replace(b"struct World {",b"struct World { bool city=false,cityPower=false;"
+                                          b"int extent(int a)const{return a==1?12:32;}")
             (temp / Path(rel).name).write_bytes(content)
         exe = [temp / (name + ".exe") for name in ("baseline", "candidate")]
         raw = [temp / (name + ".rgb565") for name in ("baseline", "candidate")]

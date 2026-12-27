@@ -92,6 +92,21 @@ with sync_playwright() as pw:
     journal()
     assert data()==first
     saved=storage()
+    choose('#city')
+    assert page.locator('h1').inner_text()=='Tideworks'
+    assert page.locator('#finish').text_content()=='Floodline'
+    assert page.locator('#trip').is_disabled()
+    city=data()
+    assert city!=first
+    page.keyboard.press('b')
+    assert data()!=city
+    page.keyboard.press('b')
+    assert data()==city
+    page.keyboard.press('j')
+    assert data()!=city
+    page.keyboard.press('Escape')
+    choose('#city')
+    assert data()==first and saved==storage()
     choose('#trip')
     assert page.locator('h1').inner_text()=='The Orrery'
     assert page.locator('#finish').text_content() in names

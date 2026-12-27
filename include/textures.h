@@ -11,6 +11,7 @@ static_assert(sizeof(tiles[0])==680, "Expected 32/16/8/4 mip chain at 4 bpp");
 // pack while Neon deliberately uses the original untextured palette.
 inline int resolve(const App& app) {
   if(app.pack==1) {
+    if(app.world.city)return PackCount>=6?5:-1;
     if(app.world.area>=Areas)return -1;
     const bool roof=app.world.area==0 && app.world.feet>7.f;
     const int i=districts[roof?Areas:app.world.area];

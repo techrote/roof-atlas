@@ -1,5 +1,6 @@
 // World compiler, character simulation and portable checkpoint records.
 #include "atlas.h"
+#include "tideworks.h"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -434,7 +435,7 @@ const Trigger* nearest(const World& w) {
   for(int i=0;i<w.triggerCount;i++){
     const auto& t=w.triggers[i];
     if(t.kind==Archive||(t.kind==Conduct&&w.finale))continue;
-    if(t.kind==Switch&&(w.restored[w.area]&(1u<<t.id)))continue;
+    if(t.kind==Switch&&(w.city?w.cityPower:bool(w.restored[w.area]&(1u<<t.id))))continue;
     const bool vertical=t.kind==Ladder||t.kind==Lift;
     if(vertical){
       if(w.feet<t.pos.y||w.feet>t.pos.y+4)continue;
@@ -459,7 +460,7 @@ void survey(World& w){
   auto* bits=w.seen[(level-1)/4];
   for(int j=-4;j<=4;j++)for(int i=-4;i<=4;i++){
     int x=cx+i,z=cz+j;
-    if(unsigned(x)>=32||unsigned(z)>=32||i*i+j*j>16)continue;
+    if(unsigned(x)>=32||unsigned(z)>=unsigned(w.extent(2))||i*i+j*j>16)continue;
     int bit=z*32+x;
     if(bits[bit/8]&(1u<<(bit%8)))continue;
     int n=std::max(std::abs(i),std::abs(j));
@@ -480,6 +481,7 @@ void returnSafe(World& w){
 }
 
 void arrive(World& w,int area,int from){
+  w.city=false;
   w.area=uint8_t(area);
   w.visited|=uint8_t(1u<<area);
   std::memset(w.seen,0,sizeof(w.seen));
@@ -504,6 +506,7 @@ void interact(World& w,const Trigger& t){
   switch(t.kind){
     case Ladder:
     case Lift:
+      if(w.city&&t.id==3&&!w.cityPower){notify(w,"Start the buried pumps");return;}
       if(w.climbing){
         w.climbTo=w.climbTo==t.pos.y?t.pos.y+4:t.pos.y;
         break;
@@ -518,6 +521,11 @@ void interact(World& w,const Trigger& t){
       w.climbing=true;
       break;
     case Switch:
+      if(w.city){
+        w.cityPower=true;w.rebuild();w.checkpoint();
+        notify(w,"Pumps running / roof lift online");
+        break;
+      }
       w.restored[w.area]|=uint8_t(1u<<t.id);
       w.rebuild();
       w.checkpoint();
@@ -537,6 +545,7 @@ void interact(World& w,const Trigger& t){
       notify(w,"Orrery aligned");
       break;
     case Exit:
+      if(w.city){w.cityTrip();break;}
       arrive(w,t.id,w.area);
       break;
     default:break;
@@ -572,11 +581,15 @@ int World::harmonies()const{
 
 void World::rebuild(){
   featureCount=triggerCount=0;
-  Builder{*this,seed^(0x9e3779b9u*(uint32_t(area)+1))}.build();
+  if(city){
+    std::memset(cells,0,sizeof(cells));
+    buildTideworks(*this);
+  }else Builder{*this,seed^(0x9e3779b9u*(uint32_t(area)+1))}.build();
   ++geometry;
 }
 
 void World::init(uint32_t newSeed){
+  city=cityPower=false;cityNotes=0;
   tick=0;contacts=0;visited=0;seed=newSeed;finale=false;
   std::memset(restored,0,sizeof(restored));
   std::memset(discovered,0,sizeof(discovered));
@@ -592,7 +605,34 @@ void World::checkpoint(){
   if(climbing||!stand(x,feet,z))return;
   safe={x,feet,z};
   safeYaw=yaw;safePitch=pitch;
-  ++revision;
+  if(!city)++revision;
+}
+
+bool World::cityTrip(){
+  if(climbing)return false;
+  auto& e=expedition;
+  if(!city){
+    e.position={x,feet,z};e.safe=safe;
+    e.yaw=yaw;e.pitch=pitch;e.safeYaw=safeYaw;e.safePitch=safePitch;
+    for(int i=0;i<3;++i)std::memcpy(e.seen[i],seen[i],128);
+    city=true;rebuild();
+    x=15.5f;feet=5;z=4.5f;yaw=0;pitch=.13f;
+    std::memset(seen,0,sizeof seen);
+    checkpoint();survey(*this);
+  }else{
+    city=false;rebuild();
+    x=e.position.x;feet=e.position.y;z=e.position.z;safe=e.safe;
+    yaw=e.yaw;pitch=e.pitch;safeYaw=e.safeYaw;safePitch=e.safePitch;
+    std::memset(seen,0,sizeof seen);
+    for(int i=0;i<3;++i)std::memcpy(seen[i],e.seen[i],128);
+  }
+  speed=0;messageTicks=0;
+  return true;
+}
+
+bool World::lockedLift()const{
+  const auto* t=nearest(*this);
+  return city&&!cityPower&&t&&t->kind==Lift&&t->id==3;
 }
 
 Use World::nearby()const{
@@ -602,10 +642,10 @@ Use World::nearby()const{
 
 bool World::stand(float px,float py,float pz,bool support)const{
   if(!std::isfinite(px)||!std::isfinite(py)||!std::isfinite(pz)||
-     px<radius||pz<radius||px>=32-radius||pz>=32-radius||py<1||py+body>=12)return false;
+     px<radius||pz<radius||px>=32-radius||pz>=extent(2)-radius||py<1||py+body>=extent(1))return false;
   // The exterior perimeter wall also tops out at nine. It cannot be reached
   // from the roof walk and must not become a loadable island.
-  if(support&&py==9&&(area!=0||!attuned(0)||px<6||px>=27||pz<8||pz>=30))return false;
+  if(!city&&support&&py==9&&(area!=0||!attuned(0)||px<6||px>=27||pz<8||pz>=30))return false;
   for(int i:{-1,1})for(int j:{-1,1}){
     int cx=int(px+i*radius),cz=int(pz+j*radius);
     for(int y=int(py+.001f);y<=int(py+body-.001f);y++)if(cell(cx,y,cz))return false;
@@ -642,7 +682,8 @@ void World::step(Input input){
     feet=next;
     if(feet==climbTo){
       climbing=false;
-      if(feet==9){yaw=-.54f;pitch=.13f;}
+      if(city){yaw=x<16?pi*.5f:-pi*.5f;pitch=feet==13?-.08f:.04f;}
+      else if(feet==9){yaw=-.54f;pitch=.13f;}
       checkpoint();survey(*this);
     }
     return;
@@ -667,8 +708,13 @@ void World::step(Input input){
   if(int(x)!=oldX||int(z)!=oldZ)survey(*this);
   for(int i=0;i<triggerCount;i++){
     const auto& t=triggers[i];
-    if(t.kind!=Archive||(discovered[area]&(1u<<t.id))||feet!=t.pos.y)continue;
+    if(t.kind!=Archive||((city?cityNotes:discovered[area])&(1u<<t.id))||feet!=t.pos.y)continue;
     if(d2(x,z,t.pos)<1.2f*1.2f){
+      if(city){
+        cityNotes|=uint8_t(1u<<t.id);
+        notify(*this,cityNotes==7?"Tideworks / all logs found":"Freight log found / journal");
+        continue;
+      }
       discovered[area]|=uint8_t(1u<<t.id);
       rebuild();++revision;
       notify(*this,!area&&attuned(0)?"Orrery lift online":
@@ -683,8 +729,9 @@ void World::save(uint8_t out[SaveSize])const{
   out[4]=1;out[5]=area;out[6]=visited;
   write(out+8,seed);
   std::memcpy(out+12,restored,Areas);std::memcpy(out+20,discovered,Areas);
-  write(out+28,safe.x);write(out+32,safe.y);write(out+36,safe.z);
-  write(out+40,safeYaw);write(out+44,safePitch);
+  const Vec saved=city?expedition.safe:safe;
+  write(out+28,saved.x);write(out+32,saved.y);write(out+36,saved.z);
+  write(out+40,city?expedition.safeYaw:safeYaw);write(out+44,city?expedition.safePitch:safePitch);
   out[48]=uint8_t(finale);
   write(out+SaveSize-4,checksum(out));
 }
@@ -703,7 +750,8 @@ bool World::load(const uint8_t in[SaveSize]){
   if((pose.y!=1&&pose.y!=5&&pose.y!=9)||!(std::abs(angle)<=pi)||!(std::abs(tilt)<=.75f))return false;
   // Verify the collision volume before replacing the active session. Keep
   // just the recipe in reserve, never a second 6 KiB map on the stack.
-  auto oldArea=area;auto oldSeed=seed;bool oldFinale=finale;
+  auto oldArea=area;auto oldSeed=seed;bool oldFinale=finale,oldCity=city;
+  city=false;
   uint8_t oldFlags[2*Areas];
   std::memcpy(oldFlags,restored,Areas);std::memcpy(oldFlags+Areas,discovered,Areas);
   area=in[5];seed=read<uint32_t>(in+8);
@@ -712,7 +760,7 @@ bool World::load(const uint8_t in[SaveSize]){
   rebuild();
   if((pose.y==9&&(area!=0||!attuned(0)))||(finale&&harmonies()!=Areas)||
      !stand(pose.x,pose.y,pose.z)){
-    area=oldArea;seed=oldSeed;finale=oldFinale;
+    area=oldArea;seed=oldSeed;finale=oldFinale;city=oldCity;
     std::memcpy(restored,oldFlags,Areas);std::memcpy(discovered,oldFlags+Areas,Areas);
     rebuild();return false;
   }

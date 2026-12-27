@@ -452,8 +452,150 @@ def slate(x, y, seed):
     return (7 if strata < 11 else 10 if strata < 24 else 6) + grain
 
 
+# Floodline. Concentrate damage where water gathers or a repair meets its host.
+@_tile
+def concrete(x, y, seed):
+    # Cast slabs, four form ties, spalling on the exposed lower edge.
+    u, v = min(x, 32-x), min(y, 32-y)
+    pit = (u-5)**2 + (v-5)**2
+    if pit <= 3:
+        return 2 if v >= 5 else 13
+    stain = _cloud(x, y//4, seed, 4)
+    edge = min(u, v, (u+v)//2)
+    if not edge:
+        return 2
+    if y == 31 or x == 1:
+        return 13
+    if y < 8 and y*7 < stain + 5*_grain(x, y, seed):
+        return 4 + (_hash(x, y, seed) & 3)
+    return 10 - stain//13 + _cloud(x, y, seed+2, 8)//18 + _grain(x, y, seed)
+
+
+@_tile
+def oilglaze(x, y, seed):
+    u, v = x & 15, y & 15
+    oil = _cloud(x, y, seed, 8) + _wave(x + 2*y)//2
+    if not u or not v:
+        return 2
+    if u == 1 or v == 15:
+        return 14 if oil < 45 else 6
+    if oil > 39:
+        return 4 + _grain(x, y, seed)
+    if oil >= 34:
+        return 14
+    return (12 if u-v in (0, 1, 4) else 9) + ((x ^ y) >> 4)
+
+
+@_tile
+def rivets(x, y, seed):
+    # Plated joint with a dark rust bloom beneath each fastener.
+    u, v = min(x, 32-x), y & 15
+    p = (u-4)**2 + (v-10)**2
+    if p <= 8:
+        return 1 if p >= 5 else (15 if v >= 10 else 7)
+    if u == 0 or u == 8:
+        return 1
+    if u == 1 or u == 9:
+        return 14
+    stain = _cloud(x, y, seed, 4)
+    if (v < 10 and abs(u-4)*14 + 10-v < stain) or abs(u-8)*22 < stain:
+        return 4 + _grain(x, y, seed)
+    return (11 if u < 8 else 9) + _grain(x, y, seed)
+
+
+@_tile
+def cladding(x, y, seed):
+    # Folded ribs sit in a boot flashing that collects water and scale.
+    u = x & 7
+    if y < 4:
+        return (1, 4, 11, 14)[y]
+    rib = (2, 5, 13, 14, 11, 10, 7, 5)[u]
+    corrosion = _cloud(x, y, seed, 4)
+    return rib - (4 if corrosion > (y-3)*6 else 0) + _grain(x, y>>2, seed)
+
+
+@_tile
+def runoff(x, y, seed):
+    if y >= 28:
+        return (1, 5, 14, 11)[y-28]
+    dirt = _cloud(x, y, seed, 4)
+    # A wash under the lintel separates into long irregular streaks below.
+    width = (y + dirt//4)//8
+    drip = min(abs(x-6), abs(x-22)+1, abs(x-13)+2) - width
+    if drip < 0:
+        return 3 + dirt//20 + _grain(x, y, seed)
+    if not drip and width:
+        return 13
+    return 8 + dirt//16 + _grain(x, y, seed)
+
+
+_SCRATCH = _paths(((3, 8), (10, 13), (11, 17), (18, 22)),
+                  ((10, 13), (15, 12)), ((19, 6), (26, 10)))
+
+
+@_tile
+def smoked(x, y, seed):
+    if x < 2 or y < 2 or y == 23:
+        return 1
+    if x == 2 or y in (2, 24):
+        return 11
+    if (x, y) in _SCRATCH:
+        return 15
+    band = (x - (y*3)//4) & 31
+    reflection = 14 if band < 8 or 11 <= band < 13 else 6
+    return reflection + _cloud(x, y, seed, 8)//16 - (4 if y <= 5 else 1)
+
+
+@_tile
+def crossing(x, y, seed):
+    # Two faded stripes. Wheels and tracked grit eat the paint in bands.
+    v = y & 15
+    wear = _cloud(x, y, seed, 4) + 2*_grain(x, y, seed)
+    if 3 <= v <= 12:
+        limit = 28 if v in (3, 12) else (34 if x & 15 in (6, 7, 8) else 52)
+        if wear < limit:
+            return 15 - wear//15
+    return 2 + wear//16
+
+
+_TAR = _paths(((24, 12), (26, 8), (26, 6), (32, 3), (38, 6), (37, 11)),
+              ((26, 6), (22, 3), (22, -1), (17, -6)))
+
+
+@_tile
+def asphalt(x, y, seed):
+    # A rectangular saw-cut and a smaller patch overlap the old tar lines.
+    if (x, y) in _TAR:
+        return 1
+    patch = min(max(abs(x-12)-9, abs(y-18)-7), max(abs(x-23)-4, abs(y-16)-5))
+    grit = _grain(x, y, seed)
+    if patch == 0:
+        return 2 + grit
+    if patch == 1:
+        return 13 + grit
+    if patch < 0:
+        return (7 if x < 19 else 5) + grit
+    return 9 + _cloud(x, y, seed, 4)//20 + grit
+
+
+@_tile
+def occupied(x, y, seed):
+    # A backlit room with a half-drawn blind and a dirty windowsill.
+    if x < 2 or y < 3 or y >= 30 or x in (19, 20) or y == 23:
+        return 1
+    if x > 20:
+        return 5 if y & 3 == 0 else 9
+    dirt = _cloud(x, y, seed, 4)
+    if (y-3)*8 < dirt or x < 4:
+        return 3 + dirt//16
+    if y > 23:
+        return 8 + _grain(x, y, seed)
+    return 15 - dirt//17
+
+
 PATTERNS = {fn.__name__: fn for fn in (
     ashlar, flagstone, fluted, brass, patina, pane, inlay, basalt,
     lichen, circuit, lattice, etched, weave, scaled, marble, ripple,
     crystal, roots, canopy, sundial, starfield, ceramic, conduit, slate,
+    concrete, oilglaze, rivets, cladding, runoff, smoked, crossing, asphalt, occupied,
 )}

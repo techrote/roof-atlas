@@ -37,9 +37,25 @@ Each axis has 32 distinct sample positions. Sample 32 wraps to 0, including on p
 | `conduit` | Paired pipes with staggered collars | Vertical service shafts |
 | `slate` | Undulating layers broken by fine clefts | Rock faces, strata horizontal |
 
+## Floodline
+
+The [colour chart](finishes/tiles.png) shows the nine surfaces together in pack 7. Look for wear where a building traps water. Rust starts under the fasteners and follows the edge of the joint. Dirt creeps up from the sill, leaving a bright pane above it. Across the street the contrast separates the occupied rooms from the blue glass.
+
+| Key | What to look for | Placement in Floodline |
+| --- | --- | --- |
+| `concrete` | Form ties and crumbling lower edges | Rock walls, two cells per slab |
+| `oilglaze` | Thin bright rims around oil crossing the grout | Tile, square ceramic courses |
+| `rivets` | Paired fasteners with rust blooms below | Brass, vertical plate joints |
+| `cladding` | Folded ribs with corrosion at the base | Rib, vertical folds over a horizontal flashing |
+| `runoff` | A wash under a lintel trailing down in streaks | Copper, upright two-cell panels |
+| `smoked` | Branching scratches under angled reflections | Glass, one framed window per cell |
+| `crossing` | Worn ochre stripes with gaps in the paint | Path, stripes parallel to world X |
+| `asphalt` | Saw-cut repairs over sealed cracks | Dark, two-cell patches on roads |
+| `occupied` | Warm asymmetric panes, a blind and dirty sill | Moss, one lit window per cell |
+
 ## Building and checking changes
 
-All drawing runs offline in standard Python. Integer coordinates, a fixed wave table, integer square roots and a seeded coordinate hash keep the results independent of platform math libraries and sampling order. The [compiler](../tools/texture_pack.py) makes 16, 8 and 4 pixel levels directly from the 32 pixel source by averaging square blocks and rounding halves up. It packs the left sample into the low nibble of each byte. The four levels use 680 bytes per unique motif, or 16,320 bytes for all 24 shared across the packs. Air, Dormant and Power keep their own rendering.
+All drawing runs offline in standard Python. Integer coordinates, a fixed wave table, integer square roots and a seeded coordinate hash keep the results independent of platform math libraries and sampling order. The [compiler](../tools/texture_pack.py) makes 16, 8 and 4 pixel levels directly from the 32 pixel source by averaging square blocks and rounding halves up. It packs the left sample into the low nibble of each byte. The four levels use 680 bytes per unique motif, or 22,440 bytes for all 33 shared across the packs. Air, Dormant and Power keep their own rendering.
 
 From the repository root, run the following after an edit.
 
@@ -48,5 +64,7 @@ python tests/test_patterns.py
 python tools/texture_pack.py
 python tools/texture_pack.py --check
 ```
+
+With Pillow installed, refresh the chart with `python tools/material_chart.py` and verify the pixels with `python tools/material_chart.py --check`.
 
 The [tests](../tests/test_patterns.py) check signed repeat coordinates, seed variation, tone limits, contrast at all four sizes and reference hashes for four seeds. For an intentional art change, inspect a two-by-two repeat and the reduced sizes before updating those hashes. Check that paths meet across boundaries, the large shape survives at 8 pixels, and the texture leaves room for the brighter interaction cues.

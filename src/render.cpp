@@ -1,6 +1,7 @@
 // A single bounded renderer shared by the desktop, browser and classic ESP32.
 // Greedy exterior faces carry both visibility and the visible architectural lines.
 #include "atlas.h"
+#include "skyline.h"
 #include "textures.h"
 #include <algorithm>
 #include <cmath>
@@ -9,9 +10,13 @@
 
 namespace atlas {
 namespace {
-constexpr int Band=32, MaxFaces=2304, MaxLines=1450, Span=320;
+// Native strips span 24 rows + four bloom guards. The half-resolution
+// pass spans 28+4, but is only 160 pixels wide. Reuse glow as the greedy
+// mask before rasterization. This buys 1024 faces at the same RAM budget.
+constexpr int Band=28, MaxFaces=3328, MaxLines=1450, Span=320;
+static_assert(Band*Span>=32*160 && Band*Span>=32*56,"Strip and greedy mask capacity");
 constexpr float Near=.16f, Scale=10000.f;
-// Two axis bits plus a plane in [0,32] free one byte for a strip range.
+// Two axis bits plus a plane in [0,56] free one byte for a strip range.
 // A 320-row view needs at most 14 strips. 0xf0 means invisible this frame.
 struct Face { uint8_t planeAxis,u,v,w,h,mat,bands; };
 static_assert(sizeof(Face)==7 && (Span+23)/24 < 15, "Face cache budget");
@@ -20,7 +25,6 @@ struct Memory {
   uint16_t depth[Band*Span],color[Band*Span],out[8*Span];
   uint8_t glow[Band*Span];
   Face faces[MaxFaces]; Line lines[MaxLines];
-  uint8_t mask[1024];
   uint16_t lut[12][3][16];
   const World* owner=nullptr;
   uint32_t version=0; int faceCount=0;
@@ -53,7 +57,7 @@ struct Renderer {
     f=183.f/d;cx=width*.5f;cy=height*.5f;
     eye={w.x,w.feet+1.43f,w.z};
     sh=std::sin(w.yaw);ch=std::cos(w.yaw);sp=std::sin(w.pitch);cp=std::cos(w.pitch);
-    cool=accents[w.area][0];hot=accents[w.area][1];
+    cool=w.city?Aqua:accents[w.area][0];hot=w.city?Amber:accents[w.area][1];
     const int selected=skin::resolve(a);
     if(a.style!=Neon && selected>=0)pack=&skin::packs[selected];
   }
@@ -91,22 +95,23 @@ struct Renderer {
     r.m.lines[r.count++]={int16_t(p.x+s*dx+.5f),int16_t(p.y+s*dy+.5f),int16_t(p.x+t*dx+.5f),int16_t(p.y+t*dy+.5f),
       uint16_t(p.q+s*dq),uint16_t(p.q+t*dq),uint8_t(ink),energy,pen};
   }
-  // Keep the greedy scan order, with constant strides for each axis. The outer
-  // layer sees air, so no neighbour table or padding is necessary.
+  // Reuse the world's bounds and packed lookup. u and v follow the plane
+  // axis cyclically, including z planes beyond the campaign's 32-cell grid.
   template<int axis> void layers(){
-    constexpr int sizes[]={32,12,32};
-    constexpr int strides[]={1,1024,32};
-    constexpr int u=(axis+1)%3,v=(axis+2)%3,W=sizes[u],H=sizes[v];
-    auto material=[this](int i){return int((w.cells[i>>1]>>((i&1)*4))&15);};
-    for(int layer=0;layer<=sizes[axis];layer++){
+    const int W=w.extent((axis+1)%3),H=w.extent((axis+2)%3);
+    auto material=[this](int k,int i,int j){
+      if constexpr(axis==0)return w.cell(k,i,j);
+      if constexpr(axis==1)return w.cell(j,k,i);
+      return w.cell(i,j,k);
+    };
+    auto* mask=m.glow;
+    for(int layer=0;layer<=w.extent(axis);layer++){
       for(int j=0;j<H;j++)for(int i=0;i<W;i++){
-        int index=layer*strides[axis]+j*strides[v]+i*strides[u];
-        int l=layer?material(index-strides[axis]):0;
-        int r=layer<sizes[axis]?material(index):0;
-        m.mask[j*W+i]=uint8_t((!l==!r)?0:(l?l:16+r));
+        int l=material(layer-1,i,j),r=material(layer,i,j);
+        mask[j*W+i]=uint8_t((!l==!r)?0:(l?l:16+r));
       }
       for(int j=0;j<H;j++)for(int i=0;i<W;){
-        uint8_t* start=m.mask+j*W+i;
+        uint8_t* start=mask+j*W+i;
         uint8_t type=*start;
         if(!type){i++;continue;}
         int dx=1,dy=1;
@@ -140,6 +145,17 @@ struct Renderer {
         int haze=(16-d)*(a.style==Neon?1:2);
         uint16_t col=rgb(4+c.r*k/256+t.r*haze/320,7+c.g*k/256+t.g*haze/320,16+c.b*k/256+2*haze/3);
         if(mat==Power||mat==Dormant)col=light(mat==Power?cool:Amber,70+d*6);
+        if(w.city) {
+          // Exposed steel has a cool shadow side and fades into the quay.
+          // Window light and pump signals stay legible across the street.
+          const int sun=(axis==1?236:axis==0?145:191)*(d+1)/16;
+          const int shine=a.style==Neon?sun/2:sun;
+          col=rgb(5+(15-d)*2+c.r*shine/256,10+(15-d)*2+c.g*shine/256,
+                  18+(15-d)*3+c.b*shine/256);
+          if(mat==Moss)col=rgb(70+d*16,40+d*11,22+d*5);
+          if(mat==Power)col=light(Aqua,155+d*6);
+          if(mat==Dormant)col=light(Amber,80+d*5);
+        }
         m.lut[mat][axis][d]=col;
       }
     }
@@ -206,13 +222,19 @@ struct Renderer {
       if(g.bands>=16)return;
     }
     int y0=std::max(first,int(std::ceil(top))),y1=std::min(end,int(std::ceil(bottom)));
-    const bool bright=mat==Power||mat==Dormant||mat==Brass||mat==Copper;
-    const bool outline=a.style==Neon||(a.style==Hybrid&&(bright||mat==Path||mat==Rib));
-    const Ink ink=mat==Power?cool:bright?hot:(mat==Path||axis==1?cool:Violet);
-    const int energy=bright?168:mat==Path?115:76;
+    const bool signal=mat==Power||mat==Dormant;
+    const bool bright=signal||mat==Brass||mat==Copper;
+    const bool outline=w.city ? a.style!=Stone && (signal||mat==Path)
+                              : a.style==Neon||(a.style==Hybrid&&(bright||mat==Path||mat==Rib));
+    const Ink ink=w.city ? (mat==Power||(mat==Path&&w.cityPower)?Aqua:Amber)
+                         : mat==Power?cool:bright?hot:(mat==Path||axis==1?cool:Violet);
+    const int energy=w.city?(signal?190:84):bright?168:mat==Path?115:76;
     const uint16_t trim=light(ink,energy);
     const auto* lut=m.lut[mat][axis];
-    const bool neon=!textured && a.style==Neon;
+    const bool grille=w.city&&signal;
+    const bool neon=!textured && a.style==Neon&&!grille;
+    const float falloff=w.city?.39f:.83f;
+    const int baseLight=w.city?13:15;
     // Recover world coordinates on the plane for mortar, grain and guide lines.
     // Pitch is a real camera rotation. Each row shares the vertical ray term.
     const float invF=1.f/f;
@@ -249,8 +271,10 @@ struct Renderer {
         bool edge=(horizontalEdge||x-left<lt||right-x<=rt);
         if(neon){
           // Hidden-line path. Keep the opaque depth even for an unlit interior.
-          m.color[j]=edge?trim:lut[std::min(15,z>>7)];
-          m.glow[j]=uint8_t(edge?energy:0);
+          uint16_t col=lut[std::min(15,z>>7)];
+          if(edge)col=outline?trim:add(col,0x10a3);
+          m.color[j]=col;
+          m.glow[j]=uint8_t(edge&&outline?energy:0);
           continue;
         }
         float distance=dq?Scale/z:fixedDistance;
@@ -261,12 +285,22 @@ struct Renderer {
         if constexpr(textured){
           const int level=dq?skin::lod(coverage.at(distance)):fixedLod;
           const int relief=skin::biasAt(tile,tu,tv,repeat,contrast,level);
-          col=lut[cap(15-int(distance*.83f)+relief,0,15)];
+          col=lut[cap(baseLight-int(distance*falloff)+relief,0,15)];
           if((g.mat&16)&&axis==1)col=uint16_t((col>>1)&0x7bef);
+        }else if(grille){
+          // Louvered lamp housings. Use broad bars at half scale, then
+          // resolve to solid colour once the whole face is a few pixels.
+          const int u=tu&63,v=tv&63;
+          const bool detailed=z>660*div;
+          const bool housing=u<6||u>=58||v<7||v>=57;
+          const bool slot=mat==Power?v>=29&&v<35:(v&15)<4;
+          col=lut[cap(15-int(distance*.32f),0,15)];
+          if(detailed && (housing||slot))col=m.lut[Rib][axis][6];
+          else if(detailed)col=add(col,mat==Power?0x3248:0x61a0);
         }else{
           const unsigned hash=(unsigned(tu>>2)*2971u)^(unsigned(tv>>1)*863u);
           const bool mortar=((tv&63)<2||((tu+(axis==1?0:((tv&64)>>1)))&63)<2);
-          int d=cap(17-int(distance*.83f)-int((hash>>3)&1u)-((((tu>>6)^(tv>>6))&1)),0,15);
+          int d=cap(baseLight+2-int(distance*falloff)-int((hash>>3)&1u)-((((tu>>6)^(tv>>6))&1)),0,15);
           col=lut[d];
           if((g.mat&16)&&axis==1)col=uint16_t((col>>1)&0x7bef);
           if(!edge&&mortar&&z>780)col=uint16_t(((col>>1)&0x7bef)+((col>>2)&0x39e7));
@@ -276,6 +310,21 @@ struct Renderer {
         if(edge)col=outline?add(col,trim):uint16_t(((col>>1)&0x7bef)+((col>>2)&0x39e7));
         m.color[j]=col;
         m.glow[j]=uint8_t(edge&&outline?energy:0);
+      }
+    }
+  }
+  void backdrop(){
+    tide::Skyline skyline(eye);
+    const float invF=1.f/f;
+    for(int y=first;y<end;y++){
+      const float up=(cy-y-.5f)*invF,forward=cp-up*sp;
+      const float dx=sh*forward,dy=sp+up*cp,dz=ch*forward;
+      int j=(y-first)*width;
+      for(int x=0;x<width;x++,j++){
+        if(m.depth[j])continue;
+        const float offset=(x+.5f-cx)*invF;
+        const int dither=2*((x^y)&1)+(y&1);
+        m.color[j]=skyline.sample(dx+ch*offset,dy,dz-sh*offset,dither);
       }
     }
   }
@@ -304,7 +353,7 @@ struct Renderer {
     for(int base=0,band=0;base<height;base+=step,++band){
       first=std::max(0,base-2);end=std::min(height,base+step+2);
       int size=width*(end-first);
-      std::fill_n(m.color,size,a.style==Neon?rgb(8,6,24):rgb(23,35,51));
+      if(!w.city)std::fill_n(m.color,size,a.style==Neon?rgb(8,6,24):rgb(23,35,51));
       std::fill_n(m.depth,size,uint16_t(0));std::fill_n(m.glow,size,uint8_t(0));
       for(int i=0;i<m.faceCount;i++){
         Face& g=m.faces[i];
@@ -312,6 +361,7 @@ struct Renderer {
         if(const auto* def=surface(g.mat&15))face<true>(g,band,step,def);
         else face<false>(g,band,step,nullptr);
       }
+      if(w.city)backdrop();
       for(int i=0;i<count;i++)segment(m.lines[i]);
       bloom();
       const int W=a.width(),last=std::min(a.height(),(base+step)*div);

@@ -12,6 +12,9 @@ NAMES = set("""
 ashlar flagstone fluted brass patina pane inlay basalt lichen circuit lattice etched
 weave scaled marble ripple crystal roots canopy sundial starfield ceramic conduit slate
 """.split())
+FLOODLINE = set("""
+concrete oilglaze rivets cladding runoff smoked crossing asphalt occupied
+""".split())
 
 # Concatenate the raw 32×32 tiles in alphabetical order, one byte per light
 # sample, low y first. Color, repeat and material assignments do not enter here.
@@ -20,6 +23,13 @@ REFERENCE = {
     1: 'ff86bf46aa1aed720f9d3ca241bc42769596681eea5a2628146c00b4d6b1b738',
     8293: '90884063d0ff0b41a307dc853237256606415ea3094f4b40cb983b77058a1870',
     0xffffffff: '34af25077a8830b5bbb13cf3e5773a3368a3ef24e2e3296d4b7f1bd3fa58ec8f',
+}
+# A separate reference keeps the original 24 motifs independently verifiable.
+FLOODLINE_REFERENCE = {
+    0: 'a5e275dc6d426e38ef12cad83323ede3abfd8afa2787fc3aac14ec32b4ef40b3',
+    1: '2c0dd50f764134d845b53473b5fb7c18851ed6ad74b15c765a0a4bd342f20684',
+    8293: '31bb868e3103658bc1f3c7c1ed51af2fca5fac1bd72e53e6b33208c770baabe6',
+    0xffffffff: '1b5e63537475bdde49211e0ed64c46fc9676bc33b567587f27e5b20aa3fac42d',
 }
 
 
@@ -44,12 +54,14 @@ class PatternTests(unittest.TestCase):
         }
 
     def test_registry_and_reference_samples(self):
-        self.assertEqual(set(PATTERNS), NAMES)
+        self.assertEqual(set(PATTERNS), NAMES | FLOODLINE)
+        self.assertEqual(REFERENCE.keys(), FLOODLINE_REFERENCE.keys())
         for seed, tiles in self.tiles.items():
             with self.subTest(seed=seed):
-                blocks = [bytes(t) for t in tiles.values()]
-                self.assertEqual(len(set(blocks)), len(NAMES))
-                self.assertEqual(hashlib.sha256(b''.join(blocks)).hexdigest(), REFERENCE[seed])
+                self.assertEqual(len({bytes(t) for t in tiles.values()}), len(PATTERNS))
+                for names, refs in ((NAMES, REFERENCE), (FLOODLINE, FLOODLINE_REFERENCE)):
+                    data = b''.join(bytes(tiles[name]) for name in sorted(names))
+                    self.assertEqual(hashlib.sha256(data).hexdigest(), refs[seed])
 
     def test_integer_range_and_reduced_detail(self):
         for seed, tiles in self.tiles.items():
@@ -75,7 +87,7 @@ class PatternTests(unittest.TestCase):
                     self.assertEqual(fn(x+96, y-64, 8293), tile[i])
 
     def test_seed_changes_the_art(self):
-        for name in NAMES:
+        for name in NAMES | FLOODLINE:
             with self.subTest(pattern=name):
                 variants = {bytes(t[name]) for t in self.tiles.values()}
                 self.assertEqual(len(variants), len(REFERENCE))

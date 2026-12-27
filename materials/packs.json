@@ -87,6 +87,21 @@
         "Dark":   {"pattern": "starfield", "color": "#445FA8", "repeat": 2, "contrast": 8},
         "Moss":   {"pattern": "canopy",    "color": "#71B7A5", "repeat": 2, "contrast": 5}
       }
+    },
+    {
+      "id": "floodline",
+      "name": "Floodline",
+      "materials": {
+        "Rock":   {"pattern": "concrete", "color": "#78818B", "repeat": 2, "contrast": 6},
+        "Tile":   {"pattern": "oilglaze", "color": "#568688", "repeat": 2, "contrast": 6},
+        "Brass":  {"pattern": "rivets",   "color": "#AE6642", "repeat": 1, "contrast": 7},
+        "Rib":    {"pattern": "cladding", "color": "#566976", "repeat": 2, "contrast": 7},
+        "Copper": {"pattern": "runoff",   "color": "#955640", "repeat": 2, "contrast": 7},
+        "Glass":  {"pattern": "smoked",   "color": "#46768A", "repeat": 1, "contrast": 8},
+        "Path":   {"pattern": "crossing", "color": "#DBB772", "repeat": 2, "contrast": 8},
+        "Dark":   {"pattern": "asphalt",  "color": "#424B56", "repeat": 2, "contrast": 7},
+        "Moss":   {"pattern": "occupied", "color": "#FFBC67", "repeat": 1, "contrast": 8}
+      }
     }
   ]
 }

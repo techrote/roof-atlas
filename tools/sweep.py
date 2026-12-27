@@ -79,6 +79,8 @@ def profile(sample):
     seed=sample.get('seed')
     if type(edition) is not int or edition not in (7,8,9):
         raise ValueError('Unsupported edition')
+    if sample.get('city',0):
+        raise ValueError('Leave Tideworks before running the campaign sweep')
     if edition>=8 and sample.get('preview',0)!=0:
         raise ValueError('Exit preview before running a sweep')
     if edition==9 and (type(sample.get('pack')) is not int or not 0<=sample['pack']<=9):

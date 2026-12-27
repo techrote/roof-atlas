@@ -18,15 +18,18 @@ struct Input {
   bool action=false,recover=false;
 };
 struct World {
-  uint8_t cells[6144]{};
+  bool city=false,cityPower=false;
+  uint8_t cityNotes=0;
+  int extent(int axis)const{return axis==0?32:axis==1?(city?20:12):(city?56:32);}
+  uint8_t cells[32*20*56/2]{};
   uint8_t cell(int px,int y,int pz)const {
-    if(unsigned(px)>=32||unsigned(pz)>=32||unsigned(y)>=12)return Air;
-    unsigned i=unsigned((y*32+pz)*32+px);
+    if(unsigned(px)>=32||unsigned(pz)>=unsigned(extent(2))||unsigned(y)>=unsigned(extent(1)))return Air;
+    unsigned i=unsigned((y*extent(2)+pz)*32+px);
     return (cells[i/2]>>((i&1)*4))&15;
   }
   void set(int px,int y,int pz,int m) {
-    if(unsigned(px)>=32||unsigned(pz)>=32||unsigned(y)>=12)return;
-    unsigned i=unsigned((y*32+pz)*32+px),s=(i&1)*4;
+    if(unsigned(px)>=32||unsigned(pz)>=unsigned(extent(2))||unsigned(y)>=unsigned(extent(1)))return;
+    unsigned i=unsigned((y*extent(2)+pz)*32+px),s=(i&1)*4;
     cells[i/2]=uint8_t((cells[i/2]&~(15u<<s))|((m&15)<<s));
   }
   Feature features[32]{}; int featureCount=0;
@@ -35,7 +38,14 @@ struct World {
   uint32_t tick=0,seed=1,revision=0,geometry=0; // revision requests save, geometry invalidates mesh
   uint8_t area=0,restored[Areas]{},discovered[Areas]{},visited=0;
   bool climbing=false,finale=false;
-  uint8_t seen[3][128]{}; // current area's per-floor fog, bit (z*32+x)
+  uint8_t seen[4][224]{}; // current area's per-floor fog, bit (z*32+x)
+  struct Expedition {
+    Vec position,safe;
+    float yaw,pitch,safeYaw,safePitch;
+    uint8_t seen[3][128];
+  } expedition{};
+  bool cityTrip(); // toggle the optional unsaved district
+  bool lockedLift()const;
   char message[48]{}; uint32_t messageTicks=0;
   // world.cpp implements these. init resets campaign, jump preserves progress.
   void init(uint32_t newSeed=1);

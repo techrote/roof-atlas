@@ -258,7 +258,10 @@ void check007(){
     assert(!w.attuned(0)&&!w.attuned(-1)&&!w.attuned(Areas)&&!w.harmonies());
     assert(!has(w,Lift)&&!has(w,Conduct)&&!w.stand(22.5f,9,9.5f));
     uint32_t packed=2166136261u;
-    for(auto byte:w.cells)packed=(packed^byte)*16777619u;
+    // Hash precisely the original 32 x 12 x 32 packed map, excluding the
+    // extra capacity reserved for the optional expedition.
+    assert(w.extent(0)==32&&w.extent(1)==12&&w.extent(2)==32);
+    for(int i=0;i<6144;++i)packed=(packed^w.cells[i])*16777619u;
     assert(packed==(n&1?0xcb94bc1fu:0xde90f4afu));
   }
   uint8_t old[SaveSize]={

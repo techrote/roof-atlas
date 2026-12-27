@@ -15,6 +15,11 @@ const char* levels[]={"AUTO","THIRD","HALF","NATIVE"};
 constexpr uint16_t white=0xf7ff,cyan=0x6fb9,gold=0xfdae,muted=0x7c52,dark=0x08e5;
 const char* action(Use u,const World& w) {
   if(w.climbing)return "REVERSE";
+  if(w.city){
+    if(u==Exit)return "RETURN TO ATLAS";
+    if(u==Switch)return "START FLOOD PUMPS";
+    if(u==Lift)return w.lockedLift()?"PUMPS OFFLINE":"FREIGHT LIFT";
+  }
   switch(u){case Ladder:return "CLIMB";case Switch:return "POWER";case Exit:return "TRAVEL";
   case Lift:return w.feet>7?"DESCEND":"ASCEND";
   case Conduct:return w.harmonies()==Areas?"CONDUCT":"CHECK ORRERY";
@@ -95,6 +100,13 @@ void App::read(int district){
 const char* App::hint(int d)const{
   if(unsigned(d)>=Areas)return "";
   const auto& w=world;
+  if(w.city){
+    if(w.feet>11)return "Cross the roof gantry to the west.";
+    if(w.feet>7)return w.cityPower?"East lift to the roof.":"Pumps below. Take the west lift.";
+    if(w.feet>3)return w.cityPower?"West lift under the viaduct.":"West lift at the first crossing.";
+    if(!w.cityPower)return "Pump switch north of the red pipes.";
+    return "Lifts in the SW and NE corners.";
+  }
   if(w.attuned(d)){
     if(w.finale)return "The eight moons are in harmony.";
     if(d==0){
@@ -158,6 +170,11 @@ void App::pointer(bool down,int x,int y){
   stop();
   if(!tapped)return;
   if(journal){
+    if(world.city){journal=false;return;}
+    if(page<0&&startY<30&&y<30&&startX>W/2&&x>W/2){
+      if(world.cityTrip())journal=paused=false;
+      return;
+    }
     const int k=bookSlot(x,y,W,H,page);
     if(k<0||bookSlot(startX,startY,W,H,page)!=k)return;
     if(k<Areas)read(k);
@@ -184,9 +201,9 @@ void App::pointer(bool down,int x,int y){
       case 6:sensitivity=sensitivity<1?1:sensitivity<1.4f?1.5f:.65f;break;
       case 7:animation=!animation;break;
       case 8:{Input i;i.recover=true;world.step(i);menu=false;break;}
-      case 9:world.jump((world.area+1)%Areas);menu=false;break;
+      case 9:if(world.city)world.cityTrip();else world.jump((world.area+1)%Areas);menu=false;break;
       case 10:read(world.area);break;
-      case 11:read(-1);break;
+      case 11:if(world.city){menu=false;map=true;}else read(-1);break;
       default:menu=false;break;
     }
   }else if(!longPress&&!paused&&world.nearby()!=None){
@@ -219,11 +236,28 @@ void App::overlay(int y,int rows,uint16_t* pixels)const{
   if(journal){
     s.rect(0,0,W,H,dark);
     char buf[48];
+    if(w.city){
+      s.center(W/2,9,"TIDEWORKS",2,white);
+      s.center(W/2,32,w.cityPower?"FREIGHT POWER ONLINE":"FLOOD PUMPS OFFLINE",1,gold);
+      constexpr const char* labels[]={"PUMP KEEPER / 04","BLOCK 17 / ROOF","TRANSIT / 32"};
+      constexpr const char* logs[]={"The old street is under our feet.","We hung our houses off the dam.","Last train out. Keep the lifts."};
+      for(int i=0;i<3;++i){
+        int step=(H-99)/3,top=48+step*i;
+        s.rect(6,top,W-12,step-3,0x1127);
+        s.text(12,top+step/2-11,labels[i],1,cyan);
+        s.text(12,top+step/2+1,(w.cityNotes&(1<<i))?logs[i]:"No record",1,white);
+      }
+      s.center(W/2,H-40,hint(0),1,gold);
+      s.center(W/2,H-19,"TAP TO RETURN",1,cyan);
+      return;
+    }
     if(page<0){
       if(y<30){
         s.text(9,9,"ATLAS",2,white);
-        std::snprintf(buf,sizeof buf,"%d / 8 MOONS",w.harmonies());
-        s.text(W-78,13,buf,1,gold);
+        std::snprintf(buf,sizeof buf,"%d/8",w.harmonies());
+        s.text(78,13,buf,1,gold);
+        s.rect(W/2,6,W/2-5,18,0x1168);
+        s.center(3*W/4,11,"VISIT TIDEWORKS",1,gold);
       }
       for(int i=0;i<Areas;i++){
         const int left=(i%2)*W/2,top=32+(i/2)*(H-76)/4,slot=(H-76)/4;
@@ -268,11 +302,12 @@ void App::overlay(int y,int rows,uint16_t* pixels)const{
   }
   if(map){
     s.rect(0,0,W,H,dark);
-    int floor=w.feet>=7?2:w.feet>=3?1:0,level=1+floor*4;
-    int size=(std::min(W,H)-42)/32,left=(W-size*32)/2,top=(H-size*32)/2;
-    s.center(W/2,6,areaName(w.area),1,white);
-    for(int z=0;z<32;z++){
-      int py=top+(31-z)*size;
+    int floor=w.feet>=11?3:w.feet>=7?2:w.feet>=3?1:0,level=1+floor*4;
+    int depth=w.extent(2),size=w.city?(H-40)/depth:(std::min(W,H)-42)/32;
+    const int left=(W-size*32)/2,top=(H-size*depth)/2;
+    s.center(W/2,6,w.city?"TIDEWORKS":areaName(w.area),1,white);
+    for(int z=0;z<depth;z++){
+      int py=top+(depth-1-z)*size;
       if(py>=y+rows||py+size<=y)continue;
       for(int x=0;x<32;x++){
         int i=z*32+x;
@@ -284,17 +319,21 @@ void App::overlay(int y,int rows,uint16_t* pixels)const{
     }
     for(int i=0;i<w.triggerCount;i++){
       auto t=w.triggers[i];int n=int(t.pos.z)*32+int(t.pos.x);
-      if(n<0||n>=1024||!(w.seen[floor][n>>3]&(1<<(n&7))))continue;
-      if(t.kind==Ladder?floor==2:t.kind==Lift?floor==0:std::abs(t.pos.y-level)>.8f)continue;
-      if(t.kind==Archive&&(w.discovered[w.area]&(1u<<t.id)))continue;
+      if(n<0||n>=32*depth||!(w.seen[floor][n>>3]&(1<<(n&7))))continue;
+      if(t.pos.y!=level&&!((t.kind==Ladder||t.kind==Lift)&&t.pos.y+4==level))continue;
+      if(t.kind==Archive&&((w.city?w.cityNotes:w.discovered[w.area])&(1u<<t.id)))continue;
       uint16_t mark=t.kind==Ladder||t.kind==Lift?cyan:t.kind==Archive?0xfbba:
-        t.kind==Switch&&(w.restored[w.area]&(1u<<t.id))?0x97ac:gold;
-      s.rect(left+int(t.pos.x)*size,top+(31-int(t.pos.z))*size,size-1,size-1,mark);
+        t.kind==Switch&&((w.city?int(w.cityPower):w.restored[w.area])&(1u<<t.id))?0x97ac:gold;
+      s.rect(left+int(t.pos.x)*size,top+(depth-1-int(t.pos.z))*size,size-1,size-1,mark);
     }
-    const int px=left+int(w.x*size),py=top+int((32-w.z)*size);
+    const int px=left+int(w.x*size),py=top+int((depth-w.z)*size);
     s.rect(px-2,py-2,5,5,white);
     for(int i=0;i<8;i++)s.rect(px+int(i*std::sin(w.yaw)),py-int(i*std::cos(w.yaw)),2,2,white);
     char summary[48];
+    if(w.city){
+      constexpr const char* levels[]={"PUMPS","STREET","VIADUCT","ROOFS"};
+      std::snprintf(summary,sizeof summary,"%s / %d OF 3 LOGS / TAP TO RETURN",levels[floor],countBits(w.cityNotes));
+    }else
     std::snprintf(summary,sizeof summary,"%s / ARCHIVES %d OF 2 / TAP TO RETURN",floor==2?"ROOF":floor?"UPPER":"LOWER",
       (w.discovered[w.area]&1)+((w.discovered[w.area]>>1)&1));
     s.center(W/2,H-13,summary,1,cyan);
@@ -308,8 +347,8 @@ void App::overlay(int y,int rows,uint16_t* pixels)const{
     const char* finish=active<0?"CLASSIC":pack==1?"AUTO":skin::packs[active].name;
     s.text(W-12-int(std::strlen(finish))*6,12,finish,1,gold);
     const char* labels[]={"RESUME","MAP",styles[style],levels[quality],"ROTATE","LEVEL",
-      sensitivity<1?"SLOW":sensitivity>1?"FAST":"NORMAL",animation?"MOTION":"STILL","RECOVER","NEXT AREA",
-      "JOURNAL","ATLAS"};
+      sensitivity<1?"SLOW":sensitivity>1?"FAST":"NORMAL",animation?"MOTION":"STILL","RECOVER",w.city?"LEAVE CITY":"NEXT AREA",
+      "JOURNAL",w.city?"SURVEY":"ATLAS"};
     for(int i=0;i<12;i++){
       int cx=W/4+(i%2)*W/2,top=30+rowHeight(H)*(i/2)+(rowHeight(H)-20)/2;
       s.rect(cx-W/4+6,top,W/2-12,20,0x1168);

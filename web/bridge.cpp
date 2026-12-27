@@ -74,6 +74,7 @@ EMSCRIPTEN_KEEPALIVE void command(int code,int arg){
     case 10:if(!app.menu&&!app.map&&!app.journal&&!app.paused){atlas::Input k;k.action=true;app.world.step(k);}break;
     case 11:if(app.journal)app.journal=false;else app.read(app.world.area);break;
     case 12:if(unsigned(arg)<atlas::skin::PackCount+2)app.pack=uint8_t(arg);break;
+    case 13:if(!visiting&&app.world.cityTrip())app.menu=app.map=app.journal=app.paused=false;break;
   }
 }
 EMSCRIPTEN_KEEPALIVE int state(int code){
@@ -92,6 +93,13 @@ EMSCRIPTEN_KEEPALIVE int state(int code){
     case 31:return app.pack;
     case 32:return atlas::skin::resolve(app);
     case 33:return atlas::skin::PackCount;
+    case 34:return app.world.city;
+    case 35:return app.world.cityPower;
+    case 36:return app.world.cityNotes;
+    case 37:return app.world.feet>11?3:app.world.feet>7?2:app.world.feet>3?1:0;
+    case 38:return app.world.lockedLift();
+    case 39:return int(app.stats.faces);
+    case 40:return int(app.stats.segments);
     default:if(code>=20&&code<28)return app.world.discovered[code-20]|(app.world.restored[code-20]<<2);
   }
   return -1;

@@ -395,22 +395,24 @@ struct Sculpture {
   }
 };
 
+#include "cityart.h"
 void marker(Pen& p, const World& w, const Trigger& h) {
   auto at=[&](float x,float y,float z){return plus(h.pos,x,y,z);};
   if(h.kind==Lift) {
     // Both landings share one trigger at the lower floor.
-    const bool upper=w.feet>7.f;
+    const bool upper=w.feet>h.pos.y+2.f;
+    const bool locked=w.city&&h.id==3&&!w.cityPower;
     float base=upper?4.f:0.f;
     p.stroke(8,[&](int i){
       int q=angle(i,8);
       return at(.51f*cosine(q),base+.055f,.51f*wave(q));
-    },Aqua,13);
+    },locked?Amber:Aqua,13);
     for(int k=0;k<2;++k) {
       float y=base+.85f+.42f*k+.10f*wave(2*p.phase);
       Vec apex=at(0,y+(upper?-.24f:.24f),0);
       for(int side=-1;side<=1;side+=2) {
-        p.line(at(.32f*side,y,0),apex,Ice,14,2);
-        p.line(at(0,y,.32f*side),apex,Aqua,14,2);
+        p.line(at(.32f*side,y,0),apex,locked?Amber:Ice,14,2);
+        p.line(at(0,y,.32f*side),apex,locked?Red:Aqua,14,2);
       }
     }
   } else if(h.kind==Conduct) {
@@ -450,16 +452,18 @@ void marker(Pen& p, const World& w, const Trigger& h) {
     }
   } else if(h.kind==Switch || h.kind==Archive) {
     const bool isSwitch=h.kind==Switch;
-    const uint8_t flags=isSwitch?w.restored[w.area]:w.discovered[w.area];
+    const uint8_t flags=w.city?(isSwitch?uint8_t(w.cityPower):w.cityNotes):
+                        (isSwitch?w.restored[w.area]:w.discovered[w.area]);
     const bool found=h.id<8 && (flags & (1u<<h.id));
     const Ink ink=found?Lime:isSwitch?Gold:Pink;
     const float y=(isSwitch?1.5f:1.12f)+.07f*wave(p.phase*2);
-    const float r=found?.16f:.31f;
+      const float r=found?.16f:w.city&&isSwitch?.19f:.31f;
+      const float offset=w.city&&isSwitch?-1.2f:0;
     for(int i=0;i<4;++i) {
       const int q=angle(i,4)+p.phase;
-      Vec corner=at(r*cosine(q),y,r*wave(q));
-      p.line(at(0,y+r,0),corner,ink,15,2);
-      p.line(at(0,y-r,0),corner,ink,14);
+        Vec corner=at(r*cosine(q),y,r*wave(q)+offset);
+        p.line(at(0,y+r,offset),corner,ink,15,2);
+        p.line(at(0,y-r,offset),corner,ink,14);
     }
   }
 }
@@ -592,15 +596,16 @@ void drawArt(const World& w,int detail,Style mode,LineFn send,void* context) {
   const int tier=detail<0?0:detail>2?2:detail;
   const int phase=int((w.tick*137u)&65535u);
   Pen p{send,context,mode,150,phase,w.restored[w.area]!=0};
-  const bool sky=w.area==0 && w.feet>7.f && w.attuned(0);
+  const bool sky=!w.city && w.area==0 && w.feet>7.f && w.attuned(0);
   for(int i=0;i<w.triggerCount && p.remaining>=16;++i) {
     const auto& h=w.triggers[i];
     if(h.kind!=Lift && sky!=(h.kind==Conduct)) continue;
     marker(p,w,h);
   }
   p.remaining+=tier==0?300:tier==1?650:1100;
+  if(w.city){cityArt(p,w,tier);return;}
   if(sky)observatory(p,w,tier);
-  else {
+  else if(!w.city){
     if(w.area==0&&w.featureCount && w.features[0].kind==Torus) hallCable(p,tier);
     if(w.area!=1 && w.cell(16,1,16)!=Air) inlay(p,w.area,tier);
   }

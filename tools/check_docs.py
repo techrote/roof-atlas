@@ -40,3 +40,10 @@ for r in records:
     assert hashlib.sha256(data).hexdigest()==r['sha256']
     assert r['contacts']=='0' and r['divisor']=='1'
 print(f"{len(records)} material studies verified")
+district=root/'docs/tideworks'
+views=json.loads((district/'manifest.json').read_bytes())
+assert len(views)==30 and {v['file'] for v in views}=={p.name for p in district.glob('*.png')}
+for v in views:
+    assert '--tideworks' in v['args'] and v['contacts']=='0' and v['divisor']=='1'
+    assert hashlib.sha256((district/v['file']).read_bytes()).hexdigest()==v['sha256']
+print('30 Tideworks views verified')

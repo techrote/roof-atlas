@@ -32,6 +32,7 @@ jobs:
           python tools/texture_pack.py --check
           python tools/material_chart.py --check
           python tools/material_gallery.py build/native/atlas_host --output build/finishes
+          python tools/tideworks.py build/native/atlas_host --output build/tideworks
           python tests/test_patterns.py
           python tests/test_texture_pack.py
           python tests/test_sweep.py

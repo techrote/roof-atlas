@@ -101,8 +101,8 @@ struct Renderer {
     const int W=w.extent((axis+1)%3),H=w.extent((axis+2)%3);
     auto material=[this](int k,int i,int j){
       if constexpr(axis==0)return w.cell(k,i,j);
-      if constexpr(axis==1)return w.cell(j,k,i);
-      return w.cell(i,j,k);
+      else if constexpr(axis==1)return w.cell(j,k,i);
+      else return w.cell(i,j,k);
     };
     auto* mask=m.glow;
     for(int layer=0;layer<=w.extent(axis);layer++){
@@ -290,10 +290,10 @@ struct Renderer {
         }else if(grille){
           // Louvered lamp housings. Use broad bars at half scale, then
           // resolve to solid colour once the whole face is a few pixels.
-          const int u=tu&63,v=tv&63;
+          const int gx=tu&63,gy=tv&63;
           const bool detailed=z>660*div;
-          const bool housing=u<6||u>=58||v<7||v>=57;
-          const bool slot=mat==Power?v>=29&&v<35:(v&15)<4;
+          const bool housing=gx<6||gx>=58||gy<7||gy>=57;
+          const bool slot=mat==Power?gy>=29&&gy<35:(gy&15)<4;
           col=lut[cap(15-int(distance*.32f),0,15)];
           if(detailed && (housing||slot))col=m.lut[Rib][axis][6];
           else if(detailed)col=add(col,mat==Power?0x3248:0x61a0);
@@ -311,6 +311,99 @@ struct Renderer {
         m.color[j]=col;
         m.glow[j]=uint8_t(edge&&outline?energy:0);
       }
+    }
+  }
+  // Convex steel plates use the same near plane, reciprocal depth and
+  // scanline convention as the voxel faces, including the bloom guard rows.
+  // The facets are flat shaded. Their seams follow the actual arch profile.
+  void plate(Vec A,Vec B,Vec C,Vec D,uint16_t color,bool flange=false){
+    Point p[]={camera(A),camera(B),camera(C),camera(D)},poly[6];
+    int n=0;
+    float top=float(end),bottom=float(first);
+    for(int i=0;i<4;i++){
+      const Point s=p[i],t=p[(i+1)&3];
+      if(s.q>=Near)poly[n++]=project(s);
+      if((s.q>=Near)!=(t.q>=Near))poly[n++]=project(cut(s,t));
+    }
+    for(int i=0;i<n;i++){
+      top=std::min(top,poly[i].y);bottom=std::max(bottom,poly[i].y);
+    }
+    const int y0=std::max(first,int(std::ceil(top))),y1=std::min(end,int(std::ceil(bottom)));
+    if(y0>=y1)return;
+    const auto* rib=flange?nullptr:surface(Rib);
+    const bool underside=A.z!=D.z;
+    const float invF=1.f/f;
+    for(int y=y0;y<y1;y++){
+      float l=1e8f,r=-1e8f,ql=0,qr=0;
+      for(int i=0;i<n;i++){
+        const Point s=poly[i],t=poly[(i+1==n)?0:i+1];
+        if((y<s.y)==(y<t.y))continue;
+        const float u=(y-s.y)/(t.y-s.y),x=s.x+u*(t.x-s.x),q=s.q+u*(t.q-s.q);
+        if(x<l){l=x;ql=q;}if(x>r){r=x;qr=q;}
+      }
+      const int x0=std::max(0,int(std::ceil(l))),x1=std::min(width,int(std::ceil(r)));
+      if(x0>=x1)continue;
+      const float dq=(qr-ql)/(r-l);
+      float q=ql+(x0-l)*dq;
+      const float up=(cy-y-.5f)*invF,forward=cp-up*sp;
+      int k=(y-first)*width+x0;
+      for(int x=x0;x<x1;x++,k++,q+=dq){
+        if(int(q)<=m.depth[k])continue;
+        uint16_t ink=color;
+        if(rib && q>600*div){
+          // Continue the steel finish over the fascia and around the
+          // underside, with a narrow seam between neighbouring plates.
+          const float t=Scale/q,right=(x+.5f-cx)*invF;
+          const float wx=eye.x+t*(sh*forward+ch*right);
+          const float v=underside?eye.z+t*(ch*forward-sh*right):eye.y+t*(sp+up*cp);
+          const int bias=skin::bias(skin::tiles[rib->tile],int(64*wx),int(64*v),
+                                    rib->repeat,rib->contrast,32*invF*t);
+          if(bias<0)ink=uint16_t(((ink>>1)&0x7bef)+((ink>>2)&0x39e7));
+          else if(bias>0)ink=add(ink,0x0841);
+          if(std::abs(wx-B.x)<.027f)ink=uint16_t((ink>>1)&0x7bef);
+        }
+        m.depth[k]=uint16_t(q);m.color[k]=ink;m.glow[k]=0;
+      }
+    }
+  }
+  // One extruded steel arch. A six-cell opening curves up to the deck,
+  // with a two-cell bearing shoe under each of the existing stepped ribs.
+  // The lowest lip stays above the street body envelope (5 + 1.65).
+  void arch(float center,float front,float back){
+    struct Station {float offset,soffit;};
+    static constexpr Station profile[]={
+      {0,7.78f},{.78f,7.75f},{1.5f,7.65f},{2.12f,7.49f},
+      {2.60f,7.28f},{2.90f,7.03f},{3,6.76f},{5,6.76f}
+    };
+    constexpr int sections=int(sizeof(profile)/sizeof(profile[0]))-1;
+    // Reject the entire span against this strip's five frustum planes
+    // before clipping any individual plates. No division at the near plane.
+    unsigned outside=31;
+    for(int i=0;i<8;i++){
+      const Point p=camera({center+((i&1)?5.f:-5.f),(i&2)?8.f:6.76f,(i&4)?back:front});
+      const float x=f*p.x+(cx-.5f)*p.q,y=(cy-.5f)*p.q-f*p.y;
+      outside&=(p.q<Near?1:0)|(x<0?2:0)|(x>=width*p.q?4:0)|
+               (y<first*p.q?8:0)|(y>=end*p.q?16:0);
+      if(!outside)break;
+    }
+    if(outside)return;
+    const float z=eye.z<front?front:back;
+    const bool neon=a.style==Neon;
+    for(int side:{-1,1})for(int i=0;i<sections;i++){
+      const float x=center+side*profile[i].offset,X=center+side*profile[i+1].offset;
+      const float y=profile[i].soffit,Y=profile[i+1].soffit;
+      const bool shoe=i==sections-1;
+      const int k=shoe?0:4*i;
+      if(eye.z<front||eye.z>back){
+        const float capY=shoe?7.f:8.f;
+        const float low=y+.115f,high=Y+.115f;
+        const uint16_t steel=neon?rgb(32,47,59):rgb(49+k,76+k,88+k);
+        const uint16_t lip=neon?rgb(120,99,67):rgb(196-k,139-k,74-k);
+        plate({x,capY,z},{X,capY,z},{X,high,z},{x,low,z},steel);
+        plate({x,low,z},{X,high,z},{X,Y,z},{x,y,z},lip,true);
+      }
+      const uint16_t underside=neon?rgb(19,28,41):rgb(24+k,40+k,56+k);
+      plate({x,y,front},{X,Y,front},{X,Y,back},{x,y,back},underside);
     }
   }
   void backdrop(){
@@ -361,7 +454,10 @@ struct Renderer {
         if(const auto* def=surface(g.mat&15))face<true>(g,band,step,def);
         else face<false>(g,band,step,nullptr);
       }
-      if(w.city)backdrop();
+      if(w.city){
+        arch(16,20,21);arch(16,26,27);
+        backdrop();
+      }
       for(int i=0;i<count;i++)segment(m.lines[i]);
       bloom();
       const int W=a.width(),last=std::min(a.height(),(base+step)*div);

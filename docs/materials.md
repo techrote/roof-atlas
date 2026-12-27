@@ -1,5 +1,7 @@
 # Roof Atlas 009 · Material studies
 
+This branch extends the original five finishes with [Tideworks and Floodline](tideworks.md). The [updated gallery](finishes/README.md) adds a sixth bridge comparison. The original five-pack sizes and host figures below are for [the material prototype](https://github.com/techrote/roof-atlas/tree/3c8496c4bacaaa472a554224997a0cdf15194d5b).
+
 [Compare 36 rendered views](finishes/README.md) · [Field guide](materials-art.md) · [Pattern library](patterns.md) · [Editable packs](../materials/packs.json)
 
 Choose **Hybrid** in the 009 browser preview and walk toward the ring in Resonance Hall. **Freeze art**, then press **B** to switch between the original surface treatment and Sunken Brass. Watch the joints pass beneath your feet as you move. Switch to **Silk Engine** to see the same stonework turn into rose-coloured weave.
@@ -30,6 +32,7 @@ Download the **roof-atlas-browser** artifact from a successful [branch build](ht
 | Verdigris | `--pack 4` | Topology Gardens and Resonant Garden |
 | Silk Engine | `--pack 5` | The Loom and The Convergence |
 | Midnight Dial | `--pack 6` | The Orrery |
+| Floodline | `--pack 7` | Tideworks side trip |
 
 ## Make a pack for a new world
 

@@ -1,5 +1,7 @@
 # Roof Atlas 009 · Engine notes
 
+The [Tideworks branch](tideworks.md) reserves a 17,920-byte volume for a 32 × 20 × 56 side trip. Original districts keep their original strides and bounds. The renderer now stores 3,328 seven-byte face records by reusing strip storage when building the mesh. Native Windows workspace is 97,592 bytes. The face count covers merged voxel faces. Arched plates are submitted separately. The archive measurements below describe earlier builds.
+
 The [materials preview](materials.md) adds a per-player finish selection and world-space surface sampling for Stone and Hybrid. The shared core defaults to Classic. The 009 browser and CYD adapters select automatic finishes at startup. The sections below describe the underlying 008 engine.
 
 The test for a convincing room is simple. Approach a landmark, let a pier hide it, climb to another level and find it again. Animation should never drag a building along with the camera.

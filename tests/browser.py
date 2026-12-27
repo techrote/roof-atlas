@@ -207,6 +207,20 @@ with sync_playwright() as pw:
     guest.wait_for_function("document.querySelector('#score').textContent==='Orrery aligned'")
     assert guest.evaluate('localStorage.length')==0
     guest.close()
+    port=browser.new_page(viewport={'width':1200,'height':920})
+    port.goto(base+'/index.html#tideworks')
+    port.wait_for_function("document.querySelector('#title').textContent==='Tideworks' && parseInt(document.querySelector('#sceneStats').textContent)>2000")
+    scene=port.locator('#sceneStats').text_content()
+    assert scene.endswith('· 0 overflows') and port.evaluate('localStorage.length')==0
+    assert 'Flood Street' in port.locator('#line [aria-current="true"]').text_content()
+    print('Tideworks street in browser:',scene)
+    for width in (320,390,820,1200):
+        port.set_viewport_size({'width':width,'height':870})
+        assert port.evaluate('document.documentElement.scrollWidth<=innerWidth')
+    port.locator('#city').click()
+    port.wait_for_function("document.querySelector('#title').textContent==='Resonance Hall'")
+    assert '#' not in port.url
+    port.close()
     # A normal campaign saved at the lectern must persist a touch action.
     roof=bytearray(128)
     struct.pack_into('<4sBBBBI',roof,0,b'RAT7',1,0,255,0,1)

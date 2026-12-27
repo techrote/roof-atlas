@@ -4,6 +4,12 @@
 
 Explore the drowned road, bring the east hoist back online and cross the roof gantry. [Walk the freight line](docs/tideworks.md) in the 009 development build. **Visit Tideworks** holds your main expedition in memory. Use **Leave Tideworks** to return.
 
+[**Play Tideworks**](https://techrote.github.io/roof-atlas/tideworks/#tideworks) · [30 views](docs/tideworks/README.md) · [First COM9 check](docs/tideworks.md#first-hardware-build)
+
+| Flood Street | The transit arches | The east roof |
+|---|---|---|
+| ![Street](docs/tideworks/street.png) | ![Viaduct](docs/tideworks/portal.png) | ![Skyline](docs/tideworks/crane.png) |
+
 ## 009 · Material studies
 
 **Development preview** · [Try the packs](docs/materials.md) · [36 comparison renders](docs/finishes/README.md) · [All 45 surfaces](docs/finishes/tiles.png) · [Author a finish](docs/materials.md#make-a-pack-for-a-new-world)

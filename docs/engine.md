@@ -18,7 +18,7 @@ Stone uses material colors, distance, world-space grain and mortar. Neon skips t
 
 Auto selects third resolution for turns, half for travel and settling, and native at rest. The controller uses a 90 ms turn hold and 220 ms motion hold. Samples are replicated into a full portrait or landscape frame. Menu and survey views bypass scene work. The board comparison command uses a fixed schedule for repeatability.
 
-The development build has a 6,144-byte volume, 2,304 cached face slots and 1,450 projected segment slots. The shared renderer workspace is 97,848 bytes in the native Windows build, including output staging. The ESP32 reports its actual size via `status`. The workspace is allocated once before display startup. A full 320 × 240 16-bit depth buffer alone would take 153,600 bytes. Available contiguous heap, DMA allocations and stack margin still require hardware checks. The global renderer supports one synchronous render at a time.
+The development build has a 6,144-byte volume, 2,304 cached face slots and 1,450 projected segment slots. The shared renderer workspace is 97,848 bytes in the native Windows build, including output staging. The ESP32 reports its actual size via `status`. The workspace is allocated once before display startup. A full 320 × 240 16-bit depth buffer alone would take 153,600 bytes. The [COM14 measurements](COM14-007.md) include the device workspace, internal heap, largest DMA allocation and task stack margin. The global renderer supports one synchronous render at a time.
 
 ### Extending a district
 
@@ -31,7 +31,7 @@ The development build has a 6,144-byte volume, 2,304 cached face slots and 1,450
 
 The [world tests](../tests/world_test.cpp) replay 70 historical simulation states and 32 original material configurations. They traverse eight districts with 16 seeds, including portal returns, ladders, switches and archive collection. The [render tests](../tests/render_test.cpp) exercise three styles, both rotations and four quality options. They check strip coverage, viewpoint reversal, short gestures across timer wrap, menu rendering, tier changes and a deliberately hidden sculpture. The [art tests](../tests/art_test.cpp) cover all 16 object types. The [browser tests](../tests/browser.py) exercise the actual compiled browser edition and original study. Each [firmware package](hardware.md) has 18 damage rejection tests.
 
-The 006 comparison is at the simulation and map level. The new face renderer replaces the earlier ray marcher, so old ray counts, frame hashes and timings are not parity criteria for 007. The earlier target of sustained 15 FPS in motion and 20–30 FPS for vector exploration remains a goal. Neither browser results nor the number of generated frames establishes board throughput. The first hardware test should include real turning, occlusion at silhouette edges, save recovery, long traversals and observed input response.
+The 006 comparison is at the simulation and map level. The new face renderer replaces the earlier ray marcher, so old ray counts, frame hashes and timings are not parity criteria for 007. The [007 hardware report](COM14-007.md) covers the 70-frame route, the rendering tiers and stationary-camera endurance. Neon reached 16.00 FPS at fixed third sampling in landscape. Sustained 15 FPS while interacting and 20–30 FPS for vector exploration remain goals. Prioritize timing the first mesh build and the cost of native frames. Physical input response, saved-game recovery and long interactive traversals still need checks.
 
 ## Source lineage
 

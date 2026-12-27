@@ -8,7 +8,11 @@ A small first-person exploration engine for the classic 4 MiB ESP32 CYD. Walk th
 |---|---|---|
 | ![Stone](docs/gallery/lower-nave-stone.png) | ![Neon](docs/gallery/return-aisle-neon.png) | ![Hybrid](docs/gallery/high-bridge-hybrid.png) |
 
-**007 · Development build.** The browser runs the C++ engine compiled to WebAssembly. The examples above are native host renders. The three ESP32 builds have offline package checks. Physical boot, touch, frame pacing and endurance still need a board trial. [Roof Atlas 006](https://github.com/techrote/CYD-WANDERER/releases/tag/roof-atlas-orientation-006) remains available separately.
+**007 · Development build.** The browser runs the C++ engine compiled to WebAssembly. The images above are native host renders. See the [physical benchmark and endurance report](docs/COM14-007.md) for the Hybrid firmware on classic CYD hardware. [Roof Atlas 006](https://github.com/techrote/CYD-WANDERER/releases/tag/roof-atlas-orientation-006) remains available separately.
+
+### On the classic CYD
+
+In Resonance Hall, **Neon** led the 70-frame landscape Auto route at **9.40 FPS**, followed by **Stone at 7.86** and **Hybrid at 7.08**. These are render rates including LCD transfer. The 30-minute live test on COM14 recorded zero dropped simulation steps and stable free heap across all six style and orientation combinations. The owner confirmed the appearance and motion in portrait and landscape. A second board on COM19 matched all three landscape Auto rates within 0.02% in a separate paired check. Physical touch response and saved-game recovery remain open checks.
 
 ## First walk
 
@@ -42,6 +46,7 @@ Use **Next area** in the menu or pick a destination in the browser atlas for a d
 - [Architecture, source lineage and verification](docs/engine.md)
 - [Native builds, host replay, gallery and offline browser build](docs/building.md)
 - [ESP32 hardware, firmware packaging, rollback instructions and benchmark](docs/hardware.md)
+- [Measured frame times, memory and endurance](docs/COM14-007.md) · [Parallel sweeps](docs/hardware.md#parallel-sweeps)
 - [All 57 native views and a recorded walk](docs/gallery/README.md)
 
 ## Build the host edition

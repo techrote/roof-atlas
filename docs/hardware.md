@@ -1,6 +1,6 @@
 # Classic CYD firmware
 
-**Status** · Development firmware for the ESP32-2432S028R with a 320 × 240 ILI9341 and XPT2046 resistive touch. Build and package checks run offline. Physical startup, touch alignment, performance and endurance of this port still need qualification. The earlier WANDERER and VISI0NS board measurements belong to different firmware.
+**Status** · Development firmware for the ESP32-2432S028R with a 320 × 240 ILI9341 and XPT2046 resistive touch. [Physical measurements for 007](COM14-007.md) cover Hybrid startup, all three styles in both orientations and a live 30-minute COM14 run. The two alternative startup binaries have offline package checks. The earlier WANDERER and VISI0NS measurements belong to different firmware.
 
 ## Choose a build
 
@@ -98,13 +98,29 @@ The benchmark creates a separate temporary player with the current seed, area, s
 
 The status counters distinguish skipped simulation ticks, input queue losses and renderer capacity overflows. `input_p95_ms` is the two-millisecond histogram upper bound from the first touch sample of each dispatched batch to completion of its next LCD transfer, across the session. Zero means no samples, or a p95 of at least 510 ms when `batches` is nonzero. It excludes physical sensor delay and panel scanout. Compare unpolled runs with separately logged status polling.
 
-### First physical qualification
+### Parallel sweeps
+
+The [sweep runner](../tools/sweep.py) drives the resident benchmark on one or two running 007 boards. Install pyserial in your Python environment, close other serial clients and check the ports first. Use the same area, seed and board configuration on both. Leave both in the live scene with the menu and map closed. Avoid touching either panel during the sweep.
+
+~~~sh
+python -m pip install pyserial
+python tools/sweep.py --ports COM14 COM19 --out build/pair-landscape
+python tools/sweep.py --ports COM14 COM19 --styles hybrid neon --qualities auto third --cross --out build/pair-cross
+~~~
+
+Use only one port for a single-board matrix. Each style or quality list can select a subset. The default schedule compares the first cell on both boards and divides the remaining combinations between them. Use `--cross` to run the whole selection on both boards in different orders after the common baseline. This checks for device effects before attributing small differences to a rendering change.
+
+The script checks the running build family, touch, NVS, area and orientation before the sweep. The status protocol does not expose a seed, commit or board identity. Record those separately and compare like-for-like. Each port gets its own worker and result file in argument order. Inspect the shared baseline before combining results. A fresh output directory is required. Keep local JSONL files private and publish only the reviewed measurements.
+
+The runner does not flash, jump between scenes or command a reset. It attempts to restore each board's starting style and quality even on cancellation. A disconnect may prevent restoration. Run `python tests/test_sweep.py` to check scheduling and cancellation offline.
+
+### Remaining physical checks
 
 - Confirm a clean power cycle and verify the correct initial area and renderer with the expected checkpoint state.
 - Try steering, looking, interactions, ladders, rotation during input, and a tap near each menu edge in both orientations.
 - Check that a stored change survives a cold boot. Exercise falling back to the previous record using a disposable test save on a dedicated test device.
-- Compare portrait, landscape, landscape and portrait runs. Check input drops, dropped ticks, overflow, peak frame time, minimum heap, largest DMA allocation and task stack margin.
-- Run a 30-minute route with turning, climbs, area changes and deliberate idle periods. Check for resets and memory drift. Report the board and firmware hashes separately from host evidence.
+- Repeat the [four Auto passes](COM14-007.md) after renderer changes and compare warm frames and mesh rebuilds separately.
+- Extend the stationary-camera endurance result with a 30-minute route including manual turns, climbs, area changes and deliberate idle periods. Check for resets and memory drift. Report the board and firmware hashes separately from host evidence.
 
 ### Acknowledgments
 

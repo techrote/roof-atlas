@@ -1,11 +1,12 @@
 """Offline protocol tests. No serial module or devices required."""
 import io
 import json
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
 import unittest
-from threading import Event
+from threading import Barrier, Event
 from unittest.mock import Mock,patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
@@ -53,6 +54,10 @@ class Tests(unittest.TestCase):
         for jobs in schedule(2,range(3),range(4),True):
             self.assertEqual(set(jobs),matrix)
             self.assertEqual(len(jobs),12)
+        a,b=schedule(2,range(3),range(4),True,True)
+        self.assertEqual(a,b)
+        self.assertEqual(schedule(1,range(3),range(4),True,True),[a])
+        with self.assertRaises(ValueError):schedule(2,[0],[1],False,True)
 
     def test_restore(self):
         for failure in ('invalid','window_overflow','cancelled',None):
@@ -96,7 +101,7 @@ class Tests(unittest.TestCase):
         self.assertEqual(preflight([a,a]),'matched')
         self.assertEqual(preflight([Fake().status()]),'single')
         for change in [dict(area=1),dict(width=240),dict(seed=2),dict(seed=None),
-                       dict(edition=9),dict(overlay=1)]:
+                       dict(edition=9),dict(overlay=1),dict(preview=1)]:
             with self.assertRaises(ValueError):preflight([a,{**a,**change}])
 
     def test_cross_cli(self):
@@ -113,7 +118,7 @@ class Tests(unittest.TestCase):
             for path in out.iterdir():self.assertNotIn('private',path.read_text())
 
     def test_interrupt(self):
-        for change in [dict(edition=7),dict(seed=2),dict(cancelled=True),
+        for change in [dict(edition=7),dict(seed=2),dict(cancelled=True),dict(preview=1),
                        dict(overflows=1),dict(frames=69),dict(worst_us=1)]:
             b=Fake(8);stop=Event();output=io.StringIO()
             b.override=change
@@ -127,6 +132,58 @@ class Tests(unittest.TestCase):
         b.serial.readline.return_value=b'BENCH CANCELLED\n'
         with self.assertRaisesRegex(RuntimeError,'CANCELLED'):b.request('bench','benchmark')
         b.serial.write.assert_called_with(b'cancel\n')
+
+    def test_lockstep(self):
+        boards=[Fake(),Fake(8)]
+        ready=[0,0]
+        def hook(i):
+            board=boards[i]
+            status,request=board.status,board.request
+            def sample():
+                ready[i]+=1
+                return status()
+            def command(cmd,kind='OK'):
+                if cmd=='bench':
+                    # Initial status and one before each pass, plus an after
+                    # for each completed pass. Both must have reached here.
+                    self.assertGreaterEqual(min(ready),2*(board.frames-9))
+                return request(cmd,kind)
+            board.status,board.request=sample,command
+        hook(0);hook(1)
+        with TemporaryDirectory() as temp:
+            out=Path(temp)/'dual'
+            args=['sweep','--ports','a','b','--cross','--lockstep','--out',str(out),
+                  '--styles','neon','hybrid','stone','--qualities','third']
+            with patch.object(sys,'argv',args),patch('sweep.Board',side_effect=boards):
+                main()
+            r=json.loads((out/'summary.json').read_text())
+            self.assertTrue(r['lockstep'])
+            for board in r['boards']:
+                self.assertEqual([c['style'] for c in board['cells']],['neon','hybrid','stone'])
+
+    def test_lockstep_abort(self):
+        for failure in ('cancelled','preview','interrupt'):
+            boards=[Fake(),Fake(8)]
+            states=[b.status() for b in boards]
+            gate=Barrier(2,timeout=2)
+            stop=Event()
+            if failure=='cancelled':boards[1].cancelled=True
+            else:
+                original=boards[1].status
+                def fail_once():
+                    boards[1].status=original
+                    if failure=='interrupt':raise KeyboardInterrupt
+                    return dict(original(),preview=1)
+                boards[1].status=fail_once
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                futures=[pool.submit(run,b,states[i],[(0,1),(1,3)],io.StringIO(),stop,i+1,gate)
+                         for i,b in enumerate(boards)]
+                error={'cancelled':RuntimeError,'preview':ValueError,'interrupt':KeyboardInterrupt}
+                with self.assertRaises(error[failure]):futures[1].result(timeout=3)
+                futures[0].result(timeout=3)
+            self.assertTrue(stop.is_set() and gate.broken)
+            for board in boards:
+                self.assertEqual((board.settings['style'],board.settings['quality']),(2,0))
 
     def test_warm(self):
         b=Fake(8).request('bench')

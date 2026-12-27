@@ -91,10 +91,15 @@ Use 115200 baud and send one ASCII command per line. A serial terminal may reset
 | quality 0, 1, 2, 3 | Auto, third, half, native respectively |
 | rotate | Toggle physical orientation |
 | recover | Return to the active checkpoint |
-| bench | Run the reference 70-frame motion schedule in the chosen area |
+| bench | Run the reference 70-frame motion schedule in the chosen area outside a temporary visit |
+| orrery 1 through orrery 8 | Open a temporary rooftop visit with the specified number of moons awake. Stage 8 starts at the lectern, ready to conduct. |
+| orrery 9 | Open the aligned Orrery after conducting, with the glass walk open |
+| return | End the temporary visit and resume the original expedition |
 | cancel | Abort an active benchmark. BOOT or touching the panel also cancels. |
 
 The benchmark creates a separate temporary player with the current seed, area, style, quality and orientation. It leaves the active campaign and NVS alone. Six fixed ticks precede each frame. Auto uses a fixed tier schedule for comparisons, including half-resolution frames 31 and 60 before settling. Other qualities stay fixed. The firmware suppresses status traffic while timing. It reports all 70 render durations in microseconds on completion. Each duration includes drawing, touch sampling and DMA completion. It excludes simulation and the interframe yield. Use a common board, clock, seed, scene and matching camera inputs when comparing builds. These numbers cannot establish optical panel cadence.
+
+The serial visit is available in the updated 008 firmware. Check for a `preview` field in `status`. Zero means normal play. The field shows the requested stage during a visit. Check `roof`, `can_conduct` and `aligned` for the actual scene. Let saves finish before entering. The visitor borrows the current renderer, sampling and orientation. Changes while visiting stay in RAM. Use `return` before another visit or benchmark. A reset returns to the stored campaign. The firmware reports the largest contiguous byte-addressable internal block in `largest_8bit`.
 
 008 adds numeric `edition` and `seed` fields to status and benchmark replies. Status reports active overlays, awakened moons and alignment. The benchmark reports per-run overflows. It stages a fresh district entry even if the live player is on the roof.
 
@@ -110,7 +115,7 @@ python tools/sweep.py --ports COM14 COM19 --out build/pair-landscape
 python tools/sweep.py --ports COM14 COM19 --styles hybrid neon --qualities auto third --cross --out build/pair-cross
 ~~~
 
-Use **`--cross` for 007 versus 008**. Both workers run every selected style and quality. The first combination is shared, then the remaining order is reversed for board 2. The default schedule shares only the first combination and splits the rest. One port runs the entire selection alone. For a small difference, repeat with the editions on opposite boards before attributing it to firmware.
+Use **`--cross` for 007 versus 008**. Both workers run every selected style and quality. The first combination is shared, then the remaining order is reversed for board 2. Add `--lockstep` with `--cross` to run the same combinations in the same order, waiting for both prechecks before dispatching each pair. This synchronizes command dispatch, not LCD scans. The default schedule shares only the first combination and splits the rest. One port runs the entire selection alone. For a small difference, repeat with the editions on opposite boards before attributing it to firmware.
 
 After a successful run, `summary.json` lists boards by port argument order. 008 reports its edition and seed. An absent edition field is treated as 007 and marked inferred. Known seeds must agree. When 007 cannot report a seed, `seed_check` is `unknown`. Confirm that seed independently before relying on the comparison.
 

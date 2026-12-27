@@ -7,26 +7,27 @@ import argparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import json
 from pathlib import Path
-from threading import Event
+from threading import Barrier, BrokenBarrierError, Event
 import time
 
 STYLES=('stone','neon','hybrid')
 QUALITIES=('auto','third','half','native')
 COUNTERS=('style quality width area edition seed frames tick overflows input_drops '
-          'steps_dropped save_errors writes batches touch_ready nvs overlay divisor '
-          'segments faces min_heap free_heap largest_dma stack_margin workspace '
+          'steps_dropped save_errors writes batches touch_ready nvs overlay preview divisor '
+          'segments faces min_heap free_heap largest_dma largest_8bit stack_margin workspace '
           'touch_gap_us input_p95_ms worst_us total_us render_us').split()
 
 
-def schedule(n,styles,qualities,cross=False):
+def schedule(n,styles,qualities,cross=False,lockstep=False):
     """A shared baseline, then disjoint cells or all cells on both boards."""
+    if lockstep and not cross:raise ValueError('--lockstep requires --cross')
     jobs = [[] for _ in range(n)]
     # Compare the first cell directly before pooling different boards' results.
     cells = [(s,q) for q in qualities for s in styles]
     for i,job in enumerate(jobs):
         job.append(cells[0])
         rest = cells[1:] if cross else cells[1+i::n]
-        job.extend(rest if i==0 else reversed(rest))
+        job.extend(rest if i==0 or lockstep else reversed(rest))
     return jobs
 
 
@@ -42,12 +43,13 @@ class Board:
 
     def request(self,cmd,kind='OK'):
         self.serial.write((cmd+'\n').encode('ascii'))
-        start=time.monotonic()
+        deadline=time.monotonic()+(90 if cmd=='bench' else 6)
         cancelling=False
-        while time.monotonic()-start<(90 if cmd=='bench' else 6):
+        while time.monotonic()<deadline:
             if cmd=='bench' and self.stop.is_set() and not cancelling:
                 self.serial.write(b'cancel\n')
                 cancelling=True
+                deadline=min(deadline,time.monotonic()+6)
             line=self.serial.readline().decode('ascii',errors='replace').strip()
             if not line:continue
             if line.startswith('ERR'):raise RuntimeError('Board rejected '+cmd)
@@ -77,6 +79,8 @@ def profile(sample):
     seed=sample.get('seed')
     if type(edition) is not int or edition not in (7,8):
         raise ValueError('Unsupported edition')
+    if edition==8 and sample.get('preview',0)!=0:
+        raise ValueError('Exit preview before running a sweep')
     if ('seed' in sample or edition==8) and not (type(seed) is int and 0<=seed<2**32):
         raise ValueError('Invalid or missing seed')
     return edition,seed
@@ -118,7 +122,7 @@ def record(sample):
              isinstance(sample[k],list) and all(type(t) is int for t in sample[k])))}
 
 
-def run(board,initial,jobs,stream,stop=None,slot=1):
+def run(board,initial,jobs,stream,stop=None,slot=1,gate=None):
     target=(initial['area'],initial['width'])
     results={}
     try:
@@ -129,6 +133,14 @@ def run(board,initial,jobs,stream,stop=None,slot=1):
             before=board.status()
             expected=(s,q,*target)
             check(before,expected,initial)
+            if gate:
+                # The slower worker may still be finishing the prior cell.
+                # Release the bench commands only after both prechecks pass.
+                try:gate.wait()
+                except BrokenBarrierError:
+                    if stop and stop.is_set():return
+                    raise TimeoutError('Lockstep rendezvous timed out') from None
+                if stop and stop.is_set():return
             bench=board.request('bench','benchmark')
             check(bench,expected,initial)
             metrics=timings(bench)
@@ -148,8 +160,9 @@ def run(board,initial,jobs,stream,stop=None,slot=1):
             print(f'Board {slot} / {profile(before)[0]:03}',STYLES[s],QUALITIES[q],
                   f"first {metrics['first_us']} us, warm {metrics['warm_fps']:.3f} FPS",flush=True)
         return results
-    except Exception:
+    except BaseException:
         if stop:stop.set()
+        if gate:gate.abort()
         raise
     finally:
         # The resident firmware accepts style/quality only while idle. A lost
@@ -187,13 +200,16 @@ def main():
     p.add_argument('--styles',nargs='+',choices=STYLES,default=STYLES)
     p.add_argument('--qualities',nargs='+',choices=QUALITIES,default=QUALITIES)
     p.add_argument('--cross',action='store_true',help='run all cells on each board')
+    p.add_argument('--lockstep',action='store_true',
+                   help='with --cross, use identical ordering and wait for both boards before each bench')
     p.add_argument('--out',type=Path,required=True,help='new private result directory')
     args=p.parse_args()
     if len(args.ports)>2 or len({port.casefold() for port in args.ports})!=len(args.ports):
         p.error('Choose one or two distinct serial ports')
+    if args.lockstep and not args.cross:p.error('--lockstep requires --cross')
     if args.out.exists():p.error('Choose a fresh output directory')
     jobs=schedule(len(args.ports),[STYLES.index(s) for s in args.styles],
-                  [QUALITIES.index(q) for q in args.qualities],args.cross)
+                  [QUALITIES.index(q) for q in args.qualities],args.cross,args.lockstep)
     boards=[];files=[];stop=Event()
     try:
         for port in args.ports:boards.append(Board(port,stop))
@@ -202,13 +218,17 @@ def main():
         args.out.mkdir(parents=True)
         for n in range(len(boards)):
             files.append((args.out/f'board-{n+1}.jsonl').open('x',encoding='utf8'))
+        gate=Barrier(len(boards),timeout=120) if args.lockstep and len(boards)>1 else None
         with ThreadPoolExecutor(max_workers=len(boards)) as pool:
-            futures=[pool.submit(run,*job,stop,n) for n,job in enumerate(zip(boards,states,jobs,files),1)]
             try:
+                futures=[pool.submit(run,*job,stop,n,gate)
+                         for n,job in enumerate(zip(boards,states,jobs,files),1)]
                 for f in as_completed(futures):f.result()
             finally:
                 stop.set()
+                if gate:gate.abort()
         report=summary(states,[f.result() for f in futures])
+        if args.lockstep:report['lockstep']=True
         (args.out/'summary.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf8')
         if report.get('paired'):
             print(f"Board {report['candidate_slot']} vs {report['reference_slot']}")

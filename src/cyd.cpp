@@ -1,6 +1,7 @@
 // Classic CYD board adapter. Pinout and touch calibration follow CYD-WANDERER
 // b46048e, platform/esp32/board.hpp. Third-party credits in docs/notices.
 #include "atlas.h"
+#include "preview.h"
 #include <Arduino.h>
 #include <SPI.h>
 #include <LovyanGFX.hpp>
@@ -52,6 +53,7 @@ SPIClass touchBus(VSPI);
 XPT2046_Touchscreen touch(33);
 uint16_t* dma;
 atlas::App* app;
+atlas::RoofVisit visit;
 bool ready, landscape = true, touchReady;
 uint32_t lastUs, lastRenderUs, worstRenderUs, inputDrops, maxTouchGapUs, overflows;
 
@@ -303,6 +305,7 @@ void status() {
   auto& w=app->world;
   auto& s=app->stats;
   Serial.printf("{\"type\":\"status\",\"build\":\"%s\",\"edition\":8,\"seed\":%u,\"overlay\":%d,"
+                "\"preview\":%d,\"roof\":%d,\"can_conduct\":%d,\"largest_8bit\":%u,"
                 "\"moons\":%d,\"aligned\":%d,\"area\":%u,\"style\":%u,\"quality\":%u,"
                 "\"divisor\":%d,\"width\":%d,\"tick\":%u,\"frames\":%u,\"render_us\":%u,"
                 "\"worst_us\":%u,\"steps_dropped\":%u,\"input_drops\":%u,\"touch_gap_us\":%u,"
@@ -310,7 +313,9 @@ void status() {
                 "\"free_heap\":%u,\"min_heap\":%u,\"largest_dma\":%u,\"stack_margin\":%u,"
                 "\"workspace\":%u,\"nvs\":%d,\"restored\":%d,\"pending\":%d,"
                 "\"writes\":%u,\"save_errors\":%u,\"batches\":%u,\"input_p95_ms\":%u}\n",
-                identity,w.seed,app->menu||app->map||app->journal,w.harmonies(),w.finale,
+                identity,w.seed,app->menu||app->map||app->journal,
+                visit.stage,w.feet==9,w.nearby()==atlas::Conduct&&w.harmonies()==atlas::Areas,
+                heap_caps_get_largest_free_block(MALLOC_CAP_8BIT|MALLOC_CAP_INTERNAL),w.harmonies(),w.finale,
                 unsigned(w.area),unsigned(app->style),unsigned(app->quality),
                 s.divisor,app->width(),w.tick,s.frames,lastRenderUs,worstRenderUs,s.dropped,
                 inputDrops,maxTouchGapUs,touchReady,s.segments,s.faces,overflows,
@@ -324,10 +329,20 @@ void command(const char* cmd) {
   if (!strcmp(cmd,"cancel")) { bench.end(false); return; }
   if (bench.player) return;
   if (!strcmp(cmd,"status")) { status(); return; }
-  if (!strcmp(cmd,"bench")) { bench.start(); return; }
+  if (!strcmp(cmd,"bench")) {
+    if(visit.player)Serial.println("ERR exit preview first");
+    else bench.start();
+    return;
+  }
   const size_t n=std::strlen(cmd);
   const int arg=n?cmd[n-1]-'0':-1;
-  if (!strcmp(cmd,"rotate")) { fence(); app->rotate(); }
+  if ((n==8 && !strncmp(cmd,"orrery ",7) && arg>=1 && arg<=9)||!strcmp(cmd,"return")) {
+    fence();
+    const bool ok=cmd[0]=='o'?visit.start(app,arg,journal.pending):visit.end(app);
+    fence();
+    lastUs=micros();
+    if(!ok){Serial.println("ERR preview unavailable");return;}
+  } else if (!strcmp(cmd,"rotate")) { fence(); app->rotate(); }
   else if (!strcmp(cmd,"recover")) {
     fence();
     atlas::Input i;
@@ -409,7 +424,7 @@ void loop() {
       ++inputAge[bin>255?255:bin];
       ++batches;
     }
-    journal.service(app->world);
+    if(!visit.player)journal.service(app->world);
   }
   delay(1);
 }

@@ -111,5 +111,26 @@ int main(){
   for(int x=0;x<32;x++)for(int y=0;y<12;y++)w.set(x,y,14,Air);
   w.geometry++;after.draw(a);assert(before.pixels!=after.pixels);
   expedition(a,before,after);
+  // Serial visits must not replace or advance the expedition, even when the
+  // visitor conducts, rotates and travels to a different district.
+  a.init(Neon,77);a.rotate();a.quality=Half;a.world.jump(4);
+  uint8_t original[SaveSize],restored[SaveSize];
+  a.world.save(original);
+  App* active=&a;
+  RoofVisit visit;
+  assert(!visit.end(active)&&!visit.start(active,0,false)&&!visit.start(active,8,true));
+  before.draw(a);
+  for(int stage:{8,9,1,8}){
+    assert(visit.start(active,stage,false)&&active!=&a&&visit.stage==stage);
+    assert(active->world.seed==77&&active->style==Neon&&!active->landscape&&active->quality==Half);
+    assert(!visit.start(active,8,false));
+    after.draw(*active);assert(before.pixels!=after.pixels);
+    if(stage==8){tap(*active,120,160);assert(active->world.finale);}
+    active->rotate();active->world.jump(5);
+    assert(visit.end(active)&&active==&a&&!visit.player&&!visit.stage);
+    a.world.save(restored);
+    assert(std::memcmp(original,restored,SaveSize)==0);
+    after.draw(a);assert(before.pixels==after.pixels);
+  }
   return 0;
 }

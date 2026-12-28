@@ -54,7 +54,7 @@ void flushed(){
 bool pressAfterBand(){++polls;return flushes>0;}
 
 void bandPreemption(Frame& live,Frame& reference){
-  App a;a.init(Hybrid);a.pack=1;a.faceMode=4;
+  App a;a.init(Hybrid);a.pack=1;a.faceMode=5;
   assert(a.world.cityTrip());
   panel=&live;
   auto full=[&](Quality quality,int rows){
@@ -64,7 +64,8 @@ void bandPreemption(Frame& live,Frame& reference){
     assert(a.stats.frames==before+1);
     assert(flushes==(a.height()+rows-1)/rows);
   };
-  for(bool landscape:{true,false}){
+  for(int wing:{0,1})for(bool landscape:{true,false}){
+    if(wing!=a.world.wing)assert(a.world.berth(wing));
     a.landscape=landscape;
     a.flushBand=flushed;
     a.service=sample;
@@ -115,7 +116,7 @@ void motionRoutes(Frame& reference){
   // Keep the handheld renderer warm for a complete route. Alternating
   // players after each draw would invalidate its visibility history.
   std::vector<Frame> captured(24);
-  for(uint8_t mode=0;mode<=4;mode++)for(int route=0;route<3;++route){
+  for(uint8_t mode=0;mode<=5;mode++)for(int route=0;route<3;++route){
     App fast,base;
     for(App* a:{&fast,&base}){
       const bool optimized=a==&fast;
@@ -147,7 +148,7 @@ void motionRoutes(Frame& reference){
 
 void transitions(Frame& reference){
   std::vector<Frame> captured(24);
-  for(int route:{3,4})for(int mode:{2,3,4}){
+  for(int route:{3,4,5})for(int mode:{2,3,4,5}){
     App fast,base;
     for(App* a:{&fast,&base}){
       const bool optimized=a==&fast;
@@ -162,6 +163,9 @@ void transitions(Frame& reference){
         if(route==3){
           assert(w.geometry==geometry && !w.wing && w.climbing==(i<23));
           assert(w.x==6.5f && w.z==13.5f);
+        }else if(route==5){
+          assert(!w.climbing && w.wing==1 && w.geometry==geometry);
+          assert(w.z>4.7f && w.z<10 && (i<12?w.yaw==0:w.yaw<0));
         }else{
           assert(!w.climbing && w.wing==int(i>=12) && w.geometry==geometry+unsigned(i>=12));
           if(i==11)assert(w.hatch()==1);
@@ -169,17 +173,19 @@ void transitions(Frame& reference){
         }
         Frame& frame=optimized?captured[i]:reference;
         frame.draw(*a,optimized);
+        assert(a->assisted==(optimized&&mode==5&&w.wing==1));
+        if(route==5)assert(a->stats.divisor==(i<12?2:3));
         if(!optimized)assert(frame.pixels==captured[i].pixels);
       }
       if(route==3)assert(w.tick==152 && w.feet==1);
-      else assert(w.tick==144 && w.feet==5 && std::abs(w.z-4.6875f)<.01f);
+      else if(route==4)assert(w.tick==144 && w.feet==5 && std::abs(w.z-4.6875f)<.01f);
     }
   }
 }
 }
 
 int main(){
-  App a;a.init();a.service=sample;a.faceMode=4;
+  App a;a.init();a.service=sample;a.faceMode=5;
   static Frame reference,live;
   unsigned compared=0;
   auto compare=[&](){
@@ -273,5 +279,5 @@ int main(){
   transitions(reference);
   bandPreemption(live,reference);
   std::printf("%u handheld frame groups identical, %zu workspace bytes\n",compared,rendererBytes());
-  std::puts("72 motion frames identical in modes 0 to 4, 48 lift/hatch frames in modes 2 to 4");
+  std::puts("72 motion frames identical in modes 0 to 5, 72 lift/hatch/garden frames in modes 2 to 5");
 }

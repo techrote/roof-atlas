@@ -77,6 +77,7 @@ void drawArt(const World&,int detail,Style mode,LineFn,void*);
 
 struct Stats { uint32_t faces=0,segments=0,overflow=0,dropped=0,frames=0; int divisor=0; };
 #if defined(ATLAS_HANDHELD)
+unsigned workerMargin();
 struct HandheldTiming {uint32_t setup,faces,sky,lines,glow,submit,visibility,shade,arches;};
 #endif
 bool initRenderer();
@@ -86,7 +87,8 @@ using Sink=void(*)(void*,int y,int rows,const uint16_t* pixels); // host-endian 
 struct App {
 #if defined(ATLAS_HANDHELD)
   bool handheld=true;
-  uint8_t faceMode=4; // handheld fast path, 0 baseline, 1 corner cache, 2 CYD 009.1, 3 Salt Choir, 4 early arch depth
+  uint8_t faceMode=5; // 0 reference through 4 Breach, 5 parallel garden strips
+  bool assisted=false; // actual path on the last draw
   HandheldTiming timing{};
   bool (*service)()=nullptr; // queue samples only, return true if input is waiting
   void (*flushBand)()=nullptr; // completed band may transfer during the next draw

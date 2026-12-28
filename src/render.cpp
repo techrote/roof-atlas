@@ -9,6 +9,7 @@
 #include <cstring>
 #include <new>
 #if defined(ATLAS_HANDHELD)
+#include "strip_worker.h"
 #if defined(ARDUINO)
 #include <esp32-hal.h>
 #else
@@ -99,6 +100,7 @@ struct Distances {
   }
 };
 constexpr Distances distances;
+StripWorker* crew=nullptr;
 // Consecutive mips share one world-space UV. Shift both coordinates
 // once for the finer sample, then halve them for its neighbour.
 inline int relief(const uint8_t* tile,int u,int v,int repeat,int contrast,int step){
@@ -174,7 +176,9 @@ struct Renderer {
   static constexpr int record=4*sizeof(Point);
   int stride=0;
   bool cached=false,pending=false,yielded=false,refining=false;
-  void service(){if(fast && a.service)pending|=a.service();}
+  Renderer* partner=nullptr;
+  bool helper=false;
+  void service(){if(!helper && fast && a.service)pending|=a.service();}
   // Voxel corners use only 33 + 21 + 57 positions. Retain camera()'s
   // multiplication and addition order, including the pitch rotation.
   struct Basis {float horizontal,forward;};
@@ -206,6 +210,53 @@ struct Renderer {
     }else{
       b[0]=corner(i,j,d);b[1]=corner(I,j,d);b[2]=corner(I,J,d);b[3]=corner(i,J,d);
     }
+  }
+  bool boundsFast()const{return spansFast&&a.faceMode>=5;}
+  // A voxel rectangle's maximum signed distance to a side plane is the
+  // sum of its three origin terms and the positive parts of its two spans.
+  // Tabulate those terms only on a moving view, borrowing the output strip
+  // before the first submission. The other strips already have face lists.
+  struct Bounds {uint32_t lr,bt;};
+  static constexpr int deltaKey=3*64;
+  static_assert(2*deltaKey*sizeof(Bounds)<=sizeof(Memory::out));
+  void prepareBounds(){
+    const float rx=(cx+1)/f,ry=(cy+1)/f;
+    auto axis=[&](int k,float origin,float x,float y,float q){
+      // Coefficients are smaller than 1.36, coordinates and extents at
+      // most 56. At 96 units/cell, each origin fits within +/-8192.
+      // Bias each lane up and round outwards to cover float error.
+      const float l=96*(rx*q+x),r=96*(rx*q-x),b=96*(ry*q+y),t=96*(ry*q-y);
+      const float L=std::max(l,0.f),R=std::max(r,0.f),B=std::max(b,0.f),T=std::max(t,0.f);
+      for(int i=0;i<=w.extent(k);++i){
+        const float p=i-origin;
+        auto pair=[](float a,float b,int bias){
+          return uint32_t(int(a)+bias)|(uint32_t(int(b)+bias)<<16);
+        };
+        const Bounds base={pair(l*p,r*p,8194),pair(b*p,t*p,8194)};
+        const Bounds span={pair(L*i,R*i,1),pair(B*i,T*i,1)};
+        std::memcpy(m.out+4*(k*64+i),&base,sizeof base);
+        std::memcpy(m.out+4*(deltaKey+k*64+i),&span,sizeof span);
+      }
+    };
+    axis(0,eye.x,ch,-sh*sp,sh*cp);
+    axis(1,eye.y,0,cp,sp);
+    axis(2,eye.z,-sh,-ch*sp,ch*cp);
+  }
+  bool outsideBounds(const Face& g)const{
+    const int axis=g.planeAxis>>6,u=axis==2?0:(axis+1)*64,v=axis==0?128:(axis-1)*64;
+    auto get=[&](int key){
+      Bounds value;
+      std::memcpy(&value,m.out+4*key,sizeof value);
+      return value;
+    };
+    const Bounds a=get(g.planeAxis),b=get(u+g.u),c=get(v+g.v),
+                 d=get(deltaKey+u+g.w),e=get(deltaKey+v+g.h);
+    // Paired unsigned 16-bit sums cannot carry. Even adding the five
+    // worst-case terms (32+20+56+56+32 cells) stays below 65536.
+    // Three biases plus 8192 make bit 15 the inside test in each lane.
+    const uint32_t lr=0x20002000u+a.lr+b.lr+c.lr+d.lr+e.lr;
+    const uint32_t bt=0x20002000u+a.bt+b.bt+c.bt+d.bt+e.bt;
+    return ((lr&bt)&0x80008000u)!=0x80008000u;
   }
 #endif
   Renderer(App& app,int d):a(app),w(a.world),m(*mem),div(d),width((a.width()+d-1)/d),height((a.height()+d-1)/d){
@@ -463,7 +514,7 @@ struct Renderer {
     }
 #if defined(ATLAS_HANDHELD)
     if constexpr(depthOnly){
-      if(!band){
+      if(!band&&!boundsFast()){
         // Whole polygon outside one plane. A one-sample margin keeps
         // near-plane clipping and projected boundary ties conservative.
         if(spansFast){
@@ -709,10 +760,17 @@ struct Renderer {
     m.previous=eye;m.yaw=w.yaw;m.pitch=w.pitch;m.width=a.width();m.divisor=div;
     if(!cached)std::memset(bins,0,bytes);
     if(a.faceMode>=3&&!cached){
-      // drawArt has finished. Only its live line prefix will be read again.
-      const size_t offset=count*sizeof(Line);
-      available=std::min(255,int((sizeof m.lines-offset)/record));
-      if(available)projections=reinterpret_cast<uint8_t*>(&m.lines)+offset;
+      if(partner){
+        // Fitting submission is still writing the line array. Borrow only
+        // the unused end of the depth strip, never the active guard rows.
+        const int words=(step+4)*width;
+        available=std::min(255,(Band*Span-words)*2/record);
+        if(available)projections=reinterpret_cast<uint8_t*>(m.depth+words);
+      }else{
+        const size_t offset=count*sizeof(Line);
+        available=std::min(255,int((sizeof m.lines-offset)/record));
+        if(available)projections=reinterpret_cast<uint8_t*>(&m.lines)+offset;
+      }
     }
     m.resident=true;
   }
@@ -721,7 +779,19 @@ struct Renderer {
       if(a.faceMode>=2)face<false,true,true>(g,b,step,nullptr);
       else face<false,true>(g,b,step,nullptr);
     };
-    if(!bins||(!band&&!cached)){
+    if(!band&&!cached&&boundsFast()){
+      prepareBounds();
+      for(int i=0;i<m.faceCount;i++){
+        if(!(i&127))service();
+        auto& g=m.faces[i];
+        if(g.mat&hidden)continue;
+        if(((g.mat^facing[g.planeAxis])&16)||outsideBounds(g)){
+          g.bands=0xf0;
+          continue;
+        }
+        face<false,true,true>(g,0,step,nullptr);
+      }
+    }else if(!bins||(!band&&!cached)){
       for(int i=0;i<m.faceCount;i++){
         if(!(i&127))service();
         auto& g=m.faces[i];
@@ -748,7 +818,7 @@ struct Renderer {
   // Shade contiguous runs of the nearest surface once. A shared depth in a
   // span means the same reciprocal and mip footprint for every such sample.
   template<bool tuned> void shade(int band){
-    uint8_t* winners=bins&&!cached?bins+band*stride:nullptr;
+    uint8_t* winners=earlyGarden?behindTrim:(bins&&!cached?bins+band*stride:nullptr);
     if(winners&&!earlyGarden)std::memset(winners,0,stride);
     const float invF=1.f/f,origin[]={eye.x,eye.y,eye.z};
     for(int y=firstNew;y<end;y++){
@@ -756,7 +826,7 @@ struct Renderer {
       const float up=(cy-y-.5f)*invF,forward=cp-up*sp;
       int x=0,j=(y-first)*width;
       while(x<width){
-        if(!m.depth[j]){x++;j++;continue;}
+        if(!m.depth[j]){if(earlyGarden)m.color[j]=0x08a3;x++;j++;continue;}
         const int id=m.color[j]&0x7fff;
         // Steel and plant facets can resolve a pixel before the expensive
         // voxel shader. Bit 14 can't be a face index. Restore its true RGB
@@ -1037,7 +1107,10 @@ struct Renderer {
       }
     }
   }
-  void bloom(){
+  void bloom(int from=0,int until=Band+4){
+#if !defined(ATLAS_HANDHELD)
+    (void)from;(void)until;
+#endif
     if(a.style==Stone)return;
     // Work on the same band as the depth buffer. Four neighbours add a small
     // diffuse fringe without a full extra copy of the framebuffer.
@@ -1050,7 +1123,7 @@ struct Renderer {
       uint32_t rows[36]{}; // 32 rows plus two implicit black rows per side
       const int h=end-first;
       const int shift=width>256?4:3,block=1<<shift;
-      for(int y=0;y<h;y++){
+      for(int y=std::max(0,from-2);y<std::min(h,until+2);y++){
         const uint8_t* p=m.glow+width*y;
         for(int x=0;x<width;x+=block){
           uint32_t bits=1;
@@ -1069,7 +1142,8 @@ struct Renderer {
       // Only rows sent to the display need the result. No kernel reads
       // a neighbour's colour, and guards() saved the unfiltered colours.
       static constexpr uint8_t black[Span]{};
-      for(int y=first?2:0;y<h-(end<height?2:0);y++){
+      const int lastRow=std::min(until,h-(end<height?2:0));
+      for(int y=std::max(first?2:0,from);y<lastRow;y++){
         const uint32_t current=rows[y+2];
         unsigned active=rows[y]|rows[y+1]|current|(current<<1)|(current>>1)|rows[y+3]|rows[y+4];
         const uint8_t* p=m.glow+y*width;
@@ -1099,6 +1173,33 @@ struct Renderer {
     }
   }
   #include "fittings.inc"
+#if defined(ATLAS_HANDHELD)
+  // The worker owns the lower rows of this strip. Keep the same global
+  // row origin on both cores and split on an Auto lighting pair boundary.
+  // A replay needs the whole generator, so take the ordinary path then.
+  void waitForRows(){crew->join([this]{service();});}
+  void gardenFacets(){
+    for(int i=0;i<used;++i){
+      if(!(i&127))service();
+      const auto& s=stamps[i];
+      if(s.low<end&&s.high>firstNew)facet<true>(s);
+    }
+  }
+  void gardenShade(){shade<true>(0);}
+  template<void (Renderer::*pass)()> void both(){
+    int last=end;
+    int mid=firstNew+((end-firstNew)/4)*2;
+    if(!partner||replayFrom>=0||mid==firstNew){(this->*pass)();return;}
+    partner->first=first;
+    partner->firstNew=mid;
+    partner->end=last;
+    end=mid;
+    crew->begin([](void* p){(static_cast<Renderer*>(p)->*pass)();},partner);
+    (this->*pass)();
+    waitForRows();
+    end=last;
+  }
+#endif
   void draw(Sink sink,void* context){
 #if defined(ATLAS_HANDHELD)
     uint32_t stamp=clockUs();
@@ -1112,9 +1213,24 @@ struct Renderer {
     mesh();palette();
     const uint32_t saved=w.tick;w.tick=a.artTime;
     if(!w.wing)drawArt(w,div==1?2:div==2?1:0,a.style,emit,this);
-    if(w.city&&(w.wing||w.z>39))rig(false);
-    w.tick=saved;
-    a.stats.faces=m.faceCount;a.stats.segments=count;
+#if defined(ATLAS_HANDHELD)
+    uint8_t lower[(MaxFaces+7)/8];
+    if(partner){
+      // Fittings only read the world and write lines and paged stamps.
+      // The foreground projects the hull while that work is under way.
+      crew->begin([](void* p){
+        auto& r=*static_cast<Renderer*>(p);
+        r.basis();
+        r.rig(false);
+      },partner);
+    }else
+#endif
+    {
+      if(w.city&&(w.wing||w.z>39))rig(false);
+      w.tick=saved;
+      a.stats.segments=count;
+    }
+    a.stats.faces=m.faceCount;
     // Strips overlap for bloom, and the 3x tier crops the last repeated sample.
     int step=div==3?24:div==2?28:24;
 #if defined(ATLAS_HANDHELD)
@@ -1133,6 +1249,13 @@ struct Renderer {
         visibility(band,step);
         service();
         elapsed(a.timing.visibility);
+        if(partner&&!band){
+          waitForRows();
+          w.tick=saved;
+          count=partner->count;used=partner->used;replayFrom=partner->replayFrom;
+          a.stats.segments=count;
+          elapsed(a.timing.setup); // only the exposed part of fitting preparation
+        }
         // If the very same ship view already reached the panel at Half or
         // Third, a new finger can also preempt the expensive idle refinement.
         // Its partial native visibility list must never be used as a cache.
@@ -1159,15 +1282,20 @@ struct Renderer {
         if(earlyGarden){
           behindTrim=bins&&!cached?bins+band*stride:nullptr;
           if(behindTrim)std::memset(behindTrim,0,stride);
-          for(int i=0;i<used;++i){
-            if(!(i&127))service();
-            const auto& s=stamps[i];
-            if(s.low<end&&s.high>firstNew)facet<true>(s);
+          if(partner){
+            partner->behindTrim=behindTrim?lower:nullptr;
+            if(behindTrim)std::memset(lower,0,stride);
           }
+          both<&Renderer::gardenFacets>();
           if(replayFrom>=0){w.tick=a.artTime;rig(true);w.tick=saved;}
           elapsed(a.timing.arches);
         }
-        if(a.faceMode>=3)shade<true>(band);
+        if(partner){
+          both<&Renderer::gardenShade>();
+          // Animated facets can uncover a different winner next frame.
+          // Combine two private bitsets only after all writes have stopped.
+          if(behindTrim)for(int j=0;j<stride;++j)behindTrim[j]|=lower[j];
+        }else if(a.faceMode>=3)shade<true>(band);
         else shade<false>(band);
         elapsed(a.timing.shade);
       }else
@@ -1202,8 +1330,14 @@ struct Renderer {
         }else elapsed(a.timing.faces);
 #endif
         if(w.wing){
-          for(int i=0;i<size;i++)if(!m.depth[i])m.color[i]=0x08a3;
-          lighting();
+#if defined(ATLAS_HANDHELD)
+          if(earlyGarden)both<&Renderer::lighting>();
+          else
+#endif
+          {
+            for(int i=0;i<size;i++)if(!m.depth[i])m.color[i]=0x08a3;
+            lighting();
+          }
         }else backdrop();
       }
 #if defined(ATLAS_HANDHELD)
@@ -1214,6 +1348,19 @@ struct Renderer {
 #if defined(ATLAS_HANDHELD)
       if(overlap)guards();
       elapsed(a.timing.lines);
+#endif
+#if defined(ATLAS_HANDHELD)
+      // Both halves read the same immutable glow guards, and write
+      // disjoint colours. Restore the whole strip bounds for the kernel.
+      if(partner&&end-first>=12&&a.style!=Stone){
+        partner->first=first;partner->end=end;
+        crew->begin([](void* arg){
+          auto& row=*static_cast<Renderer*>(arg);
+          row.bloom((row.end-row.first)/2);
+        },partner);
+        bloom(0,(end-first)/2);
+        waitForRows();
+      }else
 #endif
       bloom();
 #if defined(ATLAS_HANDHELD)
@@ -1250,12 +1397,15 @@ struct Renderer {
   }
 };
 }
+#if defined(ATLAS_HANDHELD)
+unsigned workerMargin(){return crew?crew->margin():0;}
+#endif
 void releaseFittings(){Renderer::pool().clear();}
 bool initRenderer(){if(!mem)mem=new(std::nothrow) Memory;return mem!=nullptr;}
 size_t rendererBytes(){return sizeof(Memory);}
 void App::render(Sink sink,void* context){
 #if defined(ATLAS_HANDHELD)
-  timing={};
+  timing={};assisted=false;
 #endif
   if(!sink||!initRenderer())return;
   if(menu||map||journal){
@@ -1278,6 +1428,19 @@ void App::render(Sink sink,void* context){
     (turnIdle<90?3:idle<220||held?2:1);
   stats.divisor=d;
   Renderer r(*this,d);
+#if defined(ATLAS_HANDHELD)
+  if(r.fast && faceMode>=5 && world.wing==1){
+    static StripWorker worker;
+    crew=&worker;
+    assisted=worker.ready();
+  }
+  if(assisted){
+    Renderer other(*this,d);
+    other.helper=true;
+    r.partner=&other;
+    r.draw(sink,context);
+  }else
+#endif
   r.draw(sink,context);
 #if defined(ATLAS_HANDHELD)
   if(r.yielded){++idleYields;return;}

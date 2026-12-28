@@ -49,16 +49,38 @@
     const float inv=units[s.shift];
     // Both bounds are clipped to positive screen coordinates. Keep the
     // strict right edge of the reference rasterizer without libm ceilf.
-    auto edge=[](float x){return int(x)+(x>int(x));};
+    auto edge=[](float x){const int i=int(x);return i+(x>i);};
     for(int y=std::max(start,int(s.low));y<std::min(end,int(s.high));++y){
       const int row=y<<s.shift;
       float l=1e8f,r=-1e8f,ql=0,qr=0;
-      for(int j=0,k=s.n-1;j<s.n;k=j++){
-        if((row<s.y[k])==(row<s.y[j]))continue;
-        float t=row==s.y[k]?0.f:row==s.y[j]?1.f:float(row-s.y[k])/(s.y[j]-s.y[k]);
-        float x=(s.x[k]+t*(s.x[j]-s.x[k]))*inv;
-        float q=s.q[k]+t*(s.q[j]-s.q[k]);
-        if(x<l){l=x;ql=q;}if(x>r){r=x;qr=q;}
+      // Index by the vertices below this sample. A nonzero word names
+      // both crossed edges in original traversal order (k,j,k,j).
+      // Folded quads with four crossings and near-plane cuts with more
+      // than four vertices still need the complete extrema search.
+      static constexpr uint16_t pairs[]={
+        0,0x2001,0x0112,0x2012,0x2012,0x0112,0x2001,0, // triangles
+        0,0x3001,0x0112,0x3012,0x1223,0,0x0123,0x3023, // quads
+        0x3023,0x0123,0,0x1223,0x3012,0x0112,0x3001,0
+      };
+      const int mask=(row<s.y[0])+2*(row<s.y[1])+4*(row<s.y[2]);
+      const int index=s.n==3?mask:s.n==4?8+mask+8*(row<s.y[3]):0;
+      const unsigned pair=pairs[index];
+      auto hit=[&](int k,int j,float& x,float& q){
+        // Crossings cannot be horizontal. Endpoints give 0 or 1 exactly.
+        const float t=float(row-s.y[k])/(s.y[j]-s.y[k]);
+        x=(s.x[k]+t*(s.x[j]-s.x[k]))*inv;
+        q=s.q[k]+t*(s.q[j]-s.q[k]);
+      };
+      if(pair){
+        hit(pair>>12,(pair>>8)&15,l,ql);
+        hit((pair>>4)&15,pair&15,r,qr);
+        if(l>r){std::swap(l,r);std::swap(ql,qr);}
+      }else{
+        for(int j=0,k=s.n-1;j<s.n;k=j++){
+          if((row<s.y[k])==(row<s.y[j]))continue;
+          float x,q;hit(k,j,x,q);
+          if(x<l){l=x;ql=q;}if(x>r){r=x;qr=q;}
+        }
       }
       if(l>=width||r<=0)continue;
       const int x0=l<=0?0:edge(l),x1=r>=width?width:edge(r);
@@ -66,7 +88,8 @@
       float dq=qr==ql?0.f:(qr-ql)/(r-l),q=ql+(x0-l)*dq;
       int i=(y-first)*width+x0;
       for(int x=x0;x<x1;++x,++i,q+=dq){
-        if(int(q)<=m.depth[i])continue;
+        const int depth=int(q);
+        if(depth<=m.depth[i])continue;
 #if defined(ATLAS_HANDHELD)
         if constexpr(beforeShade){
           // An animated leaf or moving vane may expose this voxel again
@@ -77,11 +100,11 @@
           }
           m.color[i]=uint16_t(0x4000|(s.ink&255));
           m.glow[i]=uint8_t(s.ink>>8);
-          m.depth[i]=uint16_t(q);
+          m.depth[i]=uint16_t(depth);
           continue;
         }
 #endif
-        m.depth[i]=uint16_t(q);m.color[i]=s.ink;m.glow[i]=0;
+        m.depth[i]=uint16_t(depth);m.color[i]=s.ink;m.glow[i]=0;
       }
     }
   }
@@ -100,19 +123,26 @@
     Point p[]={camera(A),camera(B),camera(C),{}},poly[6];
     if(vertices==4)p[3]=camera(D);
     int n=0;
-    for(int i=0;i<vertices;i++){
-      Point s=p[i],t=p[i+1==vertices?0:i+1];
-      if(s.q>=Near)poly[n++]=project(s);
-      if((s.q>=Near)!=(t.q>=Near))poly[n++]=project(cut(s,t));
+    // Most plates need no cuts. Do not walk all adjoining pairs for them.
+    if(p[0].q>=Near&&p[1].q>=Near&&p[2].q>=Near&&(vertices==3||p[3].q>=Near)){
+      n=vertices;
+      for(int i=0;i<n;i++)poly[i]=project(p[i]);
+    }else{
+      for(int i=0;i<vertices;i++){
+        const Point s=p[i],t=p[i+1==vertices?0:i+1];
+        if(s.q>=Near)poly[n++]=project(s);
+        if((s.q>=Near)!=(t.q>=Near))poly[n++]=project(cut(s,t));
+      }
+      if(n<3)return;
     }
-    if(n<3)return;
-    float extent=0,top=height,bottom=0,left=width,right=0;
-    for(int i=0;i<n;i++){
+    float top=poly[0].y,bottom=top,left=poly[0].x,right=left;
+    for(int i=1;i<n;i++){
       left=std::min(left,poly[i].x);right=std::max(right,poly[i].x);
       top=std::min(top,poly[i].y);bottom=std::max(bottom,poly[i].y);
-      extent=std::max(extent,std::max(std::abs(poly[i].x),std::abs(poly[i].y)));
     }
     if(left>=width||right<0||top>=height||bottom<0)return;
+    // An extreme coordinate already carries the largest magnitude.
+    const float extent=std::max(std::max(-left,right),std::max(-top,bottom));
     int shift=6;
     while(shift>0&&extent*(1<<shift)>32760)--shift;
     // A stamp covers [ceil(min), ceil(max)) in its *quantized* space.
@@ -165,7 +195,15 @@
   // volumes. No transparent full-screen post effect or light behind walls.
   void lighting(){
     // Select the rig once per strip, outside the per-pixel hot path.
-    if(w.wing==1&&pack&&skin::resolve(a)==skin::Oxide)lightDeck<1,true>();
+    if(w.wing==1&&pack&&skin::resolve(a)==skin::Oxide){
+#if defined(ATLAS_HANDHELD)
+      if(fast&&a.faceMode>=5&&a.fx==1&&(a.fxMask&3)==3){
+        lightGardenPairs();
+        return;
+      }
+#endif
+      lightDeck<1,true>();
+    }
     else if(w.wing==1)lightDeck<1>();
     else if(w.wing==2)lightDeck<2>();
     else if(w.wing==3)lightDeck<3>();
@@ -222,6 +260,64 @@
     return (unsigned(light)<<16) + warm*0x0820 + cool*0x0041 +
            ((cool>>2)<<11) + cool/2;
   }
+  static uint16_t litGardenPixel(unsigned c,unsigned shade){
+    // Three separate lanes multiply by the gain in one integer operation.
+    constexpr unsigned mask=0x07e0f81f;
+    unsigned p=(c|(c<<16))&mask;
+    p=((p*(shade>>16))>>5)&mask;
+    return uint16_t((p|(p>>16))+shade);
+  }
+#if defined(ATLAS_HANDHELD)
+  // Same 2x2 anchors and discontinuity test as Auto. The common case is
+  // a complete patch on one surface. Keep its four pixels in one pass,
+  // and pay for another projection only where depth actually changes.
+  void lightGardenPairs(){
+    const float inv=1/f;
+    auto ray=[&](int y){
+      const float up=(cy-y-.5f)*inv,forward=cp-up*sp;
+      return Vec{sh*forward,sp+up*cp,ch*forward};
+    };
+    auto sample=[&](int x,const Vec& dir,int q)->unsigned{
+      if(!q||q==65535)return 0;
+      const float t=q<4096?distances.values[q]:Scale/q;
+      const float off=(x+.5f-cx)*inv;
+      const float X=eye.x+t*(dir.x+ch*off),Y=eye.y+t*dir.y,Z=eye.z+t*(dir.z-sh*off);
+      return gardenLight(X,Y,Z,t,3);
+    };
+    for(int y=firstNew;y<end;y+=2){
+      if(!(y&7))service();
+      const Vec row=ray(y),next=ray(y+1);
+      const int limit=y+1<end?width&~1:0;
+      int x=0,j=(y-first)*width;
+      for(;x<limit;x+=2,j+=2){
+        const int q=m.depth[j];
+        const unsigned ink=sample(x,row,q);
+        if(ink)m.color[j]=litGardenPixel(m.color[j],ink);
+        auto use=[&](int k,int at,const Vec& dir){
+          const int z=m.depth[k];
+          // Equivalent to abs(z-q) <= floor(q/48) without a division.
+          const unsigned s=std::abs(z-q)*48<=q?ink:sample(at,dir,z);
+          if(s)m.color[k]=litGardenPixel(m.color[k],s);
+        };
+        use(j+1,x+1,row);
+        use(j+width,x,next);
+        use(j+width+1,x+1,next);
+      }
+      // Third may end in a single column or row, including portrait.
+      for(;x<width;x+=2,j+=2){
+        const int q=m.depth[j];
+        const unsigned ink=sample(x,row,q);
+        if(ink)m.color[j]=litGardenPixel(m.color[j],ink);
+        if(x+1<width||y+1<end){
+          const bool across=x+1<width;
+          const int k=j+(across?1:width),z=m.depth[k];
+          const unsigned s=std::abs(z-q)*48<=q?ink:sample(x+across,across?row:next,z);
+          if(s)m.color[k]=litGardenPixel(m.color[k],s);
+        }
+      }
+    }
+  }
+#endif
   template<int wing,bool garden=false> void lightDeck(){
     const int mode=effects();
     if(!mode)return;
@@ -293,13 +389,7 @@
     };
     auto apply=[&](int j,unsigned shade){
       if constexpr(garden){
-        // Separate the channels before multiplying all three in one
-        // operation. Gold trail, lift chevrons and HUD are drawn later.
-        constexpr unsigned mask=0x07e0f81f;
-        const unsigned c=m.color[j];
-        unsigned p=(c|(c<<16))&mask;
-        p=((p*(shade>>16))>>5)&mask;
-        m.color[j]=uint16_t((p|(p>>16))+shade);
+        m.color[j]=litGardenPixel(m.color[j],shade);
       }else m.color[j]=add(m.color[j],uint16_t(shade));
     };
     const int step=rich?1:2;

@@ -287,7 +287,18 @@ void strip(void*, int, int rows, const uint16_t* p) {
   acquire();
   if (staged+n>dmaCapacity) sendBand();
   if (!staged) lcd.waitDMA();
-  for(int i=0; i<n; ++i) dma[staged+i]=__builtin_bswap16(p[i]);
+  // The source strip and both DMA buffers are word aligned. Swap both
+  // pixels together without reversing their order or aliasing uint16_t.
+  if(!((uintptr_t(p)|uintptr_t(dma+staged))&3u) && !(n&1)){
+    auto* dst=static_cast<uint16_t*>(__builtin_assume_aligned(dma+staged,4));
+    auto* src=static_cast<const uint16_t*>(__builtin_assume_aligned(p,4));
+    for(int i=0;i<n;i+=2){
+      uint32_t pair;
+      std::memcpy(&pair,src+i,4);
+      pair=((pair&0x00ff00ffu)<<8)|((pair>>8)&0x00ff00ffu);
+      std::memcpy(dst+i,&pair,4);
+    }
+  }else for(int i=0;i<n;++i)dma[staged+i]=__builtin_bswap16(p[i]);
   staged+=n;
   if (!app->flushBand) sendBand();
 }
@@ -335,19 +346,19 @@ struct Benchmark {
   struct Part {
     atlas::HandheldTiming total;
     uint32_t gap;
-    int divisor;
+    int divisor,assisted;
     void record(const atlas::App& a) {
       const auto& t=a.timing;
       total.setup+=t.setup; total.faces+=t.faces; total.sky+=t.sky;
       total.lines+=t.lines; total.glow+=t.glow; total.submit+=t.submit;
       total.visibility+=t.visibility;total.shade+=t.shade;total.arches+=t.arches;
-      gap=profileGap;
+      gap=profileGap;assisted+=a.assisted;
       if (!divisor) divisor=a.stats.divisor;
       else if (divisor!=a.stats.divisor) divisor=-1;
     }
     void report() const {
-      Serial.printf("{\"div\":%d,\"gap_us\":%u,\"timing_us\":[%u,%u,%u,%u,%u,%u],\"face_us\":[%u,%u,%u]}",
-                    divisor,gap,total.setup,total.faces,total.sky,total.lines,total.glow,total.submit,
+      Serial.printf("{\"div\":%d,\"worker_frames\":%d,\"gap_us\":%u,\"timing_us\":[%u,%u,%u,%u,%u,%u],\"face_us\":[%u,%u,%u]}",
+                    divisor,assisted,gap,total.setup,total.faces,total.sky,total.lines,total.glow,total.submit,
                     total.visibility,total.shade,total.arches);
     }
   } parts[2]{};
@@ -472,7 +483,7 @@ void status() {
   Serial.printf("{\"type\":\"status\",\"build\":\"%s\",\"edition\":10,\"pack\":%u,\"seed\":%u,\"overlay\":%d,"
                 "\"firmware\":\"%s\",\"revision\":\"%s\",\"dma_path\":\"%s\",\"dma_policy\":\"%s\","
                 "\"dma_transfers\":%d,\"dma_peak_pixels\":%d,\"face_mode\":%d,"
-                "\"handheld\":%d,\"idle_yields\":%u,\"dma_pixels\":%d,\"previous_reply_us\":%u,"
+                "\"handheld\":%d,\"worker\":%d,\"worker_margin\":%u,\"idle_yields\":%u,\"dma_pixels\":%d,\"previous_reply_us\":%u,"
                 "\"city\":%d,\"pumps\":%d,\"logs\":%u,\"level\":%d,"
                 "\"x100\":%d,\"z100\":%d,\"yaw100\":%d,\"feet100\":%d,\"climbing\":%d,"
                 "\"preview\":%d,\"roof\":%d,\"can_conduct\":%d,\"largest_8bit\":%u,"
@@ -490,7 +501,7 @@ void status() {
                 ATLAS_FW_VERSION,firmware+sizeof("atlas-fw:" ATLAS_FW_VERSION ":")-1,
                 usedBand?"band":"strip",forcedSmall?"forced-small":dmaCapacity==BandPixels?"auto":"fallback",
                 lastTransfers,lastPeak,int(app->faceMode),
-                app->handheld,app->idleYields,dmaCapacity,replyUs,
+                app->handheld,app->assisted,atlas::workerMargin(),app->idleYields,dmaCapacity,replyUs,
                 w.city,w.cityPower,unsigned(w.cityNotes),int(w.feet),
                 int(w.x*100),int(w.z*100),int(w.yaw*100),int(w.feet*100),w.climbing,
                 visit.stage,!w.city&&w.feet==9,w.nearby()==atlas::Conduct&&w.harmonies()==atlas::Areas,
@@ -532,12 +543,15 @@ void command(const char* cmd) {
   }
   const size_t n=std::strlen(cmd);
   const int arg=n?cmd[n-1]-'0':-1;
-  if ((n==8 || (n==10 && cmd[8]==' ' && arg>=0 && arg<=4)) &&
+  // Commands 10/11 start inside Grow Ladder, past the costly first rebuild.
+  const bool doubleDigit=n>=9 && cmd[7]=='1' && (cmd[8]=='0'||cmd[8]=='1');
+  const size_t stop=doubleDigit?9:8;
+  if ((n==stop || (n==stop+2 && cmd[stop]==' ' && arg>=0 && arg<=5)) &&
       !strncmp(cmd,"motion ",7) && cmd[7]>='0' && cmd[7]<='9') {
     if (visit.player || journal.pending || app->world.climbing || app->held ||
         last.down || count || app->menu || app->journal || app->map || app->paused)
       Serial.println("ERR finish interaction");
-    else bench.start(cmd[7]-'0',n==10?arg:-1);
+    else bench.start(doubleDigit?10+cmd[8]-'0':cmd[7]-'0',n==stop+2?arg:-1);
     return;
   }
   if (!strcmp(cmd,"wheel") || !strcmp(cmd,"pool")) {

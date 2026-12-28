@@ -239,15 +239,21 @@ with sync_playwright() as pw:
     reader.goto(base+'/index.html#orrery')
     reader.wait_for_function("document.querySelector('#status').hidden")
     assert reader.evaluate('localStorage.length')==0
-    # Seed the import once. No navigation script can re-create a lost record.
-    reader.evaluate("""roof=>{
-        localStorage.setItem('roof-atlas.008.1',JSON.stringify(roof));
-        localStorage.setItem('roof-atlas.009.1','{bad');
-    }""",list(roof))
     player=touch.new_page()
-    player.add_init_script("window.incoming010=localStorage.getItem('roof-atlas.010.1')")
+    # Seed the legacy records in the importing document. A second file://
+    # renderer can still be waiting for its storage updates at navigation.
+    # The observer only reads, and neither script ever writes a 010 record.
+    player.add_init_script("""
+        window.incoming010=localStorage.getItem('roof-atlas.010.1');
+        if (!sessionStorage.getItem('seeded')) {
+            localStorage.setItem('roof-atlas.008.1', JSON.stringify(%s));
+            localStorage.setItem('roof-atlas.009.1', '{bad');
+            sessionStorage.setItem('seeded','1');
+        }
+    """ % json.dumps(list(roof)))
     player.goto(base+'/index.html')
-    player.wait_for_function("document.querySelector('#score').textContent==='8 / 8 moons'")
+    player.wait_for_function("document.querySelector('#status').hidden",polling=50)
+    assert player.locator('#score').text_content()=='8 / 8 moons', player.locator('#score').text_content()
     assert player.evaluate('window.incoming010') is None
     assert player.locator('#visit').is_hidden()
     player.locator('canvas').tap()

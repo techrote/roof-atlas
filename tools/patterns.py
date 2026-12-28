@@ -593,9 +593,46 @@ def occupied(x, y, seed):
     return 15 - dirt//17
 
 
+@_tile
+def grate(x, y, seed):
+    if 14<=x<18 and 14<=y<18:return 2+_grain(x,y,seed)
+    if x < 2 or y < 2:
+        return 14 if x*y else 3
+    return 2 if x % 4 > 1 and y % 8 > 1 else (13 if x % 4 == 1 else 8)
+
+@_tile
+def channel(x, y, seed):
+    if y in (2, 29):
+        return 14 if x in (2, 14, 18, 30) else 7
+    return (2, 14, 10, 8, 8, 8, 8, 8, 8, 8, 8, 8, 6, 5, 1, 2)[x % 16] + _grain(x,y,seed)
+
+@_tile
+def labdoor(x, y, seed):
+    if min(x, y) == 0 or (x in (4, 27) and 6 < y < 26):
+        return 1
+    if x in (5, 28) or y == 1:
+        return 12
+    if 7 <= x <= 15 and 6 <= y <= 10:
+        return 2 if y % 2 else 4
+    if 20<=x<26 and 20<=y<26:return 14+_grain(x,y,seed)
+    return 7 if y < 4 else 9
+
+@_tile
+def laminate(x, y, seed):
+    if min(x, y) <= 1:
+        return 2+_grain(x,y,seed)
+    return 6 + (5 if (x-y//2) % 32 < 5 else 0) + int(x % 16 == 2)
+
+@_tile
+def frond(x, y, seed):
+    u=abs(x%16-8)
+    return 14 if u == 0 else (12 if (y+u) % 8 < 3 else 4) + _grain(x,y,seed)
+
+
 PATTERNS = {fn.__name__: fn for fn in (
     ashlar, flagstone, fluted, brass, patina, pane, inlay, basalt,
     lichen, circuit, lattice, etched, weave, scaled, marble, ripple,
     crystal, roots, canopy, sundial, starfield, ceramic, conduit, slate,
     concrete, oilglaze, rivets, cladding, runoff, smoked, crossing, asphalt, occupied,
+    grate, channel, labdoor, laminate, frond,
 )}

@@ -10,8 +10,8 @@ from zipfile import BadZipFile, ZIP_DEFLATED, ZipFile, ZipInfo
 from pack_firmware import MODES, ROOT, require, sha
 
 
-VERSION = '009.1-experimental'
-TAG = 'roof-atlas-cyd-009.1'
+VERSION = '010-salt-choir-dev'
+TAG = 'roof-atlas-cyd-010-dev'
 REPO = 'https://github.com/techrote/roof-atlas'
 NOTICES = ('Apache-2.0.txt', 'Diviner-MIT.txt', 'LGPL-2.1.txt',
            'LovyanGFX-1.2.32.txt', 'XPT2046-v1.4.txt')
@@ -20,7 +20,7 @@ NOTICES = ('Apache-2.0.txt', 'Diviner-MIT.txt', 'LGPL-2.1.txt',
 def check_stamp(app, source):
     marker = f'atlas-fw:{VERSION}:{source}'.encode('ascii') + b'\0'
     require(app.count(b'atlas-fw:') == 1 and marker in app,
-            'Expected one clean 009.1 experimental marker for the supplied source commit')
+            'Expected one clean 010 development marker for the supplied source commit')
 
 
 def contents(directory, mode, source):
@@ -33,13 +33,13 @@ def contents(directory, mode, source):
     files = {stem + suffix: (directory / (stem + suffix)).read_bytes()
              for suffix in ('-FULL-4MB.bin', '-APP.bin', '.json', '-SHA256SUMS.txt')}
     check_stamp(files[stem + '-APP.bin'], source)
-    files['CYD-009.1.md'] = (ROOT / 'docs/CYD-009.1.md').read_bytes()
+    files['CYD-010.md'] = (ROOT / 'docs/CYD-010.md').read_bytes()
     for name in NOTICES:
         files['notices/' + name] = (ROOT / 'docs/notices' / name).read_bytes()
     require(all(files.values()), 'Empty package input')
-    files['SOURCE.txt'] = (f'Roof Atlas CYD {VERSION}\nStartup {mode}\nTag {TAG}\n'
+    files['SOURCE.txt'] = (f'Roof Atlas CYD {VERSION}\nStartup {mode}\nPackage {TAG}\n'
                            f'Source {REPO}/tree/{source}\n'
-                           f'Release {REPO}/releases/tag/{TAG}\n').encode('ascii')
+                           f'Development only. No clean install or rollback qualification.\n').encode('ascii')
     files['SHA256SUMS.txt'] = ''.join(
         f'{sha(data)}  {name}\n' for name, data in sorted(files.items())).encode('ascii')
     return files

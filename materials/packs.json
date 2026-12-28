@@ -102,6 +102,21 @@
         "Dark":   {"pattern": "asphalt",  "color": "#424B56", "repeat": 2, "contrast": 7},
         "Moss":   {"pattern": "occupied", "color": "#FFBC67", "repeat": 1, "contrast": 8}
       }
+    },
+    {
+      "id": "salt-choir",
+      "name": "Keelworks",
+      "materials": {
+        "Rock":   {"pattern": "cladding", "color": "#485460", "repeat": 2, "contrast": 6},
+        "Tile":   {"pattern": "labdoor",  "color": "#F2F0E9", "repeat": 2, "contrast": 5},
+        "Brass":  {"pattern": "rivets",   "color": "#DA9D4A", "repeat": 1, "contrast": 6},
+        "Rib":    {"pattern": "channel",  "color": "#69747F", "repeat": 2, "contrast": 8},
+        "Copper": {"pattern": "conduit",  "color": "#B85D38", "repeat": 2, "contrast": 6},
+        "Glass":  {"pattern": "laminate", "color": "#497785", "repeat": 2, "contrast": 7},
+        "Path":   {"pattern": "grate",    "color": "#818387", "repeat": 1, "contrast": 7},
+        "Dark":   {"pattern": "channel",  "color": "#1D2028", "repeat": 2, "contrast": 8},
+        "Moss":   {"pattern": "frond",    "color": "#79A636", "repeat": 1, "contrast": 8}
+      }
     }
   ]
 }

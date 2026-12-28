@@ -3,6 +3,7 @@
 #include "atlas.h"
 #include "atlas_firmware_id.h"
 #include "city_motion.h"
+#include <esp_ota_ops.h>
 #include "preview.h"
 #include "textures.h"
 #include <Arduino.h>
@@ -97,7 +98,10 @@ class Journal {
            store.getBytes(key(i), &r, sizeof r) == sizeof r && r.checksum == r.crc();
   }
 public:
-  uint32_t writes=0, errors=0;
+  uint32_t writes=0, errors=0, shipWrites=0;
+  uint8_t persisted=0;
+  uint32_t shipRetry=0;
+  char shipKey[14]{};
   bool mounted=false, restored=false, pending=false;
   void begin(atlas::World& w) {
     mounted = nvs.begin("roof-atlas-v2", false);
@@ -121,6 +125,12 @@ public:
       if(source.getBytesLength(key(i))) ++errors;
     }
     if(migrate)old.end();
+    // Store the monotone watch settings separately from both journal
+    // records. No write when boarding or leaving the district.
+    snprintf(shipKey,sizeof shipKey,"sc1-%08x",unsigned(w.seed));
+    persisted=nvs.getUChar(shipKey,0);
+    if(persisted>7){++errors;persisted=0;}
+    w.systems=persisted;
     revision=w.revision;
     w.save(last);
     attempted=millis()-5000u;
@@ -128,6 +138,11 @@ public:
   void service(const atlas::World& w) {
     if (!mounted) return;
     uint32_t now=millis();
+    if(w.systems!=persisted && (!shipRetry || now-shipRetry>=5000)){
+      if(nvs.putUChar(shipKey,w.systems)==1 && nvs.getUChar(shipKey,255)==w.systems){
+        persisted=w.systems;++shipWrites;shipRetry=0;
+      }else{++errors;shipRetry=now;}
+    }
     if (revision != w.revision) {
       revision=w.revision;
       changed=now;
@@ -309,7 +324,7 @@ void present(bool allowYield=false) {
 }
 
 // Capture the reference route without altering the player's state or save.
-// Each observation follows exactly six ticks. No serial writes while timing.
+// Each route uses fixed ticks. No serial writes while timing.
 struct Benchmark {
   atlas::App* player=nullptr;
   uint32_t time[70]{}, worst=0;
@@ -324,13 +339,15 @@ struct Benchmark {
       const auto& t=a.timing;
       total.setup+=t.setup; total.faces+=t.faces; total.sky+=t.sky;
       total.lines+=t.lines; total.glow+=t.glow; total.submit+=t.submit;
+      total.visibility+=t.visibility;total.shade+=t.shade;total.arches+=t.arches;
       gap=profileGap;
       if (!divisor) divisor=a.stats.divisor;
       else if (divisor!=a.stats.divisor) divisor=-1;
     }
     void report() const {
-      Serial.printf("{\"div\":%d,\"gap_us\":%u,\"timing_us\":[%u,%u,%u,%u,%u,%u]}",
-                    divisor,gap,total.setup,total.faces,total.sky,total.lines,total.glow,total.submit);
+      Serial.printf("{\"div\":%d,\"gap_us\":%u,\"timing_us\":[%u,%u,%u,%u,%u,%u],\"face_us\":[%u,%u,%u]}",
+                    divisor,gap,total.setup,total.faces,total.sky,total.lines,total.glow,total.submit,
+                    total.visibility,total.shade,total.arches);
     }
   } parts[2]{};
   uint32_t lowHeap=0;
@@ -341,6 +358,8 @@ struct Benchmark {
     if (probe>=0) {
       test->init(atlas::Hybrid);
       test->pack=1;
+      test->landscape=app->landscape;
+      test->fx=app->fx;test->fxMask=app->fxMask;
       test->handheld=(probe&1)!=0;
       if (faceMode>=0) test->faceMode=uint8_t(faceMode);
       if (!atlas::motionStart(*test,probe/2)) {
@@ -388,7 +407,7 @@ struct Benchmark {
     } else if (complete) {
       uint32_t sum=0;
       for (auto t:time) sum+=t;
-      Serial.printf("{\"type\":\"benchmark\",\"edition\":9,\"pack\":%u,\"seed\":%u,\"overflows\":%u,"
+      Serial.printf("{\"type\":\"benchmark\",\"edition\":10,\"pack\":%u,\"seed\":%u,\"overflows\":%u,"
                     "\"frames\":70,\"area\":%u,\"style\":%u,\"quality\":%u,"
                     "\"width\":%d,\"total_us\":%u,\"worst_us\":%u,\"input_drops\":%u,\"render_us\":[",
                     unsigned(app->pack),app->world.seed,overflow,unsigned(app->world.area),unsigned(app->style),unsigned(player->quality),
@@ -447,7 +466,8 @@ void status() {
   const uint32_t start=micros();
   auto& w=app->world;
   auto& s=app->stats;
-  Serial.printf("{\"type\":\"status\",\"build\":\"%s\",\"edition\":9,\"pack\":%u,\"seed\":%u,\"overlay\":%d,"
+  const auto* slot=esp_ota_get_running_partition();
+  Serial.printf("{\"type\":\"status\",\"build\":\"%s\",\"edition\":10,\"pack\":%u,\"seed\":%u,\"overlay\":%d,"
                 "\"firmware\":\"%s\",\"revision\":\"%s\",\"dma_path\":\"%s\",\"dma_policy\":\"%s\","
                 "\"dma_transfers\":%d,\"dma_peak_pixels\":%d,\"face_mode\":%d,"
                 "\"handheld\":%d,\"idle_yields\":%u,\"dma_pixels\":%d,\"previous_reply_us\":%u,"
@@ -460,6 +480,8 @@ void status() {
                 "\"touch_ready\":%d,\"segments\":%u,\"faces\":%u,\"overflows\":%u,"
                 "\"free_heap\":%u,\"min_heap\":%u,\"largest_dma\":%u,\"stack_margin\":%u,"
                 "\"workspace\":%u,\"nvs\":%d,\"restored\":%d,\"pending\":%d,"
+                "\"wing\":%d,\"systems\":%d,\"ship_saved\":%d,\"ship_writes\":%u,"
+                "\"fx\":%d,\"mask\":%d,\"app_offset\":%u,\"slot\":\"%s\","
                 "\"save_seq\":%u,\"checkpoint\":\"%08x\","
                 "\"writes\":%u,\"save_errors\":%u,\"batches\":%u,\"input_p95_ms\":%u}\n",
                 identity,unsigned(app->pack),w.seed,app->menu||app->map||app->journal,
@@ -476,7 +498,10 @@ void status() {
                 inputDrops,maxTouchGapUs,touchReady,s.segments,s.faces,overflows,
                 ESP.getFreeHeap(),ESP.getMinFreeHeap(),heap_caps_get_largest_free_block(MALLOC_CAP_DMA),
                 unsigned(uxTaskGetStackHighWaterMark(nullptr)),unsigned(atlas::rendererBytes()),
-                journal.mounted,journal.restored,journal.pending,journal.sequence(),journal.checkpointId(),
+                journal.mounted,journal.restored,journal.pending,
+                int(w.wing),int(w.systems),int(journal.persisted),journal.shipWrites,
+                int(app->fx),int(app->fxMask),unsigned(slot?slot->address:0),slot?slot->label:"unknown",
+                journal.sequence(),journal.checkpointId(),
                 journal.writes,journal.errors,
                 batches,batches?age95():0u);
   replyUs=micros()-start;
@@ -505,15 +530,26 @@ void command(const char* cmd) {
   }
   const size_t n=std::strlen(cmd);
   const int arg=n?cmd[n-1]-'0':-1;
-  if ((n==8 || (n==10 && cmd[8]==' ' && arg>=0 && arg<=2)) &&
-      !strncmp(cmd,"motion ",7) && cmd[7]>='0' && cmd[7]<='5') {
+  if ((n==8 || (n==10 && cmd[8]==' ' && arg>=0 && arg<=3)) &&
+      !strncmp(cmd,"motion ",7) && cmd[7]>='0' && cmd[7]<='9') {
     if (visit.player || journal.pending || app->world.climbing || app->held ||
         last.down || count || app->menu || app->journal || app->map || app->paused)
       Serial.println("ERR finish interaction");
     else bench.start(cmd[7]-'0',n==10?arg:-1);
     return;
   }
-  if (!strcmp(cmd,"tideworks")||(!strcmp(cmd,"return")&&app->world.city)) {
+  if (!strcmp(cmd,"board")) {
+    if(visit.player||journal.pending||app->world.city||!app->world.cityTrip()){
+      Serial.println("ERR leave current visit");return;
+    }
+    fence();app->world.berth(1);app->idle=0;
+    app->menu=app->map=app->journal=app->paused=false;lastUs=micros();
+  } else if(n==4&&!strncmp(cmd,"fx ",3)&&arg>=0&&arg<=2){
+    app->fx=arg;
+  } else if(n==9&&!strncmp(cmd,"mask ",5)&&std::strspn(cmd+5,"01")==4){
+    app->fxMask=0;
+    for(int i=0;i<4;i++)if(cmd[5+i]=='1')app->fxMask|=1u<<i;
+  } else if (!strcmp(cmd,"tideworks")||(!strcmp(cmd,"return")&&app->world.city)) {
     if(journal.pending||(!strcmp(cmd,"tideworks")&&(visit.player||app->world.city))||!app->world.cityTrip()){
       Serial.println("ERR trip unavailable");return;
     }

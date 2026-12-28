@@ -9,10 +9,12 @@ inline bool motionStart(App& app,int route){
   constexpr Start start[]={
     {15.5f,5,16.5f,0,.13f},            // north through the freight arch
     {11.5f,9,22.5f,1.57079633f,-.10f}, // east across the viaduct
-    {25.5f,13,32.5f,-.50f,-.10f}       // northwest onto the roof gantry
+    {25.5f,13,32.5f,-.50f,-.10f},      // northwest onto the roof gantry
+    {6.5f,5,13.5f,1.57079633f,-.25f},  // descend into the pump galleries
+    {15.5f,5,50.2f,0,.13f}             // north ticket hall to the orchard
   };
   auto& w=app.world;
-  if(unsigned(route)>=3||w.city||w.climbing)return false;
+  if(unsigned(route)>=5||w.city||w.climbing)return false;
   w.cityPower=route!=0;
   if(!w.cityTrip())return false;
   const auto& p=start[route];
@@ -22,14 +24,22 @@ inline bool motionStart(App& app,int route){
   return true;
 }
 
-// Six real simulation steps per sample. Let Auto select the resolution
-// from the same motion and turn timers as an ordinary walk.
+// Six simulation ticks per sample on the three original walks and the
+// hatch approach. Auto uses the ordinary motion and turn timers.
 inline void motionFrame(App& app,int route,int index){
   constexpr float turns[]={.30f,.70f,-.54f};
-  if(unsigned(route)>=3||unsigned(index)>=24)return;
+  if(unsigned(route)>=5||unsigned(index)>=24)return;
   Input input;
+  if(route==3){
+    // Starting a lift consumes one action tick. Allow 151 movement ticks
+    // so frame 24 includes arrival and the automatic camera reorientation.
+    input.action=index==0;
+    app.advance(index%12==0?166667:100000,input);
+    return;
+  }
   input.drive=1;
-  if(index>=12)input.turn=turns[route];
+  if(route==4)input.action=index==12; // first frame of part two rebuilds the mesh
+  else if(index>=12)input.turn=turns[route];
   app.advance(100000,input);
 }
 }

@@ -1,0 +1,78 @@
+#pragma once
+#include "grow.h"
+#include "annex.h"
+#include "well.h"
+
+namespace atlas {
+// Boat builders mark circulation with brass corners, paired green chevrons
+// for lifts and a single orange wheel on the machine that can be operated.
+inline void fittings(Trim& d,int fx){
+  const World& w=d.w;
+  const float beat=float((w.tick/5)%16)/16;
+  for(int i=0;i<w.triggerCount;i++){
+    const auto& t=w.triggers[i];
+    if(!w.wing&&t.kind!=Hatch)continue;
+    const float x=t.pos.x,y=t.pos.y,z=t.pos.z;
+    if(t.kind==Hatch){
+      const bool closed=t.id==2&&!(w.systems&(w.wing%2?1:2));
+      const Ink ink=closed?Red:Gold;
+      for(float sign:{-1.f,1.f}){
+        float X=x+sign*.94f;
+        d.line({X,y,z},{X,y+2.28f,z},ink,9,2);
+        d.line({X,y+2.28f,z},{x+sign*.52f,y+2.7f,z},ink,11,2);
+        d.line({x+sign*.52f,y+2.7f,z},{x,y+2.7f,z},ink,11,2);
+        d.line({x+sign*.65f,y+.03f,z-.55f},{x,y+.03f,z},ink,12,2);
+      }
+      for(int n=0;n<=(t.id==2?2:t.id);n++)
+        d.line({x-.12f+.23f*n,y+2.24f,z},{x-.12f+.23f*n,y+2.5f,z},Ice,13,3);
+    }else if(t.kind==Lift){
+      for(float j:{0.f,4.f}){
+        float Y=y+j;
+        for(float r:{-.38f,.38f}){
+          d.line({x+r,Y+.04f,z-.4f},{x+r,Y+.04f,z+.4f},Aqua,11,2);
+          d.line({x-.4f,Y+.04f,z+r},{x+.4f,Y+.04f,z+r},Aqua,11,2);
+          for(float k:{.48f,.84f}){
+            d.line({x+r,Y+k,z},{x,Y+k+(j?-.29f:.29f),z},Aqua,14,2);
+            d.line({x,Y+k,z+r},{x,Y+k+(j?-.29f:.29f),z},Aqua,14,2);
+          }
+        }
+      }
+    }else if(t.kind==Switch){
+      for(int j=0;j<12;j++){
+        auto rim=[&](int k){return Vec{x+.49f*std::cos(k*.523599f),y+1.1f+.49f*std::sin(k*.523599f),z};};
+        d.line(rim(j),rim(j+1),d.active?Aqua:Amber,14,3);
+        if(!(j%3))d.line({x,y+1.1f,z},rim(j),Gold,10,2);
+      }
+    }
+  }
+  if(!w.wing)return;
+  if(w.wing==1){
+    growDetail(d);
+    if(fx&2)for(int k=0;k<(d.active?8:4);k++){
+      const float y=k+5.f,z=15.96f+2*k;
+      for(int i=0;i<(d.detail?10:4);i++){
+        const float x=14.18f+2.6f*((i*31+k*13)%101)/101.f;
+        const float v=y+1.f-std::fmod(beat+i*.27f,1.f);
+        d.line({x,v,z},{x,v-.15f,z},Ice,7);
+        if(i%2==0)d.line({x-.09f,y+.034f,z-beat},{x+.16f,y+.034f,z-beat},Aqua,6);
+      }
+    }
+  }else if(w.wing==2){
+    annexDetail(d);
+    if(fx&4)for(int i=0;i<14;i++){
+      float x=10.1f+i*.86f;
+      d.line({x,6.04f,33.92f},{x+.56f,6.04f,33.92f},d.active?Lime:Amber,
+        i==int(beat*14)?15:6,2);
+    }
+  }else{
+    wellDetail(d);
+    if(fx&8){
+      for(float r:{-1.f,1.f}){
+        d.line({16+r*.65f,14.96f,27.5f},{16+r*2.1f,13.6f,27.5f},Ice,5);
+        d.line({16+r*14.9f,9.74f,22.4f},{16+r*14.9f,11.08f,24.65f},Ice,6);
+      }
+      if(d.active)d.line({1.05f,10.6f,25.5f},{30.95f,10.6f,25.5f},Red,8,1);
+    }
+  }
+}
+}

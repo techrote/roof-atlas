@@ -1,6 +1,9 @@
 // World compiler, character simulation and portable checkpoint records.
 #include "atlas.h"
 #include "tideworks.h"
+#include "grow.h"
+#include "annex.h"
+#include "well.h"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -435,7 +438,7 @@ const Trigger* nearest(const World& w) {
   for(int i=0;i<w.triggerCount;i++){
     const auto& t=w.triggers[i];
     if(t.kind==Archive||(t.kind==Conduct&&w.finale))continue;
-    if(t.kind==Switch&&(w.city?w.cityPower:bool(w.restored[w.area]&(1u<<t.id))))continue;
+    if(t.kind==Switch&&(w.city?(w.wing?w.shipActive():w.cityPower):bool(w.restored[w.area]&(1u<<t.id))))continue;
     const bool vertical=t.kind==Ladder||t.kind==Lift;
     if(vertical){
       if(w.feet<t.pos.y||w.feet>t.pos.y+4)continue;
@@ -481,7 +484,7 @@ void returnSafe(World& w){
 }
 
 void arrive(World& w,int area,int from){
-  w.city=false;
+  w.city=false;w.wing=0;
   w.area=uint8_t(area);
   w.visited|=uint8_t(1u<<area);
   std::memset(w.seen,0,sizeof(w.seen));
@@ -506,7 +509,7 @@ void interact(World& w,const Trigger& t){
   switch(t.kind){
     case Ladder:
     case Lift:
-      if(w.city&&t.id==3&&!w.cityPower){notify(w,"Start the buried pumps");return;}
+      if(w.city&&!w.wing&&t.id==3&&!w.cityPower){notify(w,"Start the buried pumps");return;}
       if(w.climbing){
         w.climbTo=w.climbTo==t.pos.y?t.pos.y+4:t.pos.y;
         break;
@@ -520,7 +523,22 @@ void interact(World& w,const Trigger& t){
       w.climbTo=w.feet==t.pos.y?t.pos.y+4:t.pos.y;
       w.climbing=true;
       break;
+    case Hatch:{
+      const int id=t.id;
+      if(id==2 && !(w.systems&(w.wing%2?1:2))){
+        notify(w,w.wing%2?"Restore irrigation":"Release containment");
+        break;
+      }
+      w.berth(id==2?w.wing^2:(w.wing+(id?1:3))%4,id==2?2:1-id);
+      break;
+    }
     case Switch:
+      if(w.wing){
+        w.systems|=uint8_t(1u<<(w.wing-1));
+        w.rebuild();w.checkpoint();
+        notify(w,w.wing==1?"Orchard shutters lifted":w.wing==2?"Pressure equal / service door open":"Test lit / bridge extended");
+        break;
+      }
       if(w.city){
         w.cityPower=true;w.rebuild();w.checkpoint();
         notify(w,"Pumps running / roof lift online");
@@ -583,13 +601,23 @@ void World::rebuild(){
   featureCount=triggerCount=0;
   if(city){
     std::memset(cells,0,sizeof(cells));
-    buildTideworks(*this);
+    Ship b{*this,shipActive()};
+    if(wing==1)grow(b);
+    else if(wing==2)annex(b);
+    else if(wing==3)well(b);
+    else{
+      buildTideworks(*this);
+      // Original north ticket hall. Board from either side of the sign.
+      b.at(Hatch,15,5,52,1);
+      b.at(Hatch,20,5,52,0);
+      b.at(Hatch,11,5,52,2);
+    }
   }else Builder{*this,seed^(0x9e3779b9u*(uint32_t(area)+1))}.build();
   ++geometry;
 }
 
 void World::init(uint32_t newSeed){
-  city=cityPower=false;cityNotes=0;
+  city=cityPower=false;cityNotes=wing=systems=0;
   tick=0;contacts=0;visited=0;seed=newSeed;finale=false;
   std::memset(restored,0,sizeof(restored));
   std::memset(discovered,0,sizeof(discovered));
@@ -620,7 +648,7 @@ bool World::cityTrip(){
     std::memset(seen,0,sizeof seen);
     checkpoint();survey(*this);
   }else{
-    city=false;rebuild();
+    city=false;wing=0;rebuild();
     x=e.position.x;feet=e.position.y;z=e.position.z;safe=e.safe;
     yaw=e.yaw;pitch=e.pitch;safeYaw=e.safeYaw;safePitch=e.safePitch;
     std::memset(seen,0,sizeof seen);
@@ -630,9 +658,41 @@ bool World::cityTrip(){
   return true;
 }
 
+namespace {
+const char* const decks[]={"TIDEWORKS","GROW LADDER","GREENGLASS","INSTRUMENT WELLS"};
+}
+const char* World::deck()const{return decks[wing];}
+int World::hatch()const{
+  const auto* t=nearest(*this);
+  return t&&t->kind==Hatch?t->id:-1;
+}
+const char* World::destination()const{
+  const int h=hatch();
+  if(h<0)return "";
+  if(h==2 && !(systems&(wing%2?1:2)))return wing%2?"ORCHARD SEALED":"PRESSURE LOCK";
+  return decks[h==2?wing^2:(wing+(h?1:3))%4];
+}
+bool World::berth(int sector,int door){
+  if(!city||climbing||unsigned(sector)>3||unsigned(door)>2)return false;
+  if(door==2&&!(systems&(sector%2?1:2)))return false;
+  const auto from=wing;
+  wing=uint8_t(sector);rebuild();
+  for(int i=0;i<triggerCount;++i){
+    const auto& t=triggers[i];
+    if(t.kind!=Hatch||t.id!=door||!stand(t.pos.x,t.pos.y,t.pos.z))continue;
+    x=t.pos.x;feet=t.pos.y;z=t.pos.z;speed=0;
+    yaw=!wing?pi:door==2?(wing==2?pi*.5f:pi):door?pi:0;
+    pitch=feet>10?-.15f:.12f;
+    std::memset(seen,0,sizeof seen);
+    checkpoint();survey(*this);notify(*this,deck());messageTicks=160;
+    return true;
+  }
+  wing=from;rebuild();return false;
+}
+
 bool World::lockedLift()const{
   const auto* t=nearest(*this);
-  return city&&!cityPower&&t&&t->kind==Lift&&t->id==3;
+  return city&&!wing&&!cityPower&&t&&t->kind==Lift&&t->id==3;
 }
 
 Use World::nearby()const{
@@ -764,6 +824,7 @@ bool World::load(const uint8_t in[SaveSize]){
     std::memcpy(restored,oldFlags,Areas);std::memcpy(discovered,oldFlags+Areas,Areas);
     rebuild();return false;
   }
+  wing=systems=cityNotes=0;cityPower=false;
   visited=in[6];safe=pose;safeYaw=angle;safePitch=tilt;
   std::memset(seen,0,sizeof(seen));tick=0;contacts=0;messageTicks=0;
   returnSafe(*this);

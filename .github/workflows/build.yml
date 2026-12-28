@@ -95,10 +95,12 @@ jobs:
           python tools/pack_firmware.py --env ${{ matrix.mode }}
           python tools/pack_firmware.py --verify --env ${{ matrix.mode }}
           python tools/test_firmware.py --env ${{ matrix.mode }}
-          cp docs/009-device.md dist/INSTALL.md
+          python tools/pack_handheld.py --env ${{ matrix.mode }} --dir dist --out build/packages --source "$(git rev-parse HEAD)"
+          python tools/pack_handheld.py --check --env ${{ matrix.mode }} --dir dist --out build/packages --source "$(git rev-parse HEAD)"
+          cp docs/CYD-010.md dist/INSTALL.md
           cp -r docs/notices dist/
       - uses: actions/upload-artifact@v6
         with:
-          name: roof-atlas-${{ matrix.mode }}-development
-          path: dist/
+          name: roof-atlas-010-${{ matrix.mode }}-development
+          path: build/packages/
           if-no-files-found: error

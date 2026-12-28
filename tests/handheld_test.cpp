@@ -27,7 +27,7 @@ struct Frame {
   void draw(App& app,bool optimized){
     polls=0;row=0;width=app.width();
     app.handheld=optimized;
-    app.timing={~0u,~0u,~0u,~0u,~0u,~0u};
+    app.timing={~0u,~0u,~0u,~0u,~0u,~0u,~0u,~0u,~0u};
     app.render(put,this);
     assert(row==app.height() && app.stats.overflow==0);
     if(optimized && app.world.city && !app.menu)
@@ -36,6 +36,7 @@ struct Frame {
     auto t=app.timing;
     assert(t.setup!=~0u && t.faces!=~0u && t.sky!=~0u &&
            t.lines!=~0u && t.glow!=~0u && t.submit!=~0u);
+    if(optimized && app.world.city)assert(t.faces==t.visibility+t.shade+t.arches);
   }
 };
 
@@ -52,7 +53,7 @@ void flushed(){
 bool pressAfterBand(){++polls;return flushes>0;}
 
 void bandPreemption(Frame& live,Frame& reference){
-  App a;a.init(Hybrid);a.pack=1;a.faceMode=2;
+  App a;a.init(Hybrid);a.pack=1;a.faceMode=3;
   assert(a.world.cityTrip());
   panel=&live;
   auto full=[&](Quality quality,int rows){
@@ -113,7 +114,7 @@ void motionRoutes(Frame& reference){
   // Keep the handheld renderer warm for a complete route. Alternating
   // players after each draw would invalidate its visibility history.
   std::vector<Frame> captured(24);
-  for(uint8_t mode=0;mode<=2;mode++)for(int route=0;route<3;++route){
+  for(uint8_t mode=0;mode<=3;mode++)for(int route=0;route<3;++route){
     App fast,base;
     for(App* a:{&fast,&base}){
       const bool optimized=a==&fast;
@@ -142,10 +143,42 @@ void motionRoutes(Frame& reference){
     assert(std::abs(a.yaw-end.yaw)<.01f&&a.pitch==end.pitch);
   }
 }
+
+void transitions(Frame& reference){
+  std::vector<Frame> captured(24);
+  for(int route:{3,4})for(int mode:{2,3}){
+    App fast,base;
+    for(App* a:{&fast,&base}){
+      const bool optimized=a==&fast;
+      a->init(Hybrid);a->pack=1;a->service=sample;a->faceMode=uint8_t(mode);
+      assert(motionStart(*a,route));
+      const World& w=a->world;
+      const auto geometry=w.geometry;
+      for(int i=0;i<24;++i){
+        motionFrame(*a,route,i);
+        assert(w.tick==a->artTime && !a->stats.dropped && !w.contacts);
+        assert(w.stand(w.x,w.feet,w.z,!w.climbing));
+        if(route==3){
+          assert(w.geometry==geometry && !w.wing && w.climbing==(i<23));
+          assert(w.x==6.5f && w.z==13.5f);
+        }else{
+          assert(!w.climbing && w.wing==int(i>=12) && w.geometry==geometry+unsigned(i>=12));
+          if(i==11)assert(w.hatch()==1);
+          if(i==12)assert(w.hatch()==0);
+        }
+        Frame& frame=optimized?captured[i]:reference;
+        frame.draw(*a,optimized);
+        if(!optimized)assert(frame.pixels==captured[i].pixels);
+      }
+      if(route==3)assert(w.tick==152 && w.feet==1);
+      else assert(w.tick==144 && w.feet==5 && std::abs(w.z-4.6875f)<.01f);
+    }
+  }
+}
 }
 
 int main(){
-  App a;a.init();a.service=sample;a.faceMode=2;
+  App a;a.init();a.service=sample;a.faceMode=3;
   static Frame reference,live;
   unsigned compared=0;
   auto compare=[&](){
@@ -200,8 +233,18 @@ int main(){
   compare();
   assert(w.cityTrip());
   compare();
+  assert(w.cityTrip());
+  for(int wing:{1,2,3}){
+    assert(w.berth(wing));
+    for(bool landscape:{true,false})for(Quality q:{Third,Half,Native}){
+      a.quality=q;a.landscape=landscape;a.style=Hybrid;a.pack=1;
+      a.artTime+=53;
+      compare();
+    }
+  }
   motionRoutes(reference);
+  transitions(reference);
   bandPreemption(live,reference);
   std::printf("%u handheld frame groups identical, %zu workspace bytes\n",compared,rendererBytes());
-  std::puts("All 72 motion frames and three endpoints identical in face modes 0, 1 and 2");
+  std::puts("72 motion frames identical in modes 0 to 3, 48 lift/hatch frames in modes 2 and 3");
 }

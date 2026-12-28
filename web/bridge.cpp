@@ -42,6 +42,7 @@ EMSCRIPTEN_KEEPALIVE uint8_t* swatch(int slot,int level){
   }
   return imageTile;
 }
+EMSCRIPTEN_KEEPALIVE const char* hatchName(){return app.world.destination();}
 EMSCRIPTEN_KEEPALIVE const char* clue(){return app.hint(app.world.area);}
 EMSCRIPTEN_KEEPALIVE void visit(int stage){
   app.stop();
@@ -74,6 +75,12 @@ EMSCRIPTEN_KEEPALIVE void command(int code,int arg){
     case 10:if(!app.menu&&!app.map&&!app.journal&&!app.paused){atlas::Input k;k.action=true;app.world.step(k);}break;
     case 11:if(app.journal)app.journal=false;else app.read(app.world.area);break;
     case 12:if(unsigned(arg)<atlas::skin::PackCount+2)app.pack=uint8_t(arg);break;
+    case 14:if(!visiting&&!app.world.city&&app.world.cityTrip()){
+      app.world.berth(1);app.menu=app.map=app.journal=app.paused=false;
+    }break;
+    case 15:if(unsigned(arg)<3)app.fx=arg;break;
+    case 16:if(unsigned(arg)<16)app.fxMask=arg;break;
+    case 17:if(!app.world.city&&!visiting&&unsigned(arg)<8)app.world.systems=arg;break;
     case 13:if(!visiting&&app.world.cityTrip())app.menu=app.map=app.journal=app.paused=false;break;
   }
 }
@@ -99,6 +106,11 @@ EMSCRIPTEN_KEEPALIVE int state(int code){
     case 37:return app.world.feet>11?3:app.world.feet>7?2:app.world.feet>3?1:0;
     case 38:return app.world.lockedLift();
     case 39:return int(app.stats.faces);
+    case 41:return app.world.wing;
+    case 42:return app.world.systems;
+    case 43:return app.fx;
+    case 44:return app.fxMask;
+    case 45:return app.world.hatch();
     case 40:return int(app.stats.segments);
     default:if(code>=20&&code<28)return app.world.discovered[code-20]|(app.world.restored[code-20]<<2);
   }

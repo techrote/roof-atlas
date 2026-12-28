@@ -16,6 +16,8 @@ constexpr uint16_t white=0xf7ff,cyan=0x6fb9,gold=0xfdae,muted=0x7c52,dark=0x08e5
 const char* action(Use u,const World& w) {
   if(w.climbing)return "REVERSE";
   if(w.city){
+    if(u==Hatch)return w.destination();
+    if(w.wing&&u==Switch)return w.wing==1?"PRIME IRRIGATION":w.wing==2?"EQUALISE":"IGNITE TEST";
     if(u==Exit)return "RETURN TO ATLAS";
     if(u==Switch)return "START FLOOD PUMPS";
     if(u==Lift)return w.lockedLift()?"PUMPS OFFLINE":"FREIGHT LIFT";
@@ -101,6 +103,9 @@ const char* App::hint(int d)const{
   if(unsigned(d)>=Areas)return "";
   const auto& w=world;
   if(w.city){
+    if(w.wing==1)return w.shipActive()?"Top deck / orchard hatch north.":"West lift down. Follow the roots.";
+    if(w.wing==2)return w.shipActive()?"Service lock open below the glass.":"Valve below right of the window.";
+    if(w.wing==3)return w.shipActive()?"Cross the new inspection bridge.":"Start the test in fabrication.";
     if(w.feet>11)return "Cross the roof gantry to the west.";
     if(w.feet>7)return w.cityPower?"East lift to the roof.":"Pumps below. Take the west lift.";
     if(w.feet>3)return w.cityPower?"West lift under the viaduct.":"West lift at the first crossing.";
@@ -203,11 +208,11 @@ void App::pointer(bool down,int x,int y){
       case 8:{Input i;i.recover=true;world.step(i);menu=false;break;}
       case 9:if(world.city)world.cityTrip();else world.jump((world.area+1)%Areas);menu=false;break;
       case 10:read(world.area);break;
-      case 11:if(world.city){menu=false;map=true;}else read(-1);break;
+      case 11:if(world.wing)fx=(fx+1)%3;else if(world.city){menu=false;map=true;}else read(-1);break;
       default:menu=false;break;
     }
   }else if(!longPress&&!paused&&world.nearby()!=None){
-    Input i;i.action=true;world.step(i);
+    Input i;i.action=true;world.step(i);if(world.city)idle=0;
   }else menu=true;
 }
 void App::advance(uint32_t us,Input keys){
@@ -221,7 +226,7 @@ void App::advance(uint32_t us,Input keys){
   keys.look=clamp((keys.look+finger.look)*sensitivity);
   keys.drive=clamp(keys.drive+finger.drive);
   bool turning=keys.turn!=0||keys.look!=0;
-  bool moving=turning||keys.drive!=0||keys.strafe!=0||world.climbing||std::abs(world.speed)>.001f;
+  bool moving=turning||(world.city&&keys.action)||keys.drive!=0||keys.strafe!=0||world.climbing||std::abs(world.speed)>.001f;
   turnIdle=turning?0:age(turnIdle,ms);idle=moving?0:age(idle,ms);
   if(!n&&(keys.action||keys.recover)){world.step(keys);return;}
   for(unsigned i=0;i<n;i++){
@@ -237,6 +242,18 @@ void App::overlay(int y,int rows,uint16_t* pixels)const{
     s.rect(0,0,W,H,dark);
     char buf[48];
     if(w.city){
+      if(w.wing){
+        s.center(W/2,9,w.deck(),2,white);
+        s.center(W/2,34,"SALT CHOIR / WATCH LOG",1,gold);
+        const char* notes[]={"Irrigation / Orchard shortcut","Pressure / Wharf shortcut","Ignition / Spindle bridge"};
+        for(int i=0;i<3;i++){
+          const int top=56+(H-104)*i/3;
+          s.text(12,top,notes[i],1,cyan);
+          s.text(12,top+13,w.systems&(1<<i)?"Online":"Standing by",1,white);
+        }
+        s.center(W/2,H-40,hint(0),1,gold);
+        s.center(W/2,H-19,"TAP TO RETURN",1,cyan);return;
+      }
       s.center(W/2,9,"TIDEWORKS",2,white);
       s.center(W/2,32,w.cityPower?"FREIGHT POWER ONLINE":"FLOOD PUMPS OFFLINE",1,gold);
       constexpr const char* labels[]={"PUMP KEEPER / 04","BLOCK 17 / ROOF","TRANSIT / 32"};
@@ -305,7 +322,7 @@ void App::overlay(int y,int rows,uint16_t* pixels)const{
     int floor=w.feet>=11?3:w.feet>=7?2:w.feet>=3?1:0,level=1+floor*4;
     int depth=w.extent(2),size=w.city?(H-40)/depth:(std::min(W,H)-42)/32;
     const int left=(W-size*32)/2,top=(H-size*depth)/2;
-    s.center(W/2,6,w.city?"TIDEWORKS":areaName(w.area),1,white);
+    s.center(W/2,6,w.city?w.deck():areaName(w.area),1,white);
     for(int z=0;z<depth;z++){
       int py=top+(depth-1-z)*size;
       if(py>=y+rows||py+size<=y)continue;
@@ -323,7 +340,7 @@ void App::overlay(int y,int rows,uint16_t* pixels)const{
       if(t.pos.y!=level&&!((t.kind==Ladder||t.kind==Lift)&&t.pos.y+4==level))continue;
       if(t.kind==Archive&&((w.city?w.cityNotes:w.discovered[w.area])&(1u<<t.id)))continue;
       uint16_t mark=t.kind==Ladder||t.kind==Lift?cyan:t.kind==Archive?0xfbba:
-        t.kind==Switch&&((w.city?int(w.cityPower):w.restored[w.area])&(1u<<t.id))?0x97ac:gold;
+        t.kind==Switch&&((w.city?int(w.wing?w.shipActive():w.cityPower):w.restored[w.area])&(1u<<t.id))?0x97ac:gold;
       s.rect(left+int(t.pos.x)*size,top+(depth-1-int(t.pos.z))*size,size-1,size-1,mark);
     }
     const int px=left+int(w.x*size),py=top+int((depth-w.z)*size);
@@ -332,7 +349,8 @@ void App::overlay(int y,int rows,uint16_t* pixels)const{
     char summary[48];
     if(w.city){
       constexpr const char* levels[]={"PUMPS","STREET","VIADUCT","ROOFS"};
-      std::snprintf(summary,sizeof summary,"%s / %d OF 3 LOGS / TAP TO RETURN",levels[floor],countBits(w.cityNotes));
+      if(w.wing)std::snprintf(summary,sizeof summary,"DECK %d / %s / TAP TO RETURN",floor+1,w.shipActive()?"ONLINE":"IDLE");
+      else std::snprintf(summary,sizeof summary,"%s / %d OF 3 LOGS / TAP TO RETURN",levels[floor],countBits(w.cityNotes));
     }else
     std::snprintf(summary,sizeof summary,"%s / ARCHIVES %d OF 2 / TAP TO RETURN",floor==2?"ROOF":floor?"UPPER":"LOWER",
       (w.discovered[w.area]&1)+((w.discovered[w.area]>>1)&1));
@@ -348,7 +366,7 @@ void App::overlay(int y,int rows,uint16_t* pixels)const{
     s.text(W-12-int(std::strlen(finish))*6,12,finish,1,gold);
     const char* labels[]={"RESUME","MAP",styles[style],levels[quality],"ROTATE","LEVEL",
       sensitivity<1?"SLOW":sensitivity>1?"FAST":"NORMAL",animation?"MOTION":"STILL","RECOVER",w.city?"LEAVE CITY":"NEXT AREA",
-      "JOURNAL",w.city?"SURVEY":"ATLAS"};
+      "JOURNAL",w.wing?(fx==0?"FX OFF":fx==1?"FX AUTO":"FX FULL"):w.city?"SURVEY":"ATLAS"};
     for(int i=0;i<12;i++){
       int cx=W/4+(i%2)*W/2,top=30+rowHeight(H)*(i/2)+(rowHeight(H)-20)/2;
       s.rect(cx-W/4+6,top,W/2-12,20,0x1168);
@@ -358,7 +376,7 @@ void App::overlay(int y,int rows,uint16_t* pixels)const{
   }
   if(y+rows<=H-29)return;
   const Use nearby=w.nearby();
-  const char* msg=paused?"PAUSED":nearby==Conduct&&w.messageTicks?w.message:
+  const char* msg=paused?"PAUSED":(nearby==Hatch&&w.messageTicks)?w.message:nearby==Conduct&&w.messageTicks?w.message:
     nearby!=None?action(nearby,w):w.messageTicks?w.message:"";
   if(!*msg)return;
   int scale=std::strlen(msg)>18?1:2;

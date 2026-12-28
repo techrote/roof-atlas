@@ -240,7 +240,7 @@ with sync_playwright() as pw:
     player.wait_for_function("document.querySelector('#score').textContent==='8 / 8 moons'")
     assert player.locator('#visit').is_hidden()
     player.locator('canvas').tap()
-    player.wait_for_function("JSON.parse(localStorage.getItem('roof-atlas.009.1'))[48]===1")
+    player.wait_for_function("JSON.parse(localStorage.getItem('roof-atlas.010.1'))[48]===1")
     assert player.evaluate("JSON.parse(localStorage.getItem('roof-atlas.008.1'))")==list(roof)
     player.reload()
     player.wait_for_function("document.querySelector('#score').textContent==='Orrery aligned'")
@@ -262,5 +262,5 @@ with sync_playwright() as pw:
     page.locator('a[href="index.html"]').first.click()
     page.locator('#status').wait_for(state='hidden')
     assert not errors, errors
-    print('PASS: pack comparison, four mips, eight areas, 007/008 imports, 009 save/reload, Orrery preview isolation, finale, journals, rotation, map, keyboard, pointer, layout, 36 concept selections and return')
+    print('PASS: pack comparison, four mips, eight areas, 007/008 imports, 010 save/reload, Orrery preview isolation, finale, journals, rotation, map, keyboard, pointer, layout, 36 concept selections and return')
     browser.close()

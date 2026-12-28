@@ -82,7 +82,7 @@ def walkthrough(page):
 
     expedition()
     original = saves()
-    for edition in ('008', '009'):
+    for edition in ('008', '010'):
         assert bytes(json.loads(original[f'roof-atlas.{edition}.93'])) == legacy_checkpoint()
     page.locator('#motion').click()
     ticks(12)

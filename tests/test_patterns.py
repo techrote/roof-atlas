@@ -54,7 +54,7 @@ class PatternTests(unittest.TestCase):
         }
 
     def test_registry_and_reference_samples(self):
-        self.assertEqual(set(PATTERNS), NAMES | FLOODLINE)
+        self.assertEqual(set(PATTERNS), NAMES | FLOODLINE | {'labdoor','grate','channel','laminate','frond'})
         self.assertEqual(REFERENCE.keys(), FLOODLINE_REFERENCE.keys())
         for seed, tiles in self.tiles.items():
             with self.subTest(seed=seed):

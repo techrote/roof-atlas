@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#0c1014">
-<title>Tideworks · Roof Atlas</title>
+<title>Salt Choir · Roof Atlas 010</title>
 <style>
 :root{color-scheme:dark;--paper:#f2f1e7;--mint:#90ecce;--gold:#fbc577;--muted:#a2b1b6;--rule:#2e393d;--panel:#161e22}
 *{box-sizing:border-box}
@@ -103,11 +103,15 @@ details{font-size:14px;margin-top:12px}summary{cursor:pointer;color:var(--mint)}
 button:disabled{opacity:.5;cursor:default}
 @media(max-width:850px){.layout{grid-template-columns:1fr;gap:16px;margin:18px 0}.stage{max-height:none}aside{display:grid;grid-template-columns:1fr 1fr;gap:22px}.block{padding-top:0;grid-column:1}.block:nth-child(2){grid-row:1/3;grid-column:2}}
 @media(max-width:580px){header{padding:12px 0}nav{gap:13px;font-size:13px}.brand{font-size:19px}aside{display:flex;flex-direction:column;gap:16px}.tools button{font-size:13px;padding:10px 7px}button,select{min-height:42px}.meta{font-size:10px}h1{margin-bottom:10px}.block:first-child{order:-1}.block:nth-child(2){order:2}.block:nth-child(3){order:3}#prompt{min-height:0}.layout{gap:20px}}
+#board{background:#a8efcf;color:#101d22;font-weight:bold}
+#manifest li{padding:5px;color:var(--gold)}
+#manifest li.done{color:#a8efcf}
+#lights{margin-bottom:14px}#lights input{width:auto}
 </style>
 </head>
 <body>
 <header><div class="brand"><svg width="38" height="32" viewBox="0 0 38 32" aria-hidden="true" fill="none" stroke="#90ecce" stroke-width="2"><path d="M2 30V13L19 2l17 11v17M8 30V16l11-7 11 7v14M14 30V19l5-3 5 3v11"/><path stroke="#fbc577" d="M2 30h34"/></svg>Roof Atlas</div>
-<nav><a href="concept.html">Original concept</a><a href="https://github.com/techrote/roof-atlas/tree/roof-atlas-009/docs/tideworks">Gallery</a><a href="https://github.com/techrote/roof-atlas/tree/roof-atlas-009">GitHub ↗</a></nav></header>
+<nav><a href="concept.html">Original concept</a><a href="https://github.com/techrote/roof-atlas/tree/feature/salt-choir-010/docs/salt-choir">Gallery</a><a href="https://github.com/techrote/roof-atlas/tree/feature/salt-choir-010">GitHub ↗</a></nav></header>
 <main>
 <div class="layout"><section>
 <div class="row"><div class="tag" id="areaNo">Expedition 01 / 08</div><span class="meta" id="size">320 × 240</span></div>
@@ -120,6 +124,7 @@ button:disabled{opacity:.5;cursor:default}
 <div class="tools">
 <button data-cmd="3">Map</button><button data-cmd="11">Journal</button><button data-cmd="2">Rotate</button><button data-cmd="5" id="pause">Pause</button><button data-cmd="4">Menu</button><button id="full">Full screen</button>
 <button id="trip">Preview Orrery</button>
+<button id="board">Board Salt Choir</button>
 <button id="city">Visit Tideworks</button>
 </div>
 <div id="prompt" aria-live="polite"></div>
@@ -153,6 +158,12 @@ button:disabled{opacity:.5;cursor:default}
 </div>
 </div>
 <div class="block">
+<div id="manifest" hidden>
+<div class="row"><h2>Salt Choir</h2><small id="deck"></small></div>
+<p id="brief"></p><ol id="watches"><li></li><li></li><li></li></ol>
+<details><summary>Freight connections</summary>
+<p>Follow the brass arches north from Grow Ladder through Greenglass to the Instrument Wells. The last hatch loops back to the Tideworks waterfront. The orchard and the upper gantry share a passage. Cyan arrows mark lifts.</p></details>
+</div>
 <div id="line" hidden>
 <div class="row"><h2>Freight line</h2><span class="meta" id="heading"></span></div>
 <ol>
@@ -170,6 +181,12 @@ button:disabled{opacity:.5;cursor:default}
 <div class="row"><small id="score"></small><span id="moons" aria-hidden="true"></span></div>
 <p>Each district wakes one moon. Find both pink archives and restore power. Choose a district to travel.</p></div></div>
 <div class="block">
+<div id="lights" hidden><label>Ship lighting <select id="fx"><option>Off</option><option selected>Auto</option><option>Full</option></select></label>
+<details><summary>Compare effects</summary>
+<label><input type="checkbox" value="1" checked> Service lamps</label>
+<label><input type="checkbox" value="2" checked> Mist and cascades</label>
+<label><input type="checkbox" value="4" checked> Chamber lights</label>
+<label><input type="checkbox" value="8" checked> Test spot and glass</label></details></div>
 <label>Sampling <select id="quality"><option>Auto settle</option><option>One third</option><option>Half</option><option selected>Native</option></select></label>
 <form id="seedForm"><label>Seed <input type="number" id="seed" min="0" max="2147483647" value="1" required></label><button>Load</button></form>
 <p id="saveInfo">Checkpoints save locally for each seed.</p>
@@ -177,7 +194,7 @@ button:disabled{opacity:.5;cursor:default}
 </div>
 </aside></div>
 </main>
-<footer><span>Roof Atlas 009 · Tideworks · Browser edition</span><a href="https://github.com/techrote/roof-atlas/blob/roof-atlas-009/docs/tideworks.md">District guide ↗</a></footer>
+<footer><span>Roof Atlas 010 · Salt Choir · Browser edition</span><a href="https://github.com/techrote/roof-atlas/blob/feature/salt-choir-010/docs/salt-choir.md">District guide ↗</a></footer>
 <!--engine-->
 <script>
 'use strict';
@@ -186,6 +203,7 @@ button:disabled{opacity:.5;cursor:default}
  const names=['Resonance Hall','Undercroft','Neon Metropolis','The Crossing','Topology Gardens','The Loom','Resonant Garden','The Convergence'];
  const moons=names.map(()=>document.getElementById('moons').appendChild(document.createElement('i')));
  const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d',{alpha:false});
+ let shipSave=0;
  let image,down=null,last=performance.now(),revision=-1,dirty=true,saveKey='',prior='',storage=true;
  const keys=new Set();
  function fit(){
@@ -195,9 +213,9 @@ button:disabled{opacity:.5;cursor:default}
    if(!image||canvas.width!==w){canvas.width=w;canvas.height=h;image=ctx.createImageData(w,h)}
  }
  function start(seed){
-   saveKey='roof-atlas.009.'+seed;core._start(seed);$('seed').value=seed;
+   saveKey='roof-atlas.010.'+seed;core._start(seed);$('seed').value=seed;
    try{
-     for(const key of [saveKey,'roof-atlas.008.'+seed,'roof-atlas.007.'+seed]){
+     for(const key of [saveKey,'roof-atlas.009.'+seed,'roof-atlas.008.'+seed,'roof-atlas.007.'+seed]){
        const raw=localStorage.getItem(key);
        if(!raw)continue;
        let data;
@@ -208,15 +226,20 @@ button:disabled{opacity:.5;cursor:default}
        core._start(seed);
      }
    }catch(e){storage=false}
+   try{shipSave=Number(localStorage.getItem(saveKey+'.ship'))&7;core._command(17,shipSave)}catch(e){storage=false}
    revision=-1;prior='';dirty=true;keys.clear();down=null;fit();
  }
  function save(){
+   if(!state(28)&&state(42)!==shipSave){
+     shipSave=state(42);
+     try{localStorage.setItem(saveKey+'.ship',shipSave)}catch(e){storage=false}
+   }
    if(state(28)||state(34)||revision===state(8))return;
    revision=state(8);let ptr=core._save();
    try{
      if(storage){
        localStorage.setItem(saveKey,JSON.stringify(Array.from(core.HEAPU8.subarray(ptr,ptr+128))));
-       localStorage.setItem('roof-atlas.009.last',String(state(14)));
+       localStorage.setItem('roof-atlas.010.last',String(state(14)));
      }
    }catch(e){storage=false}
    if(!storage)$('saveInfo').textContent='Storage unavailable. Progress lasts for this visit.';
@@ -271,28 +294,39 @@ button:disabled{opacity:.5;cursor:default}
    if(state(34)){
      const heading=['N','NE','E','SE','S','SW','W','NW'][(8+Math.round(state(16)/1000*4/Math.PI))%8];
      const bearing='Facing '+heading;
-     if($('heading').textContent!==bearing)$('heading').textContent=bearing;
+     if($('heading').textContent!==bearing)$('deck').textContent=$('heading').textContent=bearing;
      const info=state(39)+' faces · '+state(40)+' segments · '+state(13)+' overflows';
      if($('sceneStats').textContent!==info)$('sceneStats').textContent=info;
    }
-   const stamp=[0,1,2,3,4,5,6,7,8,11,15,17,18,19,28,29,30,31,32,34,35,36,37,38].map(state).join(',');
+   const stamp=[0,1,2,3,4,5,6,7,8,11,15,17,18,19,28,29,30,31,32,34,35,36,37,38,41,42,43,44,45].map(state).join(',');
    if(prior===stamp)return;prior=stamp;
    const index=state(0),visiting=!!state(28),city=!!state(34),roof=!city&&state(29)===2;fit();
-   $('title').textContent=city?'Tideworks':roof?'The Orrery':names[index];
-   $('areaNo').textContent=city?'Side trip / '+['Buried works','Flood street','Freight viaduct','Rooftop gantry'][state(37)]:visiting?'Preview / '+names[index]:roof?'Resonance Hall / Roof':'Expedition 0'+(index+1)+' / 08';
-   $('city').textContent=city?'Leave Tideworks':'Visit Tideworks';
+   const wing=state(41);
+   $('board').hidden=city||visiting;
+   $('manifest').hidden=$('lights').hidden=!wing;
+   $('fx').selectedIndex=state(43);
+   $('deck').textContent=$('heading').textContent;
+   $('brief').textContent=core.UTF8ToString(core._clue());
+   document.querySelectorAll('#watches li').forEach((el,i)=>{
+     const active=!!(state(42)&(1<<i));
+     el.classList.toggle('done',active);
+     el.textContent=['Orchard shutters','Containment lock','Spindle bridge'][i]+(active?' · Open':' · Closed');
+   });
+   $('title').textContent=wing?['','Grow Ladder','Greenglass Annex','Instrument Wells'][wing]:city?'Tideworks':roof?'The Orrery':names[index];
+   $('areaNo').textContent=wing?'Salt Choir / '+['','Terraces','Containment decks','R&D Department'][wing]+' / Deck '+(1+state(37)):city?'Side trip / '+['Buried works','Flood street','Freight viaduct','Rooftop gantry'][state(37)]:visiting?'Preview / '+names[index]:roof?'Resonance Hall / Roof':'Expedition 0'+(index+1)+' / 08';
+   $('city').textContent=wing?'Leave Salt Choir':city?'Leave Tideworks':'Visit Tideworks';
    $('city').setAttribute('aria-pressed',String(city));$('city').disabled=visiting||!!state(15);
-   $('tide').hidden=!city;$('trip').disabled=city;
+   $('tide').hidden=!city||wing;$('trip').disabled=city;
    $('trip').hidden=city;
-   $('line').hidden=!city;$('campaign').hidden=city;
+   $('line').hidden=!city||wing;$('campaign').hidden=city;
    document.querySelectorAll('#line li').forEach((el,i)=>el.setAttribute('aria-current',String(3-i===state(37))));
    $('district').textContent=(state(35)?'Pumps running':'Pumps offline')+' · '+[1,2,4].filter(bit=>state(36)&bit).length+' / 3 freight logs';
-   if(!city&&location.hash.startsWith('#tideworks')&&started){
+   if(!city&&['#tideworks','#salt-choir'].includes(location.hash)&&started){
      try{history.replaceState(null,'',location.href.split('#')[0])}catch(e){}
    }
    $('visit').hidden=!visiting;$('trip').textContent=visiting?'Return to walk':'Preview Orrery';
    $('seedForm').hidden=visiting||city;$('seedForm').style.display=visiting||city?'none':'';
-   $('saveInfo').textContent=city?'Freight logs and pump power last for this session. Leave Tideworks to resume your walk.':visiting?'Preview progress is temporary. Your expedition is on hold.':
+   $('saveInfo').textContent=wing?(storage?'Machinery settings save per seed. Boarding starts at Grow Ladder. Leave to resume your expedition.':'Storage unavailable. Progress lasts for this visit.'):city?'Freight logs and pump power last for this session. Leave Tideworks to resume your walk.':visiting?'Preview progress is temporary. Your expedition is on hold.':
     storage?'Checkpoints save locally for each seed.':'Storage unavailable. Progress lasts for this visit.';
    document.querySelectorAll('[data-stage]').forEach(b=>b.setAttribute('aria-pressed',String(roof&&+b.dataset.stage===(state(19)?9:state(18)))));
    for(const [cmd,flag] of [[3,3],[4,4],[5,5],[11,17]])
@@ -314,7 +348,7 @@ button:disabled{opacity:.5;cursor:default}
    document.querySelectorAll('[data-style]').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.style===state(1))));
    $('prompt').textContent=state(17)?(city?'Freight logs · Tap to return.':state(30)<0?'Choose a district to read its journal.':'Atlas opens all eight journals. Travel moves your checkpoint to this district.'):
     state(3)?'Survey map · Tap to return.':state(4)?'Menu · Select an entry in the view.':state(5)?'Paused.':state(15)?'Tap or press Space to reverse.':
-    city?(state(38)?'Roof lift locked · Restart the pumps below.':state(11)===6?'Freight lift · Tap or press Space to ride.':state(11)===2?'Flood pumps · Tap or press Space to start.':state(11)===3?'South gate · Tap or press Space to return.':core.UTF8ToString(core._clue())):
+    city?(state(11)===8?core.UTF8ToString(core._hatchName())+' · Tap or press Space.':wing&&state(11)===2?['','Prime irrigation','Equalise pressure','Start the test'][wing]+' · Tap or press Space.':state(38)?'Roof lift locked · Restart the pumps below.':state(11)===6?'Freight lift · Tap or press Space to ride.':state(11)===2?'Flood pumps · Tap or press Space to start.':state(11)===3?'South gate · Tap or press Space to return.':core.UTF8ToString(core._clue())):
     ['', 'Ladder · Tap or press Space to climb.', 'Mechanism · Tap or press Space to restore power.', 'Portal · Tap or press Space to travel.',
      '', '', 'Lift · Tap or press Space to change floors.', state(18)===8?'Tap or press Space to conduct the eight moons.':'Wake all eight moons to conduct the Orrery.'][state(11)]||core.UTF8ToString(core._clue());
  }
@@ -332,6 +366,10 @@ button:disabled{opacity:.5;cursor:default}
    }
  }
  $('trip').onclick=()=>{save();visit(state(28)?0:8)};
+ $('board').onclick=()=>{save();command(14);canvas.focus({preventScroll:true})};
+ $('fx').onchange=e=>command(15,e.target.selectedIndex);
+ const masks=Array.from(document.querySelectorAll('#lights input'));
+ masks.forEach(el=>el.onchange=()=>command(16,masks.reduce((v,c)=>c.checked?v|Number(c.value):v,0)));
  $('city').onclick=()=>{save();command(13);canvas.focus({preventScroll:true})};
  addEventListener('hashchange',()=>{
    if(location.hash==='#tideworks'&&!state(34)&&!state(28))command(13);
@@ -387,10 +425,10 @@ button:disabled{opacity:.5;cursor:default}
    }
    requestAnimationFrame(draw);
  }
- let seed=1;try{const k=localStorage.getItem('roof-atlas.009.last')??localStorage.getItem('roof-atlas.008.last')??localStorage.getItem('roof-atlas.last');if(k!==null&&/^\d{1,10}$/.test(k)&&+k<=2147483647)seed=+k}catch(e){}
+ let seed=1;try{const k=localStorage.getItem('roof-atlas.010.last')??localStorage.getItem('roof-atlas.009.last')??localStorage.getItem('roof-atlas.008.last')??localStorage.getItem('roof-atlas.last');if(k!==null&&/^\d{1,10}$/.test(k)&&+k<=2147483647)seed=+k}catch(e){}
  let started=false;
  start(seed);sync();started=true;
- if(location.hash==='#tideworks')command(13);else if(location.hash==='#orrery')visit(8);else save();
+ if(location.hash==='#salt-choir')command(14);else if(location.hash==='#tideworks')command(13);else if(location.hash==='#orrery')visit(8);else save();
  $('status').hidden=true;requestAnimationFrame(draw);
 })().catch(e=>{document.getElementById('status').textContent='Unable to load the engine.';console.error(e)});
 </script>

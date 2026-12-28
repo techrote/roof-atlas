@@ -6,7 +6,7 @@ Import("env")
 root = Path(env.subst("$PROJECT_DIR"))
 build = Path(env.subst("$BUILD_DIR"))
 build.mkdir(parents=True, exist_ok=True)
-version = "009.1-experimental"
+version = "010-salt-choir-dev"
 
 
 def git(*args):

@@ -46,12 +46,13 @@ int number(const char* s,int upper){
 }
 int main(int argc,char** argv)try{
   if(argc<4){
-    std::cerr<<"atlas_host OUTPUT AREA STYLE [--portrait] [--seed N] [--ticks N] [--quality 0..3] [--pack N] [--pose X FEET Z YAW PITCH] [--replay FILE] [--plan] [--orrery 1..9 | --tideworks [--powered]] [--journal | --atlas | --map | --chart]\n";
+    std::cerr<<"atlas_host OUTPUT AREA STYLE [--portrait] [--seed N] [--ticks N] [--quality 0..3] [--pack N] [--pose X FEET Z YAW PITCH] [--replay FILE] [--plan] [--orrery 1..9 | --tideworks | --wing 1..3 [--powered] [--fx 0..2] [--mask 0..15]] [--journal | --atlas | --map | --chart]\n";
     return 2;
   }
   App a;World& w=a.world;
   uint32_t seed=1;int ticks=0;
   std::string replay;
+  int wing=0,fx=1,mask=15;
   bool portrait=false,plan=false,pose=false,city=false,power=false;
   int stage=0,pack=0;
   std::string panel;
@@ -59,6 +60,9 @@ int main(int argc,char** argv)try{
   for(int i=4;i<argc;i++){
     std::string flag=argv[i];
     if(flag=="--portrait")portrait=true;
+    else if(flag=="--wing"&&i+1<argc){city=true;wing=number(argv[++i],3);}
+    else if(flag=="--fx"&&i+1<argc)fx=number(argv[++i],2);
+    else if(flag=="--mask"&&i+1<argc)mask=number(argv[++i],15);
     else if(flag=="--tideworks")city=true;
     else if(flag=="--powered")power=true;
     else if(flag=="--orrery"&&i+1<argc){
@@ -79,6 +83,8 @@ int main(int argc,char** argv)try{
   a.quality=quality;a.landscape=!portrait;a.pack=uint8_t(pack);
   if((city&&stage)||(!city&&power))throw std::runtime_error("invalid district flags");
   if(city){w.cityPower=power;w.cityTrip();}
+  a.fx=uint8_t(fx);a.fxMask=uint8_t(mask);
+  if(wing){w.systems=power?7:0;if(!w.berth(wing))throw std::runtime_error("missing berth");w.messageTicks=0;}
   if(stage&&(w.area!=0||!previewOrrery(a,stage)))
     throw std::runtime_error("Orrery requires a valid landing in area 0");
   if(pose){

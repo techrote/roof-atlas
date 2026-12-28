@@ -8,7 +8,7 @@ enum Style : uint8_t { Stone, Neon, Hybrid };
 enum Quality : uint8_t { Auto, Third, Half, Native };
 enum Material : uint8_t { Air, Rock, Tile, Brass, Rib, Dormant, Power, Copper, Glass, Path, Dark, Moss };
 enum Object : uint8_t { Torus, Organ, Loom, Bloom, Harp, Ribbon, Ziggurat, Crown, Rosette, Waves, Lotus, Tower, Spire, Gate, Bridge, Lamp, Orrery };
-enum Use : uint8_t { None, Ladder, Switch, Exit, Archive, Blocked, Lift, Conduct };
+enum Use : uint8_t { None, Ladder, Switch, Exit, Archive, Blocked, Lift, Conduct, Hatch };
 struct Vec {float x,y,z;};
 struct Feature { Object kind; Vec pos; float scale; uint8_t variant; };
 // Whole cells. x right, y up, z forward when yaw=0. Feet levels 1, 5 and 9.
@@ -19,7 +19,12 @@ struct Input {
 };
 struct World {
   bool city=false,cityPower=false;
-  uint8_t cityNotes=0;
+  uint8_t cityNotes=0,wing=0,systems=0;
+  bool shipActive()const{return wing && (systems&(1u<<(wing-1)));}
+  bool berth(int sector,int door=0);
+  int hatch()const;
+  const char* destination()const;
+  const char* deck()const;
   int extent(int axis)const{return axis==0?32:axis==1?(city?20:12):(city?56:32);}
   uint8_t cells[32*20*56/2]{};
   uint8_t cell(int px,int y,int pz)const {
@@ -72,7 +77,7 @@ void drawArt(const World&,int detail,Style mode,LineFn,void*);
 
 struct Stats { uint32_t faces=0,segments=0,overflow=0,dropped=0,frames=0; int divisor=0; };
 #if defined(ATLAS_HANDHELD)
-struct HandheldTiming {uint32_t setup,faces,sky,lines,glow,submit;};
+struct HandheldTiming {uint32_t setup,faces,sky,lines,glow,submit,visibility,shade,arches;};
 #endif
 bool initRenderer();
 size_t rendererBytes();
@@ -80,7 +85,7 @@ using Sink=void(*)(void*,int y,int rows,const uint16_t* pixels); // host-endian 
 struct App {
 #if defined(ATLAS_HANDHELD)
   bool handheld=true;
-  uint8_t faceMode=2; // handheld fast path, 0 baseline, 1 corner cache, 2 tuned
+  uint8_t faceMode=3; // handheld fast path, 0 baseline, 1 corner cache, 2 CYD 009.1, 3 Salt Choir
   HandheldTiming timing{};
   bool (*service)()=nullptr; // queue samples only, return true if input is waiting
   void (*flushBand)()=nullptr; // completed band may transfer during the next draw
@@ -89,6 +94,7 @@ struct App {
   World world;
   Style style=Hybrid;
   Quality quality=Auto;
+  uint8_t fx=1,fxMask=15; // off, adaptive, full / fixtures, spray, containment, optics
   uint8_t pack=0; // Classic 008, automatic by area, then the generated packs
   bool landscape=true,menu=false,map=false,journal=false,paused=false,animation=true;
   float sensitivity=1;

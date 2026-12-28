@@ -1,7 +1,8 @@
-"""Pair stock and handheld Tideworks routes. Keep the display untouched.
+"""Compare the reference and accelerated Tideworks paths on a single CYD.
 
 Capture with --port PORT --out private.json, or replay with --read private.json.
-Only status and motion commands are sent. No changes to player settings.
+Keep the display untouched. Only status and motion commands are sent. No
+changes to player settings. Publish only the list of validated measurements.
 """
 import argparse
 from contextlib import closing
@@ -88,7 +89,13 @@ def capture(board):
     return record
 
 
-def report(record):
+def validated(record):
+    # A public receipt omits all live player status, retaining only the
+    # fixed test scene endpoints and the associated measurement fields.
+    if isinstance(record, dict) and record.get('format') == 'atlas-motion-v1':
+        values = record.get('measurements')
+        require(isinstance(values, list) and len(values)==len(ORDER), 'Expected six measurements')
+        return {n:motion(row,n) for n,row in zip(ORDER,values)}
     require(isinstance(record, dict) and isinstance(record.get('runs'), list)
             and len(record['runs']) == len(ORDER), 'Expected six motion records')
     last = status(record.get('before'))
@@ -97,6 +104,11 @@ def report(record):
         require(isinstance(row, dict), 'Invalid motion record')
         last = status(row.get('after'), last)
         runs[n] = motion(row.get('motion'), n)
+    return runs
+
+
+def report(record):
+    runs = validated(record)
     for n in range(0, 6, 2):
         require(runs[n]['end'] == runs[n+1]['end'], 'Paired endpoints differ on ' + ROUTES[n//2])
 
@@ -115,6 +127,7 @@ def report(record):
                       f'{max(times)/1000:7.2f} {detail["gap_us"]/1000:7.2f}',
                       *(f'{t/12000:7.2f}' for t in detail['timing_us']))
     print('Minimum free heap across routes (bytes)', min(v['min_heap'] for v in runs.values()))
+    return list(runs.values())
 
 
 def main():
@@ -123,6 +136,7 @@ def main():
     source.add_argument('--read', type=Path)
     source.add_argument('--port')
     parser.add_argument('--out', type=Path, help='new private result file')
+    parser.add_argument('--receipt', type=Path, help='new measurements-only file, excludes player status')
     args = parser.parse_args()
     if (args.port is None) != (args.out is None):
         parser.error('Use --port with --out, or --read alone')
@@ -134,7 +148,12 @@ def main():
                 record = capture(board)
                 json.dump(record, stream, indent=2)
                 stream.write('\n')
-        report(record)
+        values = report(record)
+        if args.receipt:
+            with args.receipt.open('x', encoding='utf8') as stream:
+                stream.write('{"format":"atlas-motion-v1","measurements":[\n')
+                stream.write(',\n'.join(json.dumps(row) for row in values))
+                stream.write('\n]}\n')
     except (ValueError, OSError, RuntimeError) as exc:
         parser.error(str(exc))
 

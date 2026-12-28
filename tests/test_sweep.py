@@ -199,6 +199,25 @@ class Tests(unittest.TestCase):
             for board in boards:
                 self.assertEqual((board.settings['style'],board.settings['quality']),(2,0))
 
+    def test_motion_receipts(self):
+        from motion import report, validated
+        from contextlib import redirect_stdout
+        files=sorted((Path(__file__).resolve().parents[1]/'docs/evidence').glob('motion-*.json'))
+        self.assertTrue(files)
+        for path in files:
+            record=json.loads(path.read_bytes())
+            self.assertEqual(set(record),{'format','measurements'})
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(report(record),record['measurements'])
+            row=record['measurements'][0]
+            row['contacts']=1
+            with self.assertRaises(ValueError):
+                validated(record)
+            row['contacts']=0
+            row['parts'][1]['timing_us'][0]=10**8
+            with self.assertRaises(ValueError):
+                validated(record)
+
     def test_warm(self):
         b=Fake(8).request('bench')
         us=[1000,*range(1,70)]

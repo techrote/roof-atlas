@@ -1,6 +1,6 @@
 # Roof Atlas 009 · Tideworks on a classic CYD
 
-**Experimental firmware.** The 009 release targets the browser. These optional board builds include the curved arches. The earlier COM9 result came from a different image. Expect slow rendering in dense city views.
+**Experimental firmware.** The 009 release targets the browser. These optional board builds include the curved arches. The [published Hybrid application](https://github.com/techrote/roof-atlas/releases/tag/roof-atlas-009) passed a short touchscreen walk on COM9. Expect slow rendering in dense city views. Later development builds change the renderer and serial handling.
 
 **Choose Hybrid for a first walk.** The three downloads use the same maps, controls and save format. The file name selects the first rendering style. You can change styles from the touchscreen.
 

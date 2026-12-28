@@ -103,7 +103,12 @@ const char* App::hint(int d)const{
   if(unsigned(d)>=Areas)return "";
   const auto& w=world;
   if(w.city){
-    if(w.wing==1)return w.shipActive()?"Top deck / orchard hatch north.":"West lift down. Follow the roots.";
+    if(w.wing==1){
+      if(w.shipActive())return "Orchard open / north on deck 4.";
+      if(w.feet>7)return "Valve on deck 1. Descend west.";
+      if(w.feet>3)return "Follow gold to the west lift.";
+      return "Follow gold along the grate.";
+    }
     if(w.wing==2)return w.shipActive()?"Service lock open below the glass.":"Valve below right of the window.";
     if(w.wing==3)return w.shipActive()?"Cross the new inspection bridge.":"Start the test in fabrication.";
     if(w.feet>11)return "Cross the roof gantry to the west.";
@@ -343,13 +348,31 @@ void App::overlay(int y,int rows,uint16_t* pixels)const{
         t.kind==Switch&&((w.city?int(w.wing?w.shipActive():w.cityPower):w.restored[w.area])&(1u<<t.id))?0x97ac:gold;
       s.rect(left+int(t.pos.x)*size,top+(depth-1-int(t.pos.z))*size,size-1,size-1,mark);
     }
+    if(w.wing==1&&!w.shipActive()&&floor<2){
+      // The keeper's diagram is printed on the maintenance panel.
+      // Leave unexplored cells dark underneath the pipe route.
+      auto pipe=[&](int x,int z){
+        s.rect(left+x*size+size/2-1,top+(55-z)*size+size/2-1,2,2,gold);
+      };
+      if(floor){
+        for(int z=3;z<=9;z++)pipe(15,z);
+        for(int x=6;x<=15;x++)pipe(x,9);
+      }else{
+        for(int z=11;z<=21;z++)pipe(6,z);
+        for(int x=6;x<=15;x++)pipe(x,21);
+        for(int z=21;z<=24;z++)pipe(15,z);
+      }
+      const int X=floor?6:15,Z=floor?10:24;
+      s.rect(left+X*size-1,top+(55-Z)*size-1,size+2,size+2,floor?cyan:gold);
+    }
     const int px=left+int(w.x*size),py=top+int((depth-w.z)*size);
     s.rect(px-2,py-2,5,5,white);
     for(int i=0;i<8;i++)s.rect(px+int(i*std::sin(w.yaw)),py-int(i*std::cos(w.yaw)),2,2,white);
     char summary[48];
     if(w.city){
       constexpr const char* levels[]={"PUMPS","STREET","VIADUCT","ROOFS"};
-      if(w.wing)std::snprintf(summary,sizeof summary,"DECK %d / %s / TAP TO RETURN",floor+1,w.shipActive()?"ONLINE":"IDLE");
+      if(w.wing==1&&!w.shipActive())std::snprintf(summary,sizeof summary,"%s",hint(0));
+      else if(w.wing)std::snprintf(summary,sizeof summary,"DECK %d / %s / TAP TO RETURN",floor+1,w.shipActive()?"ONLINE":"IDLE");
       else std::snprintf(summary,sizeof summary,"%s / %d OF 3 LOGS / TAP TO RETURN",levels[floor],countBits(w.cityNotes));
     }else
     std::snprintf(summary,sizeof summary,"%s / ARCHIVES %d OF 2 / TAP TO RETURN",floor==2?"ROOF":floor?"UPPER":"LOWER",

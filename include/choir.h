@@ -37,7 +37,7 @@ inline void fittings(Trim& d,int fx){
           }
         }
       }
-    }else if(t.kind==Switch){
+    }else if(t.kind==Switch&&w.wing!=1){
       for(int j=0;j<12;j++){
         auto rim=[&](int k){return Vec{x+.49f*std::cos(k*.523599f),y+1.1f+.49f*std::sin(k*.523599f),z};};
         d.line(rim(j),rim(j+1),d.active?Aqua:Amber,14,3);
@@ -47,6 +47,26 @@ inline void fittings(Trim& d,int fx){
   }
   if(!w.wing)return;
   if(w.wing==1){
+    // Follow the brass supply pipe to the root valve. The inlaid
+    // chevrons disappear once the line is pressurised.
+    if(!d.active&&w.feet<=5){
+      auto arrow=[&](float x,float y,float z,float dx,float dz){
+        if(!d.visible({x,y,z},.7f,13))return;
+        for(float s:{-.31f,.31f}){
+          d.line({x+s*dz-.2f*dx,y+.025f,z-s*dx-.2f*dz},
+                 {x+.21f*dx,y+.025f,z+.21f*dz},Gold,12,2);
+        }
+      };
+      if(w.feet>3){
+        for(int i=0;i<4;i++)arrow(15.5f,5,4.2f+i*1.48f,0,1);
+        for(int i=0;i<5;i++)arrow(14.4f-i*1.65f,5,9.4f,-1,0);
+      }else{
+        for(int i=0;i<6;i++)arrow(6.5f,1,11.9f+i*1.6f,0,1);
+        for(int i=0;i<6;i++)arrow(6.85f+i*1.55f,1,21.5f,1,0);
+        arrow(15.5f,1,22.6f,0,1);
+        arrow(15.5f,1,23.7f,0,1);
+      }
+    }
     growDetail(d);
     if(fx&2)for(int k=0;k<(d.active?8:4);k++){
       const float y=k+5.f,z=15.96f+2*k;

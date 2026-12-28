@@ -19,11 +19,15 @@ WINGS = (
     (1, 'Grow Ladder · Terraces',
      'The root valve feeds the upper four steps of the cascade. '
      'It also lifts the shutter behind the hanging fruit, opening a passage to the Instrument Wells.', (
-         ('cascade', 'Eight steps to the lily pool', (12.6, 5, 9.5, .31, .2), True),
+         ('cascade', 'Eight steps to the lily pool', (15.5, 5, 4.3, 0, .19), True),
          ('roots', 'Valve among the mushroom beds', (13.75, 1, 19.5, .27, .03), False),
          ('collapse', 'Dry arcade beneath the greenhouse', (23.7, 5, 16, .23, -.01), False),
          ('orchids', 'The vaulted orchid aisle', (25, 9, 15, 0, .19), True),
          ('orchard', 'Looking back through the orchard', (15.5, 13, 40, 3.14, .05), True),
+         ('figs', 'Under the strangler figs', (15.5, 5, 6.5, -.7, .16), False),
+         ('gills', 'Taking the freight lift below the pool', (6.5, 1, 10.5, 1.57, .04), False),
+         ('steps', 'New growth on the terraces', (15.5, 5, 9.5, 0, .22), True),
+         ('sluice', 'Pressure returns to the root beds', (15.5, 1, 21, 0, 0), True),
      )),
     (2, 'Greenglass Annex · Containment Decks',
      'The dry dock runs beneath the containment window. '
@@ -99,9 +103,10 @@ def main():
                 f'| {images[0]} | {description} |', '',
                 '| At rest | Running |', '|---|---|',
             ])
-            for i in (1, 2):
-                md.append(f"| {images[i]}<br>{group[i]['title']} | "
-                          f"{images[i + 2]}<br>{group[i + 2]['title']} |")
+            for i in range(1, len(group), 4):
+                for j in (i, i + 1):
+                    md.append(f"| {images[j]}<br>{group[j]['title']} | "
+                              f"{images[j + 2]}<br>{group[j + 2]['title']} |")
             md.append('')
     if len({r['sha256'] for r in records}) != len(records):
         raise ValueError('Duplicate gallery images')

@@ -258,6 +258,7 @@ void dispatch() {
 bool selectBuffer(bool small) {
   const auto caps=MALLOC_CAP_DMA|MALLOC_CAP_INTERNAL;
   if (dma && forcedSmall==small && (small || dmaCapacity==BandPixels)) return true;
+  atlas::releaseFittings();
   uint16_t* next=nullptr;
   int capacity=BandPixels;
   if (!small) next=static_cast<uint16_t*>(heap_caps_malloc(BandPixels*2,caps));
@@ -352,6 +353,7 @@ struct Benchmark {
   } parts[2]{};
   uint32_t lowHeap=0;
   void start(int choice=-1,int faceMode=-1) {
+    atlas::releaseFittings();
     auto* test=new(std::nothrow) atlas::App;
     if (!test) { Serial.println("ERR memory"); return; }
     probe=choice;
@@ -530,7 +532,7 @@ void command(const char* cmd) {
   }
   const size_t n=std::strlen(cmd);
   const int arg=n?cmd[n-1]-'0':-1;
-  if ((n==8 || (n==10 && cmd[8]==' ' && arg>=0 && arg<=3)) &&
+  if ((n==8 || (n==10 && cmd[8]==' ' && arg>=0 && arg<=4)) &&
       !strncmp(cmd,"motion ",7) && cmd[7]>='0' && cmd[7]<='9') {
     if (visit.player || journal.pending || app->world.climbing || app->held ||
         last.down || count || app->menu || app->journal || app->map || app->paused)
@@ -538,7 +540,16 @@ void command(const char* cmd) {
     else bench.start(cmd[7]-'0',n==10?arg:-1);
     return;
   }
-  if (!strcmp(cmd,"board")) {
+  if (!strcmp(cmd,"wheel")) {
+    // Park for touch testing without operating the valve or writing a save.
+    auto& w=app->world;
+    if(w.wing!=1||journal.pending||w.climbing||app->held||last.down||count||
+       app->menu||app->map||app->journal||app->paused||!w.stand(15.5f,1,21.5f)){
+      Serial.println("ERR start on Grow Ladder");return;
+    }
+    fence();w.x=15.5f;w.feet=1;w.z=21.5f;w.speed=w.yaw=w.pitch=0;w.checkpoint();
+    app->idle=0;lastUs=micros();
+  } else if (!strcmp(cmd,"board")) {
     if(visit.player||journal.pending||app->world.city||!app->world.cityTrip()){
       Serial.println("ERR leave current visit");return;
     }

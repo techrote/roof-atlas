@@ -80,12 +80,13 @@ struct Stats { uint32_t faces=0,segments=0,overflow=0,dropped=0,frames=0; int di
 struct HandheldTiming {uint32_t setup,faces,sky,lines,glow,submit,visibility,shade,arches;};
 #endif
 bool initRenderer();
+void releaseFittings();
 size_t rendererBytes();
 using Sink=void(*)(void*,int y,int rows,const uint16_t* pixels); // host-endian RGB565, full-width, synchronous
 struct App {
 #if defined(ATLAS_HANDHELD)
   bool handheld=true;
-  uint8_t faceMode=3; // handheld fast path, 0 baseline, 1 corner cache, 2 CYD 009.1, 3 Salt Choir
+  uint8_t faceMode=4; // handheld fast path, 0 baseline, 1 corner cache, 2 CYD 009.1, 3 Salt Choir, 4 early arch depth
   HandheldTiming timing{};
   bool (*service)()=nullptr; // queue samples only, return true if input is waiting
   void (*flushBand)()=nullptr; // completed band may transfer during the next draw

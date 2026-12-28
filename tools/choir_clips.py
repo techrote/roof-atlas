@@ -22,7 +22,7 @@ SHOTS = (
     ('grow-ladder', [
         ((15.5, 5, 4.5, 0, .12), False, ride(45, 1, look=.065) + ride(14, turn=.22)),
         ((15.5, 1, 20, 0, -.04), False, approach(4.4)),
-        ((12.6, 5, 9.5, .31, .2), True, ride(38, turn=-.05, side=.45, look=.09)),
+        ((14.6, 5, 8.5, .13, .15), True, ride(38, turn=-.05, side=.45, look=.09)),
         ((15.5, 13, 40, 3.14, .05), True, ride(30, .55, look=-.22)),
     ]),
     ('greenglass', [

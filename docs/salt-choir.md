@@ -8,13 +8,19 @@ Board the ship from Tideworks. Walk north along Flood Street and use the middle 
 | Greenglass Annex | Follow the stranded pressure sphere to the right side of the octagonal window | Equalise pressure on the lower deck to open the central bulkhead and quay shortcut. |
 | Instrument Wells | Look between the divided bridge ends and descend to the copper presses | Ignition spins the suspended prototype and connects the inspection bridge. |
 
+### Finding the water wheel
+
+From the first hatch, follow the floor chevrons forward, then left just before the pool. Tap at the cyan lift. At the bottom, turn left and stay on the grated run. The arrows turn right under the roots and then left toward the orange wheel. When **PRIME IRRIGATION** appears, tap once. The wheel and lights change colour and the arrows disappear. Return to the falls and ride up to the orchard to see what opened. The deck map also marks the dry pipe.
+
+The large fig crowns, hanging roots, orchids, heliconia and bracket fungi are assembled from [canopy](../include/canopy.h) and [root](../include/roots.h) parts. The stepped water and the brass artery share the same structure as the original ship. For a short touch check, send `board` at the expedition and `wheel` once aboard. This parks the player three steps from the valve. It neither operates the mechanism nor saves.
+
 The three systems persist separately per seed. The expedition record remains 128 bytes. Position on the ship, map fog, power and logs in Tideworks last only for this visit or session. Reopening restores the expedition checkpoint. In the browser, 010 reads prior saves and writes only its own keys. On the CYD the watch record is separate from the existing two-slot expedition journal.
 
 Build the standalone evaluator using an activated Emscripten SDK and `python tools/build_web.py`. Open `dist/web/index.html#salt-choir`. See the [board guide](CYD-010.md) for installation and recovery. Firmware is experimental.
 
 ## Watch the district
 
-[Grow Ladder](salt-choir/grow-ladder.mp4) · [Greenglass Annex](salt-choir/greenglass.mp4) · [Instrument Wells](salt-choir/instrument-wells.mp4) · [15 stills and camera settings](salt-choir/README.md)
+[Grow Ladder](salt-choir/grow-ladder.mp4) · [Greenglass Annex](salt-choir/greenglass.mp4) · [Instrument Wells](salt-choir/instrument-wells.mp4) · [19 stills and camera settings](salt-choir/README.md)
 
 The three short films cut between real walking views and the action that changes each wing. The [continuous walk](salt-choir/walk.mp4) follows a single player for 27,732 simulation ticks with 14 lift rides and eight crossings. It starts on Flood Street and ends at the original expedition. Travel plays at 8× and turns and lifts at 4×, with short holds at interactions. These are native renders. None is a camera recording of a CYD.
 

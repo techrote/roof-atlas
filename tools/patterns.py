@@ -625,8 +625,25 @@ def laminate(x, y, seed):
 
 @_tile
 def frond(x, y, seed):
-    u=abs(x%16-8)
-    return 14 if u == 0 else (12 if (y+u) % 8 < 3 else 4) + _grain(x,y,seed)
+    # A broken bed edge with overlapping, lobed epiphytes anchored
+    # to wet bark. Tips catch light, the underside stays in shadow.
+    wet = _cloud(x, y, seed, 8)
+    base = 3 + wet // 8 + _grain(x, y, seed)
+    for cx, cy, h, side in ((3, 31, 13, -1), (24, 17, 16, 1), (6, 10, 12, 1),
+                            (14, 26, 17, 1), (29, 25, 11, -1), (14, 3, 12, -1)):
+        v = (cy - y) & 31
+        if v >= h:
+            continue
+        u = _delta(x, cx + side * v // 3 + _wave(2*v)//9)
+        if abs(u) > min(v + 1, h - v, 6) - ((v+abs(u)) % 4 == 0):
+            continue
+        if not u:
+            base = 15
+        elif v == h - 1 or (v - abs(u)//2) % 5 == 0:
+            base = 3
+        else:
+            base = (13 if u < 0 else 9) - (v*4//h) + _grain(x,y,seed)
+    return base
 
 
 PATTERNS = {fn.__name__: fn for fn in (

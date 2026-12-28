@@ -53,7 +53,7 @@ void flushed(){
 bool pressAfterBand(){++polls;return flushes>0;}
 
 void bandPreemption(Frame& live,Frame& reference){
-  App a;a.init(Hybrid);a.pack=1;a.faceMode=3;
+  App a;a.init(Hybrid);a.pack=1;a.faceMode=4;
   assert(a.world.cityTrip());
   panel=&live;
   auto full=[&](Quality quality,int rows){
@@ -114,7 +114,7 @@ void motionRoutes(Frame& reference){
   // Keep the handheld renderer warm for a complete route. Alternating
   // players after each draw would invalidate its visibility history.
   std::vector<Frame> captured(24);
-  for(uint8_t mode=0;mode<=3;mode++)for(int route=0;route<3;++route){
+  for(uint8_t mode=0;mode<=4;mode++)for(int route=0;route<3;++route){
     App fast,base;
     for(App* a:{&fast,&base}){
       const bool optimized=a==&fast;
@@ -146,7 +146,7 @@ void motionRoutes(Frame& reference){
 
 void transitions(Frame& reference){
   std::vector<Frame> captured(24);
-  for(int route:{3,4})for(int mode:{2,3}){
+  for(int route:{3,4})for(int mode:{2,3,4}){
     App fast,base;
     for(App* a:{&fast,&base}){
       const bool optimized=a==&fast;
@@ -178,7 +178,7 @@ void transitions(Frame& reference){
 }
 
 int main(){
-  App a;a.init();a.service=sample;a.faceMode=3;
+  App a;a.init();a.service=sample;a.faceMode=4;
   static Frame reference,live;
   unsigned compared=0;
   auto compare=[&](){
@@ -246,5 +246,5 @@ int main(){
   transitions(reference);
   bandPreemption(live,reference);
   std::printf("%u handheld frame groups identical, %zu workspace bytes\n",compared,rendererBytes());
-  std::puts("72 motion frames identical in modes 0 to 3, 48 lift/hatch frames in modes 2 and 3");
+  std::puts("72 motion frames identical in modes 0 to 4, 48 lift/hatch frames in modes 2 to 4");
 }

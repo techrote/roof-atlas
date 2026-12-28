@@ -115,7 +115,7 @@
         "Glass":  {"pattern": "laminate", "color": "#497785", "repeat": 2, "contrast": 7},
         "Path":   {"pattern": "grate",    "color": "#818387", "repeat": 1, "contrast": 7},
         "Dark":   {"pattern": "channel",  "color": "#1D2028", "repeat": 2, "contrast": 8},
-        "Moss":   {"pattern": "frond",    "color": "#79A636", "repeat": 1, "contrast": 8}
+        "Moss":   {"pattern": "frond",    "color": "#567F33", "repeat": 2, "contrast": 8}
       }
     }
   ]

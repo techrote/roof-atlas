@@ -1,5 +1,7 @@
 #pragma once
 #include "ship.h"
+#include "roots.h"
+#include "canopy.h"
 
 namespace atlas {
 // Grow Ladder. The central flume is also a section through the four decks.
@@ -259,13 +261,6 @@ inline void grow(Ship& b) {
 }
 
 namespace glasshouse {
-inline Vec v(Vec p,float x,float y,float z){return {p.x+x,p.y+y,p.z+z};}
-inline Vec rim(Vec p,int j,float radius,float h){
-  static constexpr float cosine[]={1,.924f,.707f,.383f,0,-.383f,-.707f,-.924f,
-    -1,-.924f,-.707f,-.383f,0,.383f,.707f,.924f};
-  return v(p,radius*cosine[j&15],h,radius*cosine[(j-4)&15]);
-}
-
 // The leaf blades spread in the horizontal plane. Each one bends from its
 // root to a broad shoulder before falling away to an asymmetric point.
 inline void leaves(Trim& d,Vec p,float r,int seed,int count,bool rush=false){
@@ -337,27 +332,18 @@ inline void gallery(Trim& d){
   for(int i=0;i<8;++i) {
     int sign=i%2?1:-1;
     Vec p{25+2.5f*sign,10,16+6.f*(i/2)};
-    if(!d.near(p,18))continue;
-    leaves(d,p,1.17f,i,d.detail?6:4);
-    Vec elbow=v(p,-sign*.25f,1.28f,0),tip=v(p,-sign*.83f,1.75f,.47f);
-    d.line(p,elbow,Lime,9,2);d.line(elbow,tip,Lime,8);
-    bloom(d,tip,.47f,(i%3)==1);
-    if(d.detail&&d.near(p,10)){
-      bloom(d,elbow,.34f,(i%3)==1);
-      Vec low=v(p,.41f*sign,.83f,-.44f);
-      d.line(p,low,Lime,7);
-      bloom(d,low,.35f,(i%3)!=1);
-    }
+    if(!d.visible(p,2.5f,d.w.feet<7?7.f:12.f))continue;
+    orchidBed(d,p,sign,i);
   }
   for(int z:{16,22,28,34}){
     d.line({21,12.83f,float(z)},{29,12.83f,float(z)},Amber,8);
-    if(d.near({25,12,float(z)},16)){
+    if(d.visible({25,12,float(z)},4.2f,d.w.feet<7?7.f:10.f)){
       tassels(d,{21.43f,12.84f,float(z)},.73f,6,false);
       tassels(d,{26.71f,12.84f,float(z)},.8f,6,false);
     }
   }
   // The wrecked bay below. Broken slope, a hanging truss and dry seed stalks.
-  if(d.w.feet>7||!d.near({24,6,23},13))return;
+  if(d.w.feet>7||!d.visible({24,6,23},8,6))return;
   d.quad({20,7.93f,18},{23,5.92f,21},{23,5.92f,22},{20,7.93f,20},0x834f37);
   d.quad({27,7.95f,29},{28,7.95f,29},{28,6.85f,26},{27,6.85f,26},0x67473a);
   for(int j=0;j<4;++j) {
@@ -400,40 +386,7 @@ inline void gallery(Trim& d){
   }
 }
 
-// Chestnut caps have a separate underside. The bright rings are the edge
-// of the gills and remain visible from the adjacent lower path.
-inline void fungus(Trim& d,Vec p,float h,int family){
-  static constexpr unsigned bright[]={0x59dfd1,0xff9649,0xd399ff,0xf4ca8a};
-  static constexpr unsigned shade[]={0x237a87,0xba4028,0x785195,0xb38357};
-  Vec c=v(p,.1f*h,.76f*h,0),crown=v(c,0,.27f*h,0);
-  for(int i=0;i<2;++i){
-    d.quad(rim(p,i*4,.115f*h,0),rim(c,i*4,.058f*h,0),
-           rim(c,i*4+8,.058f*h,0),rim(p,i*4+8,.115f*h,0),0xd7b992);
-  }
-  const int step=d.detail&&d.near(p,8)?2:4;
-  for(int j=0;j<16;j+=step){
-    Vec a=rim(c,j,h*.56f,0),b=rim(c,j+step,h*.56f,0);
-    d.tri(a,b,crown,j>=8?bright[family]:shade[family]);
-    d.tri(a,b,c,shade[family]);
-    d.line(a,b,family==0?Aqua:family==2?Violet:Amber,9);
-    if(d.detail==2)d.line(a,c,Gold,6);
-  }
-}
-
 inline void hollows(Trim& d) {
-  // Fruiting colonies grow from the sides of the service route.
-  static constexpr int sites[][3]={{4,11,0},{10,11,2},{4,16,1},{10,16,0},
-    {4,23,2},{10,23,3},{13,16,0},{18,16,1},{12,28,1},{19,28,2},{24,18,3},
-    {12,23,1},{18,23,2}};
-  for(const auto& t:sites){
-    Vec p{t[0]+.04f,2,t[1]+.78f};
-    if(!d.near(p,14))continue;
-    fungus(d,p,1.23f,t[2]);
-    if(d.detail&&d.near(p,9)){
-      fungus(d,v(p,.61f,0,.47f),.73f,t[2]);
-      fungus(d,v(p,-.27f,0,-.49f),.55f,t[2]);
-    }
-  }
   // Tapered roots follow wall buttresses up and curl against the ceiling.
   for(int x:{8,11,20,23}){
     Vec p{x+.5f,2,(x==8||x==23)?18.5f:28.5f};
@@ -509,6 +462,7 @@ inline void orchard(Trim& d){
   }
   for(int x:{6,11,19}) {
     Vec p{x+.61f,16.52f,34.11f};
+    if(!d.visible({p.x,13,33},5,d.w.feet<7?8.f:13.f))continue;
     leaves(d,p,2.f,x,d.detail?9:6);
     for(int j=0;j<8;++j) {
       Vec branch=rim(p,2*j,1.38f,0);
@@ -529,6 +483,7 @@ inline void orchard(Trim& d){
   // lower silhouette under the sails without crossing the footpath.
   if(d.w.feet>10&&d.near({14,15,34},14))for(int x:{9,13,18})for(int z:{31,36}){
     Vec p{x+.23f,15.46f+(x+z)%3*.23f,z+.5f};
+    if(!d.visible(p,1.6f,10))continue;
     for(int j=0;j<4;++j){
       Vec a=rim(p,j*4,.41f,.28f),b=rim(p,j*4+4,.41f,.28f);
       d.tri(p,a,b,j%2?0xcb6e35:0x9f4931);
@@ -559,7 +514,7 @@ inline void pools(Trim& d){
       d.line({x,y-.95f,z-.18f},{x+.45f,y-.95f,z-.12f},Ice,12,2);
     }
   }
-  if(d.near({15,5,12},14))for(int i=0;i<6;++i){
+  if(d.visible({15,5,12},4,8))for(int i=0;i<6;++i){
     Vec p{(i%2?17.9f:13.24f)+.26f*(i/2),5.05f,9.76f+1.55f*(i/2)};
     for(int k=0;k<4;++k) {
       d.quad(p,rim(p,k*4,.55f,.01f),rim(p,k*4+2,.59f,.04f),rim(p,k*4+4,.55f,.01f),
@@ -567,32 +522,12 @@ inline void pools(Trim& d){
     }
     if(i%3)bloom(d,p,.36f,i==1);
   }
-  for(int x:{10,21})for(int z:{11,16}){
-    Vec p{float(x),6,z+.4f};
-    if(!d.near(p,17))continue;
-    leaves(d,p,1.43f,x+z,d.detail?9:5,(z==16)!=(x==10));
-    if(d.detail)leaves(d,v(p,.52f,0,.8f),.92f,z,5,true);
-  }
-  if(d.near({15,6,13},14))for(int x:{12,18})leaves(d,{x+.5f,6,13},1.12f,x,7,true);
-  for(int z=13;z<=34;z+=7) {
-    Vec p{7.74f,10,z+1.f};
-    if(!d.near(p,17))continue;
-    leaves(d,p,1.32f,z,7,true);
-    leaves(d,{4.5f,10,z+1.4f},1.2f,z,6);
-    leaves(d,{9.3f,7,z+2.5f},1.17f,z+3,6);
-  }
-  // Split leaf palm rooted in the upper lip of the pond.
-  Vec base{17.58f,8,20.74f},p{18.57f,11.36f,20.24f};
-  d.quad(v(base,-.26f,0,0),v(p,-.16f,0,0),v(p,.16f,0,0),v(base,.32f,0,0),0x92603b);
-  d.quad(v(base,0,0,-.3f),v(p,0,0,-.2f),v(p,0,0,.16f),v(base,0,0,.27f),0x623e2b);
-  for(int i=0;i<9;++i) {
-    int a=i*7;
-    float h=.66f+.27f*(i%4);
-    Vec mid=rim(p,a,1.46f,h),tip=rim(p,a,2.89f,h-1.75f);
-    Vec l=rim(mid,a+4,.4f,0),r=rim(mid,a-4,.4f,0);
-    d.quad(p,l,mid,r,i%2?0x3c975b:0x81b84b);
-    d.quad(mid,l,tip,r,i%2?0x316e58:0x428749);
-    d.line(p,mid,Lime,6);d.line(mid,tip,Lime,5);
+  // Bulrush stands occupy the flooded lower edge, beneath the figs.
+  for(int x:{10,21}){
+    Vec p{float(x),6,16.4f};
+    if(!d.visible(p,2,9))continue;
+    leaves(d,p,1.38f,x,d.detail?9:6,true);
+    rosette(d,v(p,.42f,0,.74f),1.27f,x+1,6);
   }
 }
 
@@ -601,12 +536,15 @@ inline void falls(Trim& d) {
   // share vertices so the path stays continuous from a grazing view.
   for(int k=0;k<(d.active?8:4);++k){
     const float z=16+2.f*k,h=6.f+k;
+    if(!d.visible({15.5f,h,z+.9f},2.25f,27))continue;
     d.quad({14,h+.02f,z},{17,h+.02f,z},{17,h+.02f,z+2},{14,h+.02f,z+2},0x376e77);
-    for(int i=0;i<6;++i){
+    const int step=d.near({15.5f,h,z},14)?1:2;
+    for(int i=0;i<6;i+=step){
       float x=14+.5f*i;
+      float width=.5f*step;
       Vec a{x,h+.02f,z},c{x,h-.18f,z-.16f},e{x,h-.98f,z-.33f};
-      d.quad(a,v(a,.5f,0,0),v(c,.5f,0,0),c,i%2?0x93e2d6:0x72c4bf);
-      d.quad(c,v(c,.5f,0,0),v(e,.5f,0,0),e,
+      d.quad(a,v(a,width,0,0),v(c,width,0,0),c,i%2?0x93e2d6:0x72c4bf);
+      d.quad(c,v(c,width,0,0),v(e,width,0,0),e,
              (i+k)%3==0?0x43959f:(i+k)%3==1?0x57acb3:0x66b9bd);
       if((i+k)%2==1)d.line(c,e,Ice,6);
     }
@@ -628,7 +566,7 @@ inline void falls(Trim& d) {
 inline void nursery(Trim& d){
   // Brushes, terracotta pots and propagating trays on the keepers' benches.
   for(int z:{6,45})for(int x:{6,24}){
-    if(!d.near({float(x),6,float(z)},15))continue;
+    if(!d.visible({x+1.f,6,float(z)},2,8))continue;
     for(int k=0;k<3;++k) {
       Vec a{x+.76f*k,6,z+.45f};
       for(int j=0;j<4;++j){
@@ -641,10 +579,11 @@ inline void nursery(Trim& d){
     for(int j=0;j<8;++j)d.line(v(a,j*.35f,0,0),v(a,.35f*j+.16f,.47f,0),Lime,7);
   }
   // Wisteria shelters the keeper's north basin below the seed vault.
-  if(!d.near({15.5f,8,40},14))return;
+  if(!d.visible({15.5f,8,40},5,12))return;
   Vec p{15.5f,8.24f,40.5f};
   for(int j=0;j<8;++j){
     Vec a=rim(p,2*j,1.17f,.52f),c=rim(p,2*j,3.06f,.17f+(j%3)*.47f);
+    if(!d.visible(c,2,11))continue;
     d.tri(v(p,0,-1.2f,0),a,c,0x7a422e);
     leaves(d,c,1.37f,j,6);
     if(d.detail)tassels(d,v(c,-.58f,0,0),1.1f,4,true);
@@ -668,10 +607,16 @@ inline void rail(Trim& d,float x,float h,float z,int n,bool along){
 
 inline void growDetail(Trim& d) {
   using namespace glasshouse;
-  if(d.w.feet<3){hollows(d);return;}
+  if(d.w.feet<3){hollows(d);rootGarden(d);return;}
+  if(d.visible({15,8,11},10,13))courtyard(d);
+  if(d.visible({15,9,23},9,14))flume(d);
+  if(d.visible({7,9,25},13,11))westBeds(d);
+  if(d.visible({25,8,26},14,12))eastBeds(d);
+  if(d.visible({13,14,35},9,12))orchardTrees(d);
+  if(d.visible({15,8,44},10,11))northGrove(d);
   if(d.near({15,8,16},26)){pools(d);falls(d);}
-  if(d.near({25,10,26},27))gallery(d);
-  if(d.near({13,14,35},23))orchard(d);
+  if(d.visible({25,10,26},13,14))gallery(d);
+  if(d.visible({13,14,35},9,14))orchard(d);
   nursery(d);
   rail(d,8.9f,9,13,6,true);rail(d,11.9f,9,25,8,true);
   rail(d,20.1f,9,14,8,true);rail(d,20.1f,9,24,10,true);

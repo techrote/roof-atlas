@@ -145,6 +145,19 @@ struct Renderer {
   Vec eye;
 #if defined(ATLAS_HANDHELD)
   const bool fast=a.handheld && w.city;
+  const bool earlySteel=fast && !w.wing && a.faceMode>=4;
+  // Spare depth entries at the smaller sampling tiers can carry clipped
+  // steel plates between strips. Never allocate a second depth strip.
+  struct Plate {
+    uint16_t lo,hi,color;
+    uint8_t n,flange,underside;
+    float seam;
+    Point poly[6];
+  };
+  static constexpr int MaxPlates=84,PlateWords=sizeof(Plate)/sizeof(uint16_t);
+  static_assert(MaxFaces<0x4000 && sizeof(Plate)==PlateWords*sizeof(uint16_t));
+  uint16_t* steelCache=nullptr;
+  int plateCount=0;
   unsigned hidden=0;
   bool overlap=false;
   int firstNew=0;
@@ -232,6 +245,9 @@ struct Renderer {
     };
     auto* mask=m.glow;
     for(int layer=0;layer<=w.extent(axis);layer++){
+#if defined(ATLAS_HANDHELD)
+      if(!(layer&7))service();
+#endif
       for(int j=0;j<H;j++)for(int i=0;i<W;i++){
         int l=material(layer-1,i,j),r=material(layer,i,j);
         mask[j*W+i]=uint8_t((!l==!r)?0:(l?l:16+r));
@@ -287,8 +303,19 @@ struct Renderer {
                   18+(15-d)*3+c.b*shine/256);
           if(w.wing){
             const int lum=(axis==1?240:axis==0?165:212)*(d+5)/20;
-            int k=a.style==Neon?lum/2:lum;
-            col=rgb(3+c.r*k/256,5+c.g*k/256,9+c.b*k/256);
+            int gain=a.style==Neon?lum/2:lum;
+            col=rgb(3+c.r*gain/256,5+c.g*gain/256,9+c.b*gain/256);
+            if(w.wing==1&&a.pack==1&&a.style!=Neon){
+              // Wet bark and shaded leaf backs. Give the upper half of
+              // the relief ramp to sunlit new leaves and exposed stems.
+              if(mat==Moss){
+                int tip=std::max(0,d-9);
+                col=rgb(6+d+tip*tip*3,17+4*d+tip*tip*3,14+d*2+tip*2);
+              }
+              if(mat==Rock)col=rgb(11+gain/5,15+gain/4,15+gain/6);
+              if(mat==Tile)col=rgb(5+gain*7/12,9+gain*5/8,9+gain/2);
+              if(mat==Glass)col=rgb(3+gain/9,17+gain*2/5,18+gain*3/8);
+            }
             if(w.wing==2&&mat==Moss)col=rgb(50+d*7,88+d*9,5+d);
           }else if(mat==Moss)col=rgb(70+d*16,40+d*11,22+d*5);
           if(mat==Power)col=light(Aqua,155+d*6);
@@ -554,17 +581,29 @@ struct Renderer {
   }
 #if defined(ATLAS_HANDHELD)
   // Store one visibility bit per strip and face in the object representation
-  // of unused face slots. A larger future mesh falls back to the band scan.
+  // of unused face slots. Very dense decks can borrow another 5824 bytes
+  // while aboard. If unavailable, preserve exact depth with a band scan.
   // A stationary view may retain only depth winners. Art, texture selection
   // and style do not affect opaque voxel depth. Mesh rebuild invalidates it.
   void prepare(int step){
     if(fast&&a.faceMode)basis();
     if(fast&&a.faceMode>=3)hidden=m.deck.hidden(eye);
     overlap=fast&&a.faceMode>=3 && (step+8)*width<=Band*Span;
+    if(earlySteel && (step+4)*width+MaxPlates*PlateWords<=Band*Span)
+      steelCache=m.depth+(step+4)*width;
     stride=(m.faceCount+7)/8;
     const size_t occupied=m.faceCount*sizeof(Face),bytes=stride*((height+step-1)/step);
-    if(!fast||!m.complete||!stride||occupied+bytes>sizeof m.faces){m.resident=false;return;}
-    bins=reinterpret_cast<uint8_t*>(&m.faces)+occupied;
+    if(!fast||!m.complete||!stride){m.resident=false;return;}
+    if(occupied+bytes<=sizeof m.faces){
+      bins=reinterpret_cast<uint8_t*>(&m.faces)+occupied;
+    }else{
+      if(w.wing&&!stamps.masks){
+        m.resident=false;
+        stamps.masks=new(std::nothrow) uint8_t[14*((MaxFaces+7)/8)];
+      }
+      if(!w.wing||!stamps.masks){m.resident=false;return;}
+      bins=stamps.masks;
+    }
     cached=m.resident && m.previous.x==eye.x && m.previous.y==eye.y && m.previous.z==eye.z
       && m.yaw==w.yaw && m.pitch==w.pitch && m.width==width && m.divisor==div
       && m.style==a.style && m.pack==a.pack && m.faceMode==a.faceMode;
@@ -611,11 +650,21 @@ struct Renderer {
     if(winners)std::memset(winners,0,stride);
     const float invF=1.f/f,origin[]={eye.x,eye.y,eye.z};
     for(int y=firstNew;y<end;y++){
+      if(!(y&7))service();
       const float up=(cy-y-.5f)*invF,forward=cp-up*sp;
       int x=0,j=(y-first)*width;
       while(x<width){
         if(!m.depth[j]){x++;j++;continue;}
         const int id=m.color[j]&0x7fff;
+        // The steel pass can resolve an opaque pixel before the expensive
+        // voxel shader. Bit 14 can't be a face index. Restore its true RGB
+        // high byte from the glow lane, which remains black for solid steel.
+        if constexpr(tuned){
+          if(id&0x4000){
+            m.color[j]=uint16_t((m.glow[j]<<8)|(id&255));m.glow[j]=0;
+            x++;j++;continue;
+          }
+        }
         if(winners)winners[id>>3]|=uint8_t(1u<<(id&7));
         const Face& g=m.faces[id];
         const int axis=g.planeAxis>>6,mat=g.mat&15;
@@ -731,7 +780,7 @@ struct Renderer {
   void plate(Vec A,Vec B,Vec C,Vec D,uint16_t color,bool flange=false){
     Point p[]={camera(A),camera(B),camera(C),camera(D)},poly[6];
     int n=0;
-    float top=float(end),bottom=float(first);
+    float top=float(height),bottom=0;
     for(int i=0;i<4;i++){
       const Point s=p[i],t=p[(i+1)&3];
       if(s.q>=Near)poly[n++]=project(s);
@@ -740,10 +789,37 @@ struct Renderer {
     for(int i=0;i<n;i++){
       top=std::min(top,poly[i].y);bottom=std::max(bottom,poly[i].y);
     }
-    const int y0=std::max(first,int(std::ceil(top))),y1=std::min(end,int(std::ceil(bottom)));
+#if defined(ATLAS_HANDHELD)
+    if(earlySteel){
+      bool left=true,right=true;
+      for(int i=0;i<n;i++){
+        left&=poly[i].x<-.5f;
+        right&=poly[i].x>float(width);
+      }
+      if(left||right)return;
+    }
+    if(steelCache){
+      const int lo=std::max(0,int(std::ceil(top))),hi=std::min(height,int(std::ceil(bottom)));
+      if(lo>=hi)return;
+      if(hi>end){
+        Plate s{};
+        s.lo=uint16_t(lo);s.hi=uint16_t(hi);s.color=color;s.n=uint8_t(n);
+        s.flange=flange;s.underside=A.z!=D.z;s.seam=B.x;
+        std::copy_n(poly,n,s.poly);
+        std::memcpy(steelCache+PlateWords*plateCount++,&s,sizeof s);
+      }
+    }
+#endif
+    cover(poly,n,int(std::ceil(top)),int(std::ceil(bottom)),B.x,flange,A.z!=D.z,color);
+  }
+  void cover(const Point* poly,int n,int lo,int hi,float seam,bool flange,bool underside,uint16_t color){
+#if defined(ATLAS_HANDHELD)
+    const int y0=std::max(earlySteel?firstNew:first,lo),y1=std::min(end,hi);
+#else
+    const int y0=std::max(first,lo),y1=std::min(end,hi);
+#endif
     if(y0>=y1)return;
     const auto* rib=flange?nullptr:surface(Rib);
-    const bool underside=A.z!=D.z;
     const float invF=1.f/f;
     for(int y=y0;y<y1;y++){
       float l=1e8f,r=-1e8f,ql=0,qr=0;
@@ -755,7 +831,13 @@ struct Renderer {
       }
       const int x0=std::max(0,int(std::ceil(l))),x1=std::min(width,int(std::ceil(r)));
       if(x0>=x1)continue;
+#if defined(ATLAS_HANDHELD)
+      const bool flat=earlySteel && qr==ql;
+      const float dq=flat?0.f:(qr-ql)/(r-l);
+      const float fixed=flat&&rib&&ql>600*div?Scale/ql:0.f;
+#else
       const float dq=(qr-ql)/(r-l);
+#endif
       float q=ql+(x0-l)*dq;
       const float up=(cy-y-.5f)*invF,forward=cp-up*sp;
       int k=(y-first)*width+x0;
@@ -765,16 +847,25 @@ struct Renderer {
         if(rib && q>600*div){
           // Continue the steel finish over the fascia and around the
           // underside, with a narrow seam between neighbouring plates.
+#if defined(ATLAS_HANDHELD)
+          const float t=fixed?fixed:Scale/q,right=(x+.5f-cx)*invF;
+#else
           const float t=Scale/q,right=(x+.5f-cx)*invF;
+#endif
           const float wx=eye.x+t*(sh*forward+ch*right);
           const float v=underside?eye.z+t*(ch*forward-sh*right):eye.y+t*(sp+up*cp);
           const int bias=skin::bias(skin::tiles[rib->tile],int(64*wx),int(64*v),
                                     rib->repeat,rib->contrast,32*invF*t);
           if(bias<0)ink=uint16_t(((ink>>1)&0x7bef)+((ink>>2)&0x39e7));
           else if(bias>0)ink=add(ink,0x0841);
-          if(std::abs(wx-B.x)<.027f)ink=uint16_t((ink>>1)&0x7bef);
+          if(std::abs(wx-seam)<.027f)ink=uint16_t((ink>>1)&0x7bef);
         }
-        m.depth[k]=uint16_t(q);m.color[k]=ink;m.glow[k]=0;
+        m.depth[k]=uint16_t(q);
+#if defined(ATLAS_HANDHELD)
+        if(earlySteel){m.color[k]=uint16_t(ink|0x4000);m.glow[k]=uint8_t(ink>>8);}
+        else
+#endif
+        {m.color[k]=ink;m.glow[k]=0;}
       }
     }
   }
@@ -788,6 +879,12 @@ struct Renderer {
       {2.60f,7.28f},{2.90f,7.03f},{3,6.76f},{5,6.76f}
     };
     constexpr int sections=int(sizeof(profile)/sizeof(profile[0]))-1;
+#if defined(ATLAS_HANDHELD)
+    static_assert(2*2*sections*3<=MaxPlates,"two spans, two sides, three plates per section");
+    const int bound=steelCache?height:end;
+#else
+    const int bound=end;
+#endif
     // Reject the entire span against this strip's five frustum planes
     // before clipping any individual plates. No division at the near plane.
     unsigned outside=31;
@@ -795,7 +892,7 @@ struct Renderer {
       const Point p=camera({center+((i&1)?5.f:-5.f),(i&2)?8.f:6.76f,(i&4)?back:front});
       const float x=f*p.x+(cx-.5f)*p.q,y=(cy-.5f)*p.q-f*p.y;
       outside&=(p.q<Near?1:0)|(x<0?2:0)|(x>=width*p.q?4:0)|
-               (y<first*p.q?8:0)|(y>=end*p.q?16:0);
+               (y<first*p.q?8:0)|(y>=bound*p.q?16:0);
       if(!outside)break;
     }
     if(outside)return;
@@ -891,6 +988,7 @@ struct Renderer {
     };
 #endif
     a.stats.overflow=0;
+    if(!w.wing)stamps.clear();
     mesh();palette();
     const uint32_t saved=w.tick;w.tick=a.artTime;
     if(!w.wing)drawArt(w,div==1?2:div==2?1:0,a.style,emit,this);
@@ -922,6 +1020,21 @@ struct Renderer {
           yielded=true;
           return;
         }
+        if(earlySteel){
+          if(!steelCache||!band){
+            arch(16,20,21);arch(16,26,27);
+          }else{
+            for(int i=0;i<plateCount;++i){
+              const auto* data=steelCache+i*PlateWords;
+              if(data[0]>=end||data[1]<=firstNew)continue;
+              Plate s;
+              std::memcpy(&s,data,sizeof s);
+              cover(s.poly,s.n,s.lo,s.hi,s.seam,s.flange,s.underside,s.color);
+            }
+          }
+          service();
+          elapsed(a.timing.arches);
+        }
         if(a.faceMode>=3)shade<true>(band);
         else shade<false>(band);
         elapsed(a.timing.shade);
@@ -937,7 +1050,13 @@ struct Renderer {
         if(w.wing){
           for(int i=0;i<used;++i)facet(stamps[i]);
           if(replayFrom>=0){w.tick=a.artTime;rig(true);w.tick=saved;}
-        }else{arch(16,20,21);arch(16,26,27);}
+        }
+#if defined(ATLAS_HANDHELD)
+        else if(!earlySteel)
+#else
+        else
+#endif
+        {arch(16,20,21);arch(16,26,27);}
 #if defined(ATLAS_HANDHELD)
         service();
         if(fast){
@@ -994,6 +1113,7 @@ struct Renderer {
   }
 };
 }
+void releaseFittings(){Renderer::pool().clear();}
 bool initRenderer(){if(!mem)mem=new(std::nothrow) Memory;return mem!=nullptr;}
 size_t rendererBytes(){return sizeof(Memory);}
 void App::render(Sink sink,void* context){

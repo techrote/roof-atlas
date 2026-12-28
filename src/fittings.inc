@@ -6,8 +6,33 @@
     uint8_t n,shift;
     int16_t low,high;
   };
-  static constexpr int TrimLimit=704;
-  Stamp* stamps=nullptr;
+  // A temporary route player splits the classic board's free heap.
+  // Acquire only the pages used by visible polygons. Each page is 2816 B
+  // and no individual contiguous 31 KiB allocation is required.
+  static constexpr int Pages=15,PerPage=64;
+  struct Store {
+    Stamp* page[Pages]{};
+    int allocated=0;
+#if defined(ATLAS_HANDHELD)
+    uint8_t* masks=nullptr;
+#endif
+    bool extend(){
+      if(allocated>=Pages)return false;
+      Stamp* next=new(std::nothrow) Stamp[PerPage];
+      if(!next)return false;
+      page[allocated++]=next;
+      return true;
+    }
+    Stamp& operator[](int i){return page[i/PerPage][i%PerPage];}
+    void clear(){
+      while(allocated)delete[] page[--allocated];
+#if defined(ATLAS_HANDHELD)
+      delete[] masks;masks=nullptr;
+#endif
+    }
+  };
+  static Store& pool(){static Store store;return store;}
+  Store& stamps=pool();
   int used=0,submitted=0,replayFrom=-1;
   bool replay=false;
   int effects()const{return !a.fx?0:a.fxMask;}
@@ -37,7 +62,10 @@
   void submit(Vec A,Vec B,Vec C,Vec D,unsigned hex){
     int id=submitted++;
     if(replay&&id<replayFrom)return;
-    if(!replay&&(!stamps||used>=TrimLimit)){if(replayFrom<0)replayFrom=id;return;}
+    if(!replay&&replayFrom>=0)return;
+#if defined(ATLAS_HANDHELD)
+    if(!(id&127))service();
+#endif
     Point p[]={camera(A),camera(B),camera(C),camera(D)},poly[6];
     int n=0;
     for(int i=0;i<4;i++){
@@ -53,6 +81,9 @@
       extent=std::max(extent,std::max(std::abs(poly[i].x),std::abs(poly[i].y)));
     }
     if(left>=width||right<0||top>=height||bottom<0)return;
+    if(!replay&&used==stamps.allocated*PerPage&&!stamps.extend()){
+      replayFrom=id;return;
+    }
     Stamp local;
     Stamp& out=replay?local:stamps[used++];
     int shift=6;
@@ -70,13 +101,19 @@
   static void submitTrim(void* ctx,Vec A,Vec B,Vec C,Vec D,unsigned hex){
     static_cast<Renderer*>(ctx)->submit(A,B,C,D,hex);
   }
+  static bool sphere(void* ctx,Vec center,float radius){
+    auto& r=*static_cast<Renderer*>(ctx);
+    const auto p=r.camera(center);
+    // Conservative sphere bounds for both aspect ratios, with two
+    // extra pixels of lateral margin for luminous edges.
+    return p.q+radius>=Near &&
+      std::abs(p.x)*r.f<=(r.cx+2)*p.q+radius*(r.f+r.cx+2)&&
+      std::abs(p.y)*r.f<=(r.cy+2)*p.q+radius*(r.f+r.cy+2);
+  }
   void rig(bool again){
     replay=again;submitted=0;
-    if(!again&&w.wing){
-      static Stamp* cache=new(std::nothrow) Stamp[TrimLimit];
-      stamps=cache;
-    }
-    Trim d{w,w.shipActive(),2-(div-1),this,again?nullptr:emit,submitTrim};
+
+    Trim d{w,w.shipActive(),2-(div-1),this,again?nullptr:emit,submitTrim,sphere};
     fittings(d,effects());
   }
   // Light masks are evaluated at the first visible surface, inside finite
@@ -86,12 +123,18 @@
     if(!mode)return;
     const float inv=1/f;
     const bool rich=a.fx==2||div==1;
-    for(int y=first;y<end;y++){
-      const float up=(cy-y-.5f)*inv,forward=cp-up*sp;
-      for(int x=0,j=(y-first)*width;x<width;x++,j++){
-        int q=m.depth[j];
-        if(q<245||q==65535)continue;
-        const float t=Scale/q,off=(x+.5f-cx)*inv;
+    const bool running=w.shipActive();
+    // Coarsen only the slow variation of Auto light on a continuous
+    // surface. At occluding edges shade each pixel from its own depth.
+    auto ramp=[&](int x,int y,int q)->uint16_t{
+        if(q<245||q==65535)return 0;
+        const float up=(cy-y-.5f)*inv,forward=cp-up*sp;
+#if defined(ATLAS_HANDHELD)
+        const float t=q<4096?distances.values[q]:Scale/q;
+#else
+        const float t=Scale/q;
+#endif
+        const float off=(x+.5f-cx)*inv;
         const float X=eye.x+t*(sh*forward+ch*off),Y=eye.y+t*(sp+up*cp),Z=eye.z+t*(ch*forward-sh*off);
         int r=0,g=0,b=0;
         float u=X-16;
@@ -103,7 +146,7 @@
         }
         if(w.wing==1&&(mode&2)&&std::abs(u+.5f)<4&&Z>10&&Z<32&&Y>4.97f){
           const float fall=5+(Z-16)*.5f;
-          if(Y<=(w.shipActive()?13.3f:9.3f)&&Y<fall+1.25f&&Y>fall-1.6f){
+          if(Y<=(running?13.3f:9.3f)&&Y<fall+1.25f&&Y>fall-1.6f){
             int fog=cap(int(28-7*std::abs(u+.5f)),0,28);
             if(rich&&((int(10*Z+4*X)+int(a.artTime/5))&15)==0)fog+=32;
             r+=fog/2;g+=fog;b+=fog;
@@ -111,19 +154,41 @@
         }
         if(w.wing==2&&(mode&4)&&Z>33.7f&&Z<40.2f&&std::abs(u)<7.2f&&Y>5.95f&&Y<13.2f){
           int light=cap(int(78-8*std::abs(u)-8*std::abs(Y-8)),0,72);
-          r+=light/2;g+=w.shipActive()?light:light/2;
+          r+=light/2;g+=running?light:light/2;
         }
         if(w.wing==3&&(mode&8)){
           if(Y>2.9f&&Y<15.1f&&Z>23&&Z<32){
             float dz=Z-27.5f;
-            int spot=cap(int((w.shipActive()?58:32)-3*(u*u+dz*dz)),0,96);
+            int spot=cap(int((running?58:32)-3*(u*u+dz*dz)),0,96);
             r+=spot;g+=spot;b+=spot;
           }else if(rich&&Y>9&&Y<12&&Z>21&&Z<33&&std::abs(u)>14.9f){
             int glint=cap(int(45-90*std::abs(Z-24-.55f*(Y-10)-sh)),0,40);
             r+=glint/2;g+=glint;b+=glint;
           }
         }
-        if(r||g||b)m.color[j]=add(m.color[j],rgb(r,g,b));
+        return rgb(r,g,b);
+    };
+    const int step=rich?1:2;
+    for(int y=first;y<end;y+=step){
+#if defined(ATLAS_HANDHELD)
+      if((y&7)==0)service();
+#endif
+      int base=(y-first)*width;
+      for(int x=0;x<width;x+=step){
+        int j=base+x,q=m.depth[j];
+        const auto ink=ramp(x,y,q);
+        if(ink)m.color[j]=add(m.color[j],ink);
+        if(step==1)continue;
+        auto neighbour=[&](int k,int X,int Y){
+          const int z=m.depth[k];
+          auto shade=std::abs(z-q)<=q/48?ink:ramp(X,Y,z);
+          if(shade)m.color[k]=add(m.color[k],shade);
+        };
+        if(x+1<width)neighbour(j+1,x+1,y);
+        if(y+1<end){
+          neighbour(j+width,x,y+1);
+          if(x+1<width)neighbour(j+width+1,x+1,y+1);
+        }
       }
     }
   }

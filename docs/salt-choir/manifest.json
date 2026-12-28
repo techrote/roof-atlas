@@ -8,7 +8,7 @@
     "yaw": "0",
     "pitch": "0.19",
     "faces": "2714",
-    "segments": "489",
+    "segments": "639",
     "divisor": "1",
     "contacts": "0",
     "title": "Eight steps to the lily pool",
@@ -32,7 +32,7 @@
       0.19,
       "--powered"
     ],
-    "sha256": "0aa20d0297098d0f23772aaf0c20fb12201c1204a6b45e74608c4d6d34d9475a"
+    "sha256": "cbae69339a26755583e35f76a97aeddf0f5c35cc5e825b78186d3a1ab4d3d02d"
   },
   {
     "file": "roots.png",
@@ -66,7 +66,7 @@
       0.27,
       0.03
     ],
-    "sha256": "8e3c548ef590207de9807cc06e1fa9a159202155eb78a0a8e48b8511ccb265c9"
+    "sha256": "8374fc26addabd31ea07f52429f1174376bd6256f37032db6981102d689808f1"
   },
   {
     "file": "collapse.png",
@@ -77,7 +77,7 @@
     "yaw": "0.23",
     "pitch": "-0.01",
     "faces": "2709",
-    "segments": "272",
+    "segments": "406",
     "divisor": "1",
     "contacts": "0",
     "title": "Dry arcade beneath the greenhouse",
@@ -100,7 +100,7 @@
       0.23,
       -0.01
     ],
-    "sha256": "388e7d17e33c134ca6f81cd83315ec8ac1902913db5ce42b50d37249d7396d17"
+    "sha256": "46ad414036aad8659b0e29f8219e2e42221034e15b5d0fbd1a4cbc0d83c662fd"
   },
   {
     "file": "orchids.png",
@@ -111,7 +111,7 @@
     "yaw": "0",
     "pitch": "0.19",
     "faces": "2714",
-    "segments": "229",
+    "segments": "308",
     "divisor": "1",
     "contacts": "0",
     "title": "The vaulted orchid aisle",
@@ -135,7 +135,7 @@
       0.19,
       "--powered"
     ],
-    "sha256": "ff4c877414c8b5d46399f512334c6d4183444cd0459abe7c7af7b30d9c45e43b"
+    "sha256": "2e9fc76e2e5dc0c764f8bca3dc9c45a6f898760ed7378f9499f9d0e76c64fbdd"
   },
   {
     "file": "orchard.png",
@@ -146,7 +146,7 @@
     "yaw": "3.14",
     "pitch": "0.05",
     "faces": "2714",
-    "segments": "487",
+    "segments": "475",
     "divisor": "1",
     "contacts": "0",
     "title": "Looking back through the orchard",
@@ -170,7 +170,7 @@
       0.05,
       "--powered"
     ],
-    "sha256": "afc3bbda91e843def9e03e938206932088bd9570ad97a12f1e505b3979164497"
+    "sha256": "bb41c876b9291ced85bbd4a4ed97249194d7d48d1f8b0c6c0cac6505484296af"
   },
   {
     "file": "figs.png",
@@ -181,7 +181,7 @@
     "yaw": "-0.7",
     "pitch": "0.16",
     "faces": "2709",
-    "segments": "292",
+    "segments": "360",
     "divisor": "1",
     "contacts": "0",
     "title": "Under the strangler figs",
@@ -204,7 +204,7 @@
       -0.7,
       0.16
     ],
-    "sha256": "32a5d4f83d9da4e206fe58b9b7b24c74992ff830fa3509bcd25cbb2d88b390de"
+    "sha256": "386435da7f66273aa248c75f69eb7872d4b30872b73e3e2798b162191a97ffdd"
   },
   {
     "file": "gills.png",
@@ -238,7 +238,7 @@
       1.57,
       0.04
     ],
-    "sha256": "39b280bf4d7ff26f148a37e4cc7382e26a6efb3d625b2ee162d73f9f147cbdfb"
+    "sha256": "d1e1c1831360048f032e8cbc32b18a69d424c4c09eb4918465394626b9a7e0d4"
   },
   {
     "file": "steps.png",
@@ -249,7 +249,7 @@
     "yaw": "0",
     "pitch": "0.22",
     "faces": "2714",
-    "segments": "391",
+    "segments": "672",
     "divisor": "1",
     "contacts": "0",
     "title": "New growth on the terraces",
@@ -273,7 +273,7 @@
       0.22,
       "--powered"
     ],
-    "sha256": "94dbd984a457fd0f25a328548c19b9352c5aeb37a140b06f5892cbee756f747e"
+    "sha256": "0e9261c5d374a366db8d837a5f748fe56d4fdc4d9367b2761bd918ef4aeeb693"
   },
   {
     "file": "sluice.png",
@@ -308,7 +308,145 @@
       0,
       "--powered"
     ],
-    "sha256": "4755d583883e5d54cba8797678b82621b5df7ab55e13280d4a09f3845af83709"
+    "sha256": "929bd0f44dd3abc68bc87e2d3dbcc461e06a9bf8d2107c9ef01fdab1ef485091"
+  },
+  {
+    "file": "underpass.png",
+    "tick": "100",
+    "x": "14",
+    "feet": "5",
+    "z": "8",
+    "yaw": "0.24",
+    "pitch": "0.31",
+    "faces": "2709",
+    "segments": "644",
+    "divisor": "1",
+    "contacts": "0",
+    "title": "The fractured west feed",
+    "wing": 1,
+    "powered": false,
+    "style": 2,
+    "args": [
+      "--wing",
+      1,
+      "--pack",
+      1,
+      "--fx",
+      1,
+      "--ticks",
+      100,
+      "--pose",
+      14,
+      5,
+      8,
+      0.24,
+      0.31
+    ],
+    "sha256": "07d79f3be7cefab17b9e1a1648255b61efb3a993d9248e5e889b6bdb7bd7443e"
+  },
+  {
+    "file": "rupture.png",
+    "tick": "100",
+    "x": "25.4",
+    "feet": "5",
+    "z": "17",
+    "yaw": "0.16",
+    "pitch": "0.14",
+    "faces": "2709",
+    "segments": "448",
+    "divisor": "1",
+    "contacts": "0",
+    "title": "Curled plating under the dry arcade",
+    "wing": 1,
+    "powered": false,
+    "style": 2,
+    "args": [
+      "--wing",
+      1,
+      "--pack",
+      1,
+      "--fx",
+      1,
+      "--ticks",
+      100,
+      "--pose",
+      25.4,
+      5,
+      17,
+      0.16,
+      0.14
+    ],
+    "sha256": "3a9485b47e81bb9c46f6f7e375a5c23efff86ded27b11acb2e4beaa17ad5de2a"
+  },
+  {
+    "file": "riser.png",
+    "tick": "100",
+    "x": "17",
+    "feet": "5",
+    "z": "10",
+    "yaw": "-0.41",
+    "pitch": "0.25",
+    "faces": "2714",
+    "segments": "539",
+    "divisor": "1",
+    "contacts": "0",
+    "title": "A leak in the pressurised main",
+    "wing": 1,
+    "powered": true,
+    "style": 2,
+    "args": [
+      "--wing",
+      1,
+      "--pack",
+      1,
+      "--fx",
+      1,
+      "--ticks",
+      100,
+      "--pose",
+      17,
+      5,
+      10,
+      -0.41,
+      0.25,
+      "--powered"
+    ],
+    "sha256": "6f0a53b62da0f962d4212ced763f4d9af67bfdded59aa9fd31b7c02e3a6a5c35"
+  },
+  {
+    "file": "rotor.png",
+    "tick": "100",
+    "x": "10.5",
+    "feet": "9",
+    "z": "23",
+    "yaw": "0.6",
+    "pitch": "0.5",
+    "faces": "2714",
+    "segments": "318",
+    "divisor": "1",
+    "contacts": "0",
+    "title": "Looking up from the cress beds",
+    "wing": 1,
+    "powered": true,
+    "style": 2,
+    "args": [
+      "--wing",
+      1,
+      "--pack",
+      1,
+      "--fx",
+      1,
+      "--ticks",
+      100,
+      "--pose",
+      10.5,
+      9,
+      23,
+      0.6,
+      0.5,
+      "--powered"
+    ],
+    "sha256": "296e0d1c54ed69030275760e73233ee732a8319ed3313f2c508492f6ddc79495"
   },
   {
     "file": "containment.png",

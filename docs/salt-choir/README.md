@@ -16,6 +16,8 @@ These 320 × 240 stills come from the native C++ renderer. Each camera stands on
 | ![Dry arcade beneath the greenhouse](collapse.png)<br>Dry arcade beneath the greenhouse | ![Looking back through the orchard](orchard.png)<br>Looking back through the orchard |
 | ![Under the strangler figs](figs.png)<br>Under the strangler figs | ![New growth on the terraces](steps.png)<br>New growth on the terraces |
 | ![Taking the freight lift below the pool](gills.png)<br>Taking the freight lift below the pool | ![Pressure returns to the root beds](sluice.png)<br>Pressure returns to the root beds |
+| ![The fractured west feed](underpass.png)<br>The fractured west feed | ![A leak in the pressurised main](riser.png)<br>A leak in the pressurised main |
+| ![Curled plating under the dry arcade](rupture.png)<br>Curled plating under the dry arcade | ![Looking up from the cress beds](rotor.png)<br>Looking up from the cress beds |
 
 ## Greenglass Annex · Containment Decks
 

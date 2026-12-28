@@ -10,6 +10,12 @@ from tideworks_browser import CLOCK, legacy_checkpoint
 
 
 def walkthrough(page, url):
+    def witness(name):
+        if folder := os.getenv('CHOIR_WITNESS'):
+            target = Path(folder)
+            target.mkdir(parents=True, exist_ok=True)
+            page.screenshot(path=str(target / f'{name}.png'), animations='disabled')
+
     def ticks(n=12):
         page.evaluate('n => advanceTicks(n)', n)
 
@@ -52,6 +58,7 @@ def walkthrough(page, url):
     assert ship not in original
     page.locator('#motion').click()
     checkpoint = picture()
+    witness("01-checkpoint")
     walk('e', 1)
     held = picture()
     assert held != checkpoint
@@ -102,10 +109,12 @@ def walkthrough(page, url):
     walk('q', 3)
     assert 'Prime irrigation' in text('#prompt'), text('#prompt')
     assert saves() == original
+    witness("02-valve")
     page.keyboard.press('Space')
     ticks()
     expected = {**original, ship: '1'}
     assert text('#watches .done') == 'Orchard shutters · Open' and saves() == expected
+    witness('03-irrigation')
     page.get_by_role('button', name='Leave Salt Choir').click()
     expedition()
     assert picture() == held and saves() == expected
@@ -120,6 +129,7 @@ def walkthrough(page, url):
     ready()
     assert text('#title') == 'Grow Ladder' and 'Deck 2' in text('#areaNo')
     assert text('#watches .done') == 'Orchard shutters · Open'
+    witness('04-reopened')
     page.locator('#city').click()
     assert '#' not in page.url
     page.reload()
@@ -127,6 +137,7 @@ def walkthrough(page, url):
     expedition()
     page.locator('#motion').click()
     assert picture() == checkpoint and saves() == expected
+    witness('05-return')
 
 
 def main():

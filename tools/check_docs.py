@@ -56,7 +56,7 @@ assert len({v['sha256'] for v in views})==len(views)
 for v in views:
     assert '--wing' in v['args'] and v['contacts']=='0' and v['divisor']=='1'
     assert hashlib.sha256((ship/v['file']).read_bytes()).hexdigest()==v['sha256']
-for clip in ('grow-ladder','greenglass','instrument-wells','walk'):
+for clip in ('grow-ladder','greenglass','instrument-wells','walk','reopen'):
     with (ship/(clip+'.mp4')).open('rb') as stream:
         assert stream.read(8)[4:]==b'ftyp'
-print(f"{len(views)} Salt Choir views and four movie headers verified")
+print(f"{len(views)} Salt Choir views and five movie headers verified")

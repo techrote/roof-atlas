@@ -28,7 +28,11 @@ The three short films cut between real walking views and the action that changes
 
 ## Evaluate this build
 
-The [portable ZIP and experimental device packages](../evaluation/0686194/) use [0686194](https://github.com/techrote/roof-atlas/commit/06861941b5bc5632587c7bc4ae096f574cc0b6e7). Check [SHA-256 digests](../evaluation/0686194/SHA256SUMS.txt) after downloading.
+The [portable ZIP and experimental device packages](../evaluation/ab0f344/) use [ab0f344](https://github.com/techrote/roof-atlas/commit/ab0f3446c32e03e0632573222a68f55ed9b14add). Check [SHA-256 digests](../evaluation/ab0f344/SHA256SUMS.txt) after downloading.
+
+[Board report](salt-choir/hardware.md) · [Save and reopen](salt-choir/reopen.mp4)
+
+The save film holds five actual browser frames for three seconds each. Start with a 009 expedition, use the wheel, check the new watch state, reload the ship and return to the original saved expedition. Set `CHOIR_WITNESS` to an output directory before running `python tests/choir_browser.py` to capture the five screens.
 
 ### Scene construction
 

@@ -242,8 +242,15 @@ with sync_playwright() as pw:
     player.locator('canvas').tap()
     player.wait_for_function("JSON.parse(localStorage.getItem('roof-atlas.010.1'))[48]===1")
     assert player.evaluate("JSON.parse(localStorage.getItem('roof-atlas.008.1'))")==list(roof)
+    aligned=player.evaluate("JSON.parse(localStorage.getItem('roof-atlas.010.1'))")
+    assert len(aligned)==128 and aligned[48]==1
     player.reload()
-    player.wait_for_function("document.querySelector('#score').textContent==='Orrery aligned'")
+    # Startup restores the player and synchronously updates the display
+    # before hiding the loading panel. Check both the data and the result.
+    player.wait_for_function("document.querySelector('#status').hidden",polling=50)
+    assert player.evaluate("JSON.parse(localStorage.getItem('roof-atlas.010.1'))")==aligned
+    score=player.locator('#score').text_content()
+    assert score=='Orrery aligned', score
     assert player.locator('h1').inner_text()=='The Orrery'
     player.close()
     choose('a[href="concept.html"]')

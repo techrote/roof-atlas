@@ -79,13 +79,13 @@ class Board:
 def profile(sample):
     edition=sample.get('edition',7)
     seed=sample.get('seed')
-    if type(edition) is not int or edition not in (7,8,9):
+    if type(edition) is not int or edition not in (7,8,9,10):
         raise ValueError('Unsupported edition')
     if sample.get('city',0):
         raise ValueError('Leave Tideworks before running the campaign sweep')
     if edition>=8 and sample.get('preview',0)!=0:
         raise ValueError('Exit preview before running a sweep')
-    if edition==9 and (type(sample.get('pack')) is not int or not 0<=sample['pack']<=9):
+    if edition>=9 and (type(sample.get('pack')) is not int or not 0<=sample['pack']<=9):
         raise ValueError('Invalid or absent pack setting')
     if ('seed' in sample or edition>=8) and not (type(seed) is int and 0<=seed<2**32):
         raise ValueError('Invalid or missing seed')

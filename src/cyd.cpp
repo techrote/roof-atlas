@@ -540,14 +540,18 @@ void command(const char* cmd) {
     else bench.start(cmd[7]-'0',n==10?arg:-1);
     return;
   }
-  if (!strcmp(cmd,"wheel")) {
+  if (!strcmp(cmd,"wheel") || !strcmp(cmd,"pool")) {
     // Park for touch testing without operating the valve or writing a save.
     auto& w=app->world;
+    const bool pool=cmd[0]=='p';
+    // Recreate the slow pool view seen on the first small-buffer walk.
+    const float x=pool?14.71f:15.5f,y=pool?5.f:1.f,z=pool?15.77f:23.2f;
     if(w.wing!=1||journal.pending||w.climbing||app->held||last.down||count||
-       app->menu||app->map||app->journal||app->paused||!w.stand(15.5f,1,21.5f)){
+       app->menu||app->map||app->journal||app->paused||!w.stand(x,y,z)){
       Serial.println("ERR start on Grow Ladder");return;
     }
-    fence();w.x=15.5f;w.feet=1;w.z=21.5f;w.speed=w.yaw=w.pitch=0;w.checkpoint();
+    fence();w.x=x;w.feet=y;w.z=z;w.speed=0;
+    w.yaw=pool?.27f:0;w.pitch=pool?.12f:0;w.checkpoint();
     app->idle=0;lastUs=micros();
   } else if (!strcmp(cmd,"board")) {
     if(visit.player||journal.pending||app->world.city||!app->world.cityTrip()){

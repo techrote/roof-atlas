@@ -117,6 +117,21 @@
         "Dark":   {"pattern": "channel",  "color": "#1D2028", "repeat": 2, "contrast": 8},
         "Moss":   {"pattern": "frond",    "color": "#567F33", "repeat": 2, "contrast": 8}
       }
+    },
+    {
+      "id": "rootbound",
+      "name": "Rootbound",
+      "materials": {
+        "Rock":   {"pattern": "ironwood", "color": "#8D5036", "repeat": 2, "contrast": 8},
+        "Tile":   {"pattern": "spall",    "color": "#A77447", "repeat": 2, "contrast": 6},
+        "Brass":  {"pattern": "collar",   "color": "#CF803E", "repeat": 2, "contrast": 7},
+        "Rib":    {"pattern": "splines",  "color": "#955537", "repeat": 2, "contrast": 8},
+        "Copper": {"pattern": "blister",  "color": "#C35829", "repeat": 2, "contrast": 8},
+        "Glass":  {"pattern": "bottle",   "color": "#48A596", "repeat": 2, "contrast": 7},
+        "Path":   {"pattern": "tread",    "color": "#938A70", "repeat": 2, "contrast": 8},
+        "Dark":   {"pattern": "taproot",  "color": "#465449", "repeat": 2, "contrast": 8},
+        "Moss":   {"pattern": "spores",   "color": "#78AD44", "repeat": 2, "contrast": 8}
+      }
     }
   ]
 }

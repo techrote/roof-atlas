@@ -111,6 +111,11 @@ inline int relief(const uint8_t* tile,int u,int v,int repeat,int contrast,int st
   const int value=((a-8)*8+(step&7)*(b-a))*contrast;
   return ((value+8*64+32-(value<0))>>6)-8;
 }
+inline int nearRelief(const uint8_t* tile,int u,int v,int repeat,int contrast){
+  const unsigned x=(unsigned(u)>>repeat)&31,y=(unsigned(v)>>repeat)&31;
+  const int value=(skin::nibble(tile,(y<<5)+x)-8)*contrast;
+  return ((value+8*8+4-(value<0))>>3)-8;
+}
 uint32_t clockUs(){
 #if defined(ARDUINO)
   return micros();
@@ -145,6 +150,8 @@ struct Renderer {
   Vec eye;
 #if defined(ATLAS_HANDHELD)
   const bool fast=a.handheld && w.city;
+  const bool spansFast=fast && a.faceMode>=4;
+  const bool earlyGarden=fast && w.wing && a.faceMode>=4;
   const bool earlySteel=fast && !w.wing && a.faceMode>=4;
   // Spare depth entries at the smaller sampling tiers can carry clipped
   // steel plates between strips. Never allocate a second depth strip.
@@ -166,16 +173,25 @@ struct Renderer {
   int projected=0,available=0;
   static constexpr int record=4*sizeof(Point);
   int stride=0;
-  bool cached=false,pending=false,yielded=false;
+  bool cached=false,pending=false,yielded=false,refining=false;
   void service(){if(fast && a.service)pending|=a.service();}
   // Voxel corners use only 33 + 21 + 57 positions. Retain camera()'s
   // multiplication and addition order, including the pitch rotation.
   struct Basis {float horizontal,forward;};
   Basis xs[33],ys[21],zs[57];
+  uint8_t facing[3*64];
+  float slopes[33+21+57];
+  static constexpr int baseIndex[]={0,33,54};
   void basis(){
     for(int i=0;i<=32;i++)xs[i]={(i-eye.x)*ch,(i-eye.x)*sh};
     for(int i=0;i<=20;i++)ys[i]={(i-eye.y)*cp,(i-eye.y)*sp};
     for(int i=0;i<=56;i++)zs[i]={(i-eye.z)*sh,(i-eye.z)*ch};
+    const float origin[]={eye.x,eye.y,eye.z};
+    if(spansFast)for(int k=0;k<3;k++)
+      for(int i=0;i<=w.extent(k);++i){
+        facing[k*64+i]=origin[k]<i?16:0;
+        if(pack)slopes[baseIndex[k]+i]=skin::Footprint(1.f/f,std::abs(origin[k]-i),1).slope;
+      }
   }
   Point corner(int x,int y,int z)const{
     const float t=xs[x].forward+zs[z].forward;
@@ -285,6 +301,7 @@ struct Renderer {
 #endif
   }
   void palette(){
+    const bool rootbound=w.wing==1 && pack && skin::resolve(a)==skin::Rootbound;
     for(int mat=0;mat<12;mat++){
       const auto* def=surface(mat);
       const Color c=def?Color{def->r,def->g,def->b}:stone[mat],t=inks[cool];
@@ -305,16 +322,20 @@ struct Renderer {
             const int lum=(axis==1?240:axis==0?165:212)*(d+5)/20;
             int gain=a.style==Neon?lum/2:lum;
             col=rgb(3+c.r*gain/256,5+c.g*gain/256,9+c.b*gain/256);
-            if(w.wing==1&&a.pack==1&&a.style!=Neon){
-              // Wet bark and shaded leaf backs. Give the upper half of
-              // the relief ramp to sunlit new leaves and exposed stems.
+            if(rootbound){
+              // Rootbound. Wet seams hold moss, flaking metal shows
+              // through the raised areas. Only the palette changes.
               if(mat==Moss){
                 int tip=std::max(0,d-9);
-                col=rgb(6+d+tip*tip*3,17+4*d+tip*tip*3,14+d*2+tip*2);
+                col=rgb(7+d+tip*tip*4,19+5*d+tip*tip*3,15+d*2+tip*2);
+              }else if(mat==Rock||mat==Tile||mat==Brass||mat==Rib||mat==Copper){
+                const int p=cap(d-7,0,6),q=6-p;
+                const int scale=axis==1?14:axis==0?11:13;
+                const int tip=std::max(0,d-13);
+                col=rgb(4+scale*((6+3*d)*q+c.r*p+tip*64)/96,
+                        7+scale*((9+8*d)*q+c.g*p+tip*66)/96,
+                        9+scale*((13+2*d)*q+c.b*p+tip*43)/96);
               }
-              if(mat==Rock)col=rgb(11+gain/5,15+gain/4,15+gain/6);
-              if(mat==Tile)col=rgb(5+gain*7/12,9+gain*5/8,9+gain/2);
-              if(mat==Glass)col=rgb(3+gain/9,17+gain*2/5,18+gain*3/8);
             }
             if(w.wing==2&&mat==Moss)col=rgb(50+d*7,88+d*9,5+d);
           }else if(mat==Moss)col=rgb(70+d*16,40+d*11,22+d*5);
@@ -348,6 +369,62 @@ struct Renderer {
       }
     }
   }
+#if defined(ATLAS_HANDHELD)
+  // Between successive projected vertices, a convex polygon crosses the
+  // same two edges. Reuse their slopes and thickness, keeping precisely the
+  // reference interpolation order rather than accumulating deltas per row.
+  bool sweep(const Point* p,int n,int y0,int y1,float top,float bottom,uint16_t id){
+    struct Edge {Point s;float inverse,dx,dq,thick;};
+    auto ceilInt=[](float x){return int(x)+(x>int(x));};
+    for(int y=y0;y<y1;){
+      int active=0,stop=y1;
+      Edge edges[2];
+      for(int i=0;i<n;++i){
+        const Point s=p[i],t=p[i+1<n?i+1:0];
+        if(y<s.y)stop=std::min(stop,ceilInt(s.y));
+        if((y<s.y)==(y<t.y))continue;
+        if(active==2)return false;
+        const float inv=1.f/(t.y-s.y),dx=t.x-s.x;
+        edges[active++]={s,inv,dx,t.q-s.q,std::max(1.f,std::abs(dx*inv))};
+      }
+      // A nearly degenerate clipping result uses the general edge loop.
+      if(active!=2)return false;
+      const auto& e=edges[0];
+      const auto& g=edges[1];
+      for(;y<stop;++y){
+        const float a0=(y-e.s.y)*e.inverse,a1=(y-g.s.y)*g.inverse;
+        float l=e.s.x+e.dx*a0,r=g.s.x+g.dx*a1,ql=e.s.q+e.dq*a0,qr=g.s.q+g.dq*a1;
+        float lt=e.thick,rt=g.thick;
+        if(l>r){std::swap(l,r);std::swap(ql,qr);std::swap(lt,rt);}
+        const int x0=std::max(0,ceilInt(l)),x1=std::min(width,ceilInt(r));
+        if(x0>=x1)continue;
+        const float grad=ql==qr?0.f:(qr-ql)/(r-l);
+        const int dq=int(grad*256);
+        int q=int((ql+grad*(x0-l))*256);
+        int j=(y-first)*width+x0;
+        const bool horizontal=y-top<1.f||bottom-y<=1.f;
+        if(horizontal||(x1-x0>=6 && lt==1.f && rt==1.f)){
+          const int begin=horizontal?x1:x0+(x0-l<1.f);
+          const int finish=x1-(r-(x1-1)<=1.f);
+          for(int x=x0;x<x1;++x,++j,q+=dq){
+            const int z=q>>8;
+            if(z<=m.depth[j])continue;
+            m.depth[j]=uint16_t(z);
+            m.color[j]=uint16_t(id|((x<begin||x>=finish)?0x8000:0));
+          }
+          continue;
+        }
+        for(int x=x0;x<x1;++x,++j,q+=dq){
+          const int z=q>>8;
+          if(z<=m.depth[j])continue;
+          m.depth[j]=uint16_t(z);
+          m.color[j]=uint16_t(id|((horizontal||x-l<lt||r-x<=rt)?0x8000:0));
+        }
+      }
+    }
+    return true;
+  }
+#endif
   // Specialize the surface treatment before scan conversion. The classic
   // inner loop needs neither a branch per pixel nor any sampler registers.
 #if defined(ATLAS_HANDHELD)
@@ -383,13 +460,23 @@ struct Renderer {
       if(!band){
         // Whole polygon outside one plane. A one-sample margin keeps
         // near-plane clipping and projected boundary ties conservative.
-        int outside=31;
-        for(auto s:b){
-          float X=f*s.x,Y=f*s.y,rx=(cx+1)*s.q,ry=(cy+1)*s.q;
-          outside&=(s.q<Near?1:0)|(X<-rx?2:0)|(X>rx?4:0)|(Y<-ry?8:0)|(Y>ry?16:0);
-          if(!outside)break;
+        if(spansFast){
+          // Stop testing a plane as soon as one corner is inside it.
+          auto all=[&](auto outside){return outside(b[0])&&outside(b[1])&&outside(b[2])&&outside(b[3]);};
+          if(all([](Point s){return s.q<Near;})||
+             all([&](Point s){return f*s.x<-(cx+1)*s.q;})||
+             all([&](Point s){return f*s.x> (cx+1)*s.q;})||
+             all([&](Point s){return f*s.y<-(cy+1)*s.q;})||
+             all([&](Point s){return f*s.y> (cy+1)*s.q;}))return;
+        }else{
+          int outside=31;
+          for(auto s:b){
+            float X=f*s.x,Y=f*s.y,rx=(cx+1)*s.q,ry=(cy+1)*s.q;
+            outside&=(s.q<Near?1:0)|(X<-rx?2:0)|(X>rx?4:0)|(Y<-ry?8:0)|(Y>ry?16:0);
+            if(!outside)break;
+          }
+          if(outside)return;
         }
-        if(outside)return;
       }
     }
 #endif
@@ -452,6 +539,9 @@ struct Renderer {
     }
 #if defined(ATLAS_HANDHELD)
     int y0=std::max(depthOnly?firstNew:first,roundUp(top)),y1=std::min(end,roundUp(bottom));
+    if constexpr(spans){
+      if(spansFast&&y1-y0>=2&&sweep(poly,n,y0,y1,top,bottom,uint16_t(&g-m.faces)))return;
+    }
 #else
     int y0=std::max(first,int(std::ceil(top))),y1=std::min(end,int(std::ceil(bottom)));
 #endif
@@ -594,6 +684,10 @@ struct Renderer {
     stride=(m.faceCount+7)/8;
     const size_t occupied=m.faceCount*sizeof(Face),bytes=stride*((height+step-1)/step);
     if(!fast||!m.complete||!stride){m.resident=false;return;}
+    const bool samePose=m.resident && m.previous.x==eye.x && m.previous.y==eye.y && m.previous.z==eye.z
+      && m.yaw==w.yaw && m.pitch==w.pitch && m.width==a.width()
+      && m.style==a.style && m.pack==a.pack && m.faceMode==a.faceMode;
+    refining=samePose && m.divisor>1 && div==1 && w.wing;
     if(occupied+bytes<=sizeof m.faces){
       bins=reinterpret_cast<uint8_t*>(&m.faces)+occupied;
     }else{
@@ -604,11 +698,9 @@ struct Renderer {
       if(!w.wing||!stamps.masks){m.resident=false;return;}
       bins=stamps.masks;
     }
-    cached=m.resident && m.previous.x==eye.x && m.previous.y==eye.y && m.previous.z==eye.z
-      && m.yaw==w.yaw && m.pitch==w.pitch && m.width==width && m.divisor==div
-      && m.style==a.style && m.pack==a.pack && m.faceMode==a.faceMode;
+    cached=m.resident && samePose && m.divisor==div;
     m.style=a.style;m.pack=a.pack;m.faceMode=a.faceMode;
-    m.previous=eye;m.yaw=w.yaw;m.pitch=w.pitch;m.width=width;m.divisor=div;
+    m.previous=eye;m.yaw=w.yaw;m.pitch=w.pitch;m.width=a.width();m.divisor=div;
     if(!cached)std::memset(bins,0,bytes);
     if(a.faceMode>=3&&!cached){
       // drawArt has finished. Only its live line prefix will be read again.
@@ -628,6 +720,10 @@ struct Renderer {
         if(!(i&127))service();
         auto& g=m.faces[i];
         if(g.mat&hidden)continue;
+        if(!band && spansFast && ((g.mat^facing[g.planeAxis])&16)){
+          g.bands=0xf0;
+          continue;
+        }
         if(!band||((g.bands>>4)<=band && (g.bands&15)>=band))
           drawFace(g,band);
       }
@@ -647,7 +743,7 @@ struct Renderer {
   // span means the same reciprocal and mip footprint for every such sample.
   template<bool tuned> void shade(int band){
     uint8_t* winners=bins&&!cached?bins+band*stride:nullptr;
-    if(winners)std::memset(winners,0,stride);
+    if(winners&&!earlyGarden)std::memset(winners,0,stride);
     const float invF=1.f/f,origin[]={eye.x,eye.y,eye.z};
     for(int y=firstNew;y<end;y++){
       if(!(y&7))service();
@@ -656,7 +752,7 @@ struct Renderer {
       while(x<width){
         if(!m.depth[j]){x++;j++;continue;}
         const int id=m.color[j]&0x7fff;
-        // The steel pass can resolve an opaque pixel before the expensive
+        // Steel and plant facets can resolve a pixel before the expensive
         // voxel shader. Bit 14 can't be a face index. Restore its true RGB
         // high byte from the glow lane, which remains black for solid steel.
         if constexpr(tuned){
@@ -677,8 +773,12 @@ struct Renderer {
         const float originU=axis==0?eye.z:eye.x,originV=axis==1?eye.z:eye.y;
         const float rayU=(axis==0?ch:sh)*forward,rayV=axis==1?ch*forward:sp+up*cp;
         const float stepU=(axis==0?-sh:ch)*invF,stepV=axis==1?-sh*invF:0;
-        const skin::Footprint coverage(invF,def?std::abs(origin[axis]-(g.planeAxis&63)):1.f,
-                                       def?def->repeat:1);
+        skin::Footprint coverage(invF,def&&!spansFast?std::abs(origin[axis]-(g.planeAxis&63)):1.f,
+                                def?def->repeat:1);
+        if(spansFast && def){
+          // Repetition halves the scale and slope by an exact power of two.
+          coverage.slope=slopes[baseIndex[axis]+(g.planeAxis&63)]*(def->repeat==2?.5f:1.f);
+        }
         int lastZ=-1,level=0,d=0;
         float distance=0;
         if constexpr(tuned){
@@ -698,7 +798,8 @@ struct Renderer {
                 const float across=x+.5f-cx;
                 const int tu=int((originU+(rayU+stepU*across)*distance)*64);
                 const int tv=int((originV+(rayV+stepV*across)*distance)*64);
-                value+=relief(tile,tu,tv,repeat,contrast,level);
+                value+=spansFast&&!level?nearRelief(tile,tu,tv,repeat,contrast):
+                                         relief(tile,tu,tv,repeat,contrast,level);
               }
               uint16_t col=lut[cap(value,0,15)];
               if(ceiling)col=uint16_t((col>>1)&0x7bef);
@@ -1013,10 +1114,11 @@ struct Renderer {
         visibility(band,step);
         service();
         elapsed(a.timing.visibility);
-        // The panel already contains this view. At a strip boundary let a
-        // new touch interrupt only the repeated native animation refresh.
-        // Never abandon a moving view, first draw or manual quality level.
-        if(cached && pending && div==1 && a.quality==Auto){
+        // If the very same ship view already reached the panel at Half or
+        // Third, a new finger can also preempt the expensive idle refinement.
+        // Its partial native visibility list must never be used as a cache.
+        if((cached||refining) && pending && div==1 && a.quality==Auto){
+          if(refining)m.resident=false;
           yielded=true;
           return;
         }
@@ -1035,6 +1137,16 @@ struct Renderer {
           service();
           elapsed(a.timing.arches);
         }
+        if(earlyGarden){
+          behindTrim=bins&&!cached?bins+band*stride:nullptr;
+          if(behindTrim)std::memset(behindTrim,0,stride);
+          for(int i=0;i<used;++i){
+            if(!(i&127))service();
+            facet<true>(stamps[i]);
+          }
+          if(replayFrom>=0){w.tick=a.artTime;rig(true);w.tick=saved;}
+          elapsed(a.timing.arches);
+        }
         if(a.faceMode>=3)shade<true>(band);
         else shade<false>(band);
         elapsed(a.timing.shade);
@@ -1048,8 +1160,13 @@ struct Renderer {
       }
       if(w.city){
         if(w.wing){
-          for(int i=0;i<used;++i)facet(stamps[i]);
-          if(replayFrom>=0){w.tick=a.artTime;rig(true);w.tick=saved;}
+#if defined(ATLAS_HANDHELD)
+          if(!earlyGarden)
+#endif
+          {
+            for(int i=0;i<used;++i)facet(stamps[i]);
+            if(replayFrom>=0){w.tick=a.artTime;rig(true);w.tick=saved;}
+          }
         }
 #if defined(ATLAS_HANDHELD)
         else if(!earlySteel)

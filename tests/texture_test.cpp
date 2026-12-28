@@ -128,6 +128,28 @@ void comparisons(App& a){
   }
 }
 
+void shipFinishes(App& a){
+  a.init();
+  const bool entered=a.world.cityTrip();
+  assert(entered && skin::Rootbound==7);
+  for(int wing=1;wing<=3;wing++){
+    const bool boarded=a.world.berth(wing);
+    assert(boarded);
+    a.world.messageTicks=0;
+    const int selection=wing==1?9:8;
+    for(bool landscape:{true,false})for(auto tier:{Native,Half,Third}){
+      a.landscape=landscape;
+      a.quality=tier;
+      automatic.render(a,1);
+      assert(skin::resolve(a)+2==selection);
+      current.render(a,selection);
+      assert(automatic.pixels==current.pixels);
+      current.render(a,selection==9?8:9);
+      assert(automatic.pixels!=current.pixels);
+    }
+  }
+}
+
 void menu(App& a){
   for(bool landscape:{false,true}){
     a.init();
@@ -230,6 +252,7 @@ int main(int argc,char** argv){
   App a;
   sampler();
   comparisons(a);
+  shipFinishes(a);
   menu(a);
   stationary(a);
   signalsAndOcclusion(a);

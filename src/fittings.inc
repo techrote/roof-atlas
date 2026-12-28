@@ -36,10 +36,20 @@
   int used=0,submitted=0,replayFrom=-1;
   bool replay=false;
   int effects()const{return !a.fx?0:a.fxMask;}
-  void facet(const Stamp& s){
-    if(s.low>=end||s.high<=first)return;
+#if defined(ATLAS_HANDHELD)
+  uint8_t* behindTrim=nullptr;
+#endif
+  template<bool beforeShade=false> void facet(const Stamp& s){
+    int start=first;
+#if defined(ATLAS_HANDHELD)
+    if constexpr(beforeShade)start=firstNew;
+#endif
+    if(s.low>=end||s.high<=start)return;
     const float inv=1.f/(1<<s.shift);
-    for(int y=std::max(first,int(s.low));y<std::min(end,int(s.high));++y){
+    // Both bounds are clipped to positive screen coordinates. Keep the
+    // strict right edge of the reference rasterizer without libm ceilf.
+    auto edge=[](float x){return int(x)+(x>int(x));};
+    for(int y=std::max(start,int(s.low));y<std::min(end,int(s.high));++y){
       const int row=y<<s.shift;
       float l=1e8f,r=-1e8f,ql=0,qr=0;
       for(int j=0,k=s.n-1;j<s.n;k=j++){
@@ -49,12 +59,27 @@
         float q=s.q[k]+t*(s.q[j]-s.q[k]);
         if(x<l){l=x;ql=q;}if(x>r){r=x;qr=q;}
       }
-      int x0=std::max(0,int(std::ceil(l))),x1=std::min(width,int(std::ceil(r)));
+      if(l>=width||r<=0)continue;
+      const int x0=l<=0?0:edge(l),x1=r>=width?width:edge(r);
       if(x0>=x1)continue;
       float dq=(qr-ql)/(r-l),q=ql+(x0-l)*dq;
       int i=(y-first)*width+x0;
       for(int x=x0;x<x1;++x,++i,q+=dq){
         if(int(q)<=m.depth[i])continue;
+#if defined(ATLAS_HANDHELD)
+        if constexpr(beforeShade){
+          // An animated leaf or moving vane may expose this voxel again
+          // without a camera change. Keep its ID in the stationary bin.
+          if(behindTrim && m.depth[i] && !(m.color[i]&0x4000)){
+            const int id=m.color[i]&0x7fff;
+            behindTrim[id>>3]|=uint8_t(1u<<(id&7));
+          }
+          m.color[i]=uint16_t(0x4000|(s.ink&255));
+          m.glow[i]=uint8_t(s.ink>>8);
+          m.depth[i]=uint16_t(q);
+          continue;
+        }
+#endif
         m.depth[i]=uint16_t(q);m.color[i]=s.ink;m.glow[i]=0;
       }
     }
@@ -96,7 +121,12 @@
       out.q[i]=uint16_t(cap(int(poly[i].q),1,62501));
     }
     out.ink=rgb((hex>>16)&255,(hex>>8)&255,hex&255);
-    if(replay)facet(out);
+    if(replay){
+#if defined(ATLAS_HANDHELD)
+      if(earlyGarden){facet<true>(out);return;}
+#endif
+      facet(out);
+    }
   }
   static void submitTrim(void* ctx,Vec A,Vec B,Vec C,Vec D,unsigned hex){
     static_cast<Renderer*>(ctx)->submit(A,B,C,D,hex);
@@ -122,7 +152,13 @@
     const int mode=effects();
     if(!mode)return;
     const float inv=1/f;
+    // Auto on the CYD samples the gentle falloff once per 2×2 patch,
+    // including native idle refreshes. Full always uses individual rays.
+#if defined(ATLAS_HANDHELD)
+    const bool rich=a.fx==2;
+#else
     const bool rich=a.fx==2||div==1;
+#endif
     const bool running=w.shipActive();
     // Coarsen only the slow variation of Auto light on a continuous
     // surface. At occluding edges shade each pixel from its own depth.
@@ -135,10 +171,13 @@
         const float t=Scale/q;
 #endif
         const float off=(x+.5f-cx)*inv;
-        const float X=eye.x+t*(sh*forward+ch*off),Y=eye.y+t*(sp+up*cp),Z=eye.z+t*(ch*forward-sh*off);
+        const float X=eye.x+t*(sh*forward+ch*off),u=X-16;
+        const bool wall=(mode&1)&&std::abs(u)>8;
+        if(!wall && ((w.wing==1 && std::abs(u+.5f)>=4) ||
+                     (w.wing==2 && std::abs(u)>=7.2f)))return 0;
+        const float Y=eye.y+t*(sp+up*cp),Z=eye.z+t*(ch*forward-sh*off);
         int r=0,g=0,b=0;
-        float u=X-16;
-        if((mode&1)&&std::abs(u)>8&&Y<16){
+        if(wall&&Y<16){
           // Warm practicals on the underside of recurring service bays.
           const float k=std::abs(u)-11.5f,v=Z-8*int(Z/8)-4;
           const int lamp=int(24-3*k*k-3*v*v-2*std::abs(Y-4*int(Y/4)-2));
@@ -146,9 +185,13 @@
         }
         if(w.wing==1&&(mode&2)&&std::abs(u+.5f)<4&&Z>10&&Z<32&&Y>4.97f){
           const float fall=5+(Z-16)*.5f;
-          if(Y<=(running?13.3f:9.3f)&&Y<fall+1.25f&&Y>fall-1.6f){
-            int fog=cap(int(28-7*std::abs(u+.5f)),0,28);
-            if(rich&&((int(10*Z+4*X)+int(a.artTime/5))&15)==0)fog+=32;
+          // Feather both edges of the spray. Highlights are individual
+          // depth-tested ripples on the lips, never a stripe over the flume.
+          const float plume=1.65f-std::abs(Y-fall-.1f);
+          const float limit=(running?13.4f:9.4f)-Y;
+          if(plume>0&&limit>0){
+            const float k=std::min(1.f,std::min(plume,limit)*1.5f);
+            const int fog=int((24-6*std::abs(u+.5f))*k);
             r+=fog/2;g+=fog;b+=fog;
           }
         }
@@ -169,6 +212,9 @@
         return rgb(r,g,b);
     };
     const int step=rich?1:2;
+    // Select the local rig once. An isolated mask with no lights on this
+    // deck must not spend time reconstructing world positions.
+    if(!(mode&(1|(1<<w.wing))))return;
     for(int y=first;y<end;y+=step){
 #if defined(ATLAS_HANDHELD)
       if((y&7)==0)service();

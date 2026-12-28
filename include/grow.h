@@ -53,16 +53,17 @@ inline void grow(Ship& b) {
       shelf(6,7,z,7,7,z,Dormant);
     }
   }
-  // Reservoir, lily margins and a dry route down each side of the flume.
+  // Only the two load-bearing root beds project above the reservoir.
+  // The shallows on either side now run flush to the lily pads.
   box(10,4,9,20,4,18,Glass);
   for(int x:{9,20}) {
-    box(x,5,10,x+1,5,12,Moss);
-    box(x,5,15,x+1,5,17,Moss);
+    box(x,5,10,x+1,5,12,Rib);
+    box(x,4,15,x+1,4,17,Moss);
     box(x,4,19,x+1,4,43,Path);
   }
   for(int x:{12,18}){
     box(x,4,6,x,4,16,Path);
-    box(x,5,12,x,5,13,Moss);
+    box(x,4,12,x,4,13,Moss);
     box(x,5,16,x,5,18,Brass);
   }
   box(11,4,8,19,4,8,Brass);
@@ -83,11 +84,10 @@ inline void grow(Ship& b) {
     int z=13+j*7;
     box(3,5,z,4,7,z+1,Rock);
     box(8,5,z,8,7,z,Copper);
-    box(8,5,z+1,9,6,z+3,Moss);
-    box(9,5,z+2,10,5,z+4,Rock);
-    box(10,5,z+2,10,5,z+3,Moss);
-    box(4,9,z,4,9,z+3,Moss);
-    box(7,9,z,8,9,z+1,Moss);
+    box(8,5,z+1,9,6,z+3,Rib);
+    box(10,4,z+2,10,4,z+3,Moss);
+    box(4,9,z,4,9,z+3,Copper);
+    box(7,9,z,8,9,z+1,Rib);
     dot(7,7,z+2,Power);
   }
   box(4,8,16,4,8,36,Glass);
@@ -106,8 +106,8 @@ inline void grow(Ship& b) {
       dot(x,11,z,Dormant);
     }
     if(z<38){
-      box(22,9,z+1,22,9,z+2,Moss);
-      box(27,9,z+1,27,9,z+2,Moss);
+      box(22,9,z+1,22,9,z+2,Copper);
+      box(27,9,z+1,27,9,z+2,Copper);
     }
     if(z!=20&&z!=26)box(20,7,z,29,7,z,Rib);
   }
@@ -127,7 +127,6 @@ inline void grow(Ship& b) {
   for(int x:{21,28}){
     box(x,8,16,x,8,37,water);
     box(x,9,35,x,11,35,b.active?Glass:Copper);
-    dot(x,12,35,valve);
   }
   // Cross the lower spillway at the waterline or loop the entire glazed hall.
   box(9,8,22,12,8,23,Path);
@@ -146,15 +145,16 @@ inline void grow(Ship& b) {
   box(14,12,30,16,12,36,water);
   box(17,12,35,28,12,35,water);
   for(int x:{21,28})dot(x,12,35,valve);
+  // The front post rests on the west walk and supports the high frame.
+  // Keep the bend on the way to the orchard lift clear to its east.
+  box(6,9,30,6,12,30,Brass);
   for(int x:{6,11,19}){
     box(x,13,30,x,18,30,Brass);
     box(x,13,37,x,18,37,Brass);
     box(x,18,30,x,18,37,Rib);
-    box(x,13,33,x+1,13,34,Moss);
-    box(x,13,34,x,15,34,Copper);
-    box(x,16,33,x+1,16,34,Moss);
-    box(x,11,30,x+1,11,30,Moss);
-    dot(x,10,30,Moss);
+    // Root beds keep the trunk footprints solid. The timber, leafy head
+    // and hanging growth underneath are continuous sculpted fittings.
+    box(x,13,33,x+1,13,34,Rib);
   }
   for(int z:{30,37})box(6,18,z,19,18,z,Brass);
   for(int x:{9,21})box(x,13,38,x,17,44,Rib);
@@ -176,10 +176,7 @@ inline void grow(Ship& b) {
   }
   box(12,4,38,18,4,46,water);
   box(12,4,41,18,4,42,Path);
-  box(14,5,39,16,5,40,Moss);
-  box(15,6,40,15,8,40,Copper);
-  box(14,8,39,16,8,41,Moss);
-  box(15,9,40,16,9,41,Moss);
+  box(14,5,39,16,5,40,Rib);
   // Seed racks on the north gallery and a trough fed from the upper tank.
   for(int x:{5,22}){
     box(x,5,49,x+4,8,49,Rib);
@@ -188,8 +185,7 @@ inline void grow(Ship& b) {
     box(x,8,48,x+4,8,48,Brass);
     dot(x+2,7,48,Dormant);
   }
-  box(17,9,42,17,11,42,b.active?Glass:Copper);
-  box(17,5,42,17,8,42,b.active?Glass:Copper);
+  box(17,5,42,17,11,42,b.active?Glass:Copper);
   box(17,12,36,17,12,43,water);
   for(int z:{7,15,22,29,45,50}){
     box(1,17,z,30,17,z,Rib);
@@ -451,43 +447,37 @@ inline void hollows(Trim& d) {
 }
 
 inline void orchard(Trim& d){
+  if(d.w.feet<10)return;  // The solid tank hides the grafts from below.
   // Fabric between the suspended frames dips in the centre of each sail.
   for(int j=0;j<2;++j) {
     float l=j?11.5f:6.5f,r=j?19.5f:11.5f;
-    Vec low{(l+r)*.5f,16.45f,33.6f};
-    Vec a{l,18,30},b{r,18,30},c{r,18,37},e{l,18,37};
+    Vec low{(l+r)*.5f,16.85f,33.6f};
+    Vec a{l,17.96f,30.5f},b{r,17.96f,30.5f},c{r,17.96f,37.5f},e{l,17.96f,37.5f};
     d.tri(a,b,low,j?0x397879:0xe2a746);d.tri(b,c,low,j?0x589f92:0xa97137);
     d.tri(c,e,low,j?0x336464:0xcc9749);d.tri(e,a,low,j?0x609e94:0xd38131);
     d.line(a,low,Gold,8);d.line(b,low,Gold,8);
   }
   for(int x:{6,11,19}) {
-    Vec p{x+.61f,16.52f,34.11f};
-    if(!d.visible({p.x,13,33},5,d.w.feet<7?8.f:13.f))continue;
-    leaves(d,p,2.f,x,d.detail?9:6);
+    Vec p=orchardTop(x);
+    if(!d.visible(p,2.3f,12))continue;
     for(int j=0;j<8;++j) {
-      Vec branch=rim(p,2*j,1.38f,0);
+      Vec branch=rim(p,2*j,1.12f,.16f);
       Vec fruit=v(branch,0,-.31f-.15f*((j+x)%4),0);
       d.line(p,branch,Lime,6);
       d.line(branch,fruit,Lime,7);
       d.quad(v(fruit,-.18f,0,0),v(fruit,0,-.25f,.08f),
              v(fruit,.18f,0,0),v(fruit,0,.23f,-.08f),j%2?0xfbb238:0xd0562b);
     }
-    for(int j=0;j<5;++j) {
-      float u=x+.27f*j;
-      Vec tip{u,10.1f-.4f*(j%3),30.1f};
-      d.line({u,12,30.1f},tip,Lime,8);
-      if(d.detail)d.tri(tip,v(tip,.29f,.6f,.12f),v(tip,-.14f,.89f,0),0x83b846);
-    }
   }
   // Suspended grafts on the ropes above the aisle. These cast a second,
   // lower silhouette under the sails without crossing the footpath.
-  if(d.w.feet>10&&d.near({14,15,34},14))for(int x:{9,13,18})for(int z:{31,36}){
-    Vec p{x+.23f,15.46f+(x+z)%3*.23f,z+.5f};
+  if(d.near({14,15,34},14))for(int x:{9,13,18})for(int z:{31,36}){
+    Vec p{x+.23f,15.77f+(x+z)%3*.13f,z+.5f};
     if(!d.visible(p,1.6f,10))continue;
     for(int j=0;j<4;++j){
       Vec a=rim(p,j*4,.41f,.28f),b=rim(p,j*4+4,.41f,.28f);
       d.tri(p,a,b,j%2?0xcb6e35:0x9f4931);
-      if(j%2==0)d.line(a,v(a,0,1.83f,0),Gold,7);
+      if(j%2==0)d.line(a,{a.x,18,z<33?30.5f:37.5f},Gold,7);
     }
     leaves(d,v(p,0,.25f,0),.77f,x+z,4);
     for(int i=0;i<2;++i){
@@ -500,22 +490,15 @@ inline void orchard(Trim& d){
     for(int i=0;i<4;++i) {
       Vec p{i%2?18.87f:11.91f,14,40.68f+1.38f*(i/2)};
       leaves(d,p,1.15f,i,6);
+      d.line(p,v(p,0,.68f,0),Lime,5);
       bloom(d,v(p,0,.68f,0),.69f,false);
     }
   }
 }
 
 inline void pools(Trim& d){
-  for(int k=0;k<(d.active?8:4);++k){
-    float z=16+2.f*k,y=6.f+k;
-    for(int i=0;i<3;++i) {
-      float x=14.2f+i;
-      d.line({x,y+.02f,z+.14f},{x+.6f,y+.02f,z+.14f},Aqua,9);
-      d.line({x,y-.95f,z-.18f},{x+.45f,y-.95f,z-.12f},Ice,12,2);
-    }
-  }
   if(d.visible({15,5,12},4,8))for(int i=0;i<6;++i){
-    Vec p{(i%2?17.9f:13.24f)+.26f*(i/2),5.05f,9.76f+1.55f*(i/2)};
+    Vec p{(i%2?17.42f:13.62f)+(i%2?-.2f:.2f)*(i/2),5.05f,9.76f+1.55f*(i/2)};
     for(int k=0;k<4;++k) {
       d.quad(p,rim(p,k*4,.55f,.01f),rim(p,k*4+2,.59f,.04f),rim(p,k*4+4,.55f,.01f),
              k%2?0x549746:0x6baf4f);
@@ -524,35 +507,35 @@ inline void pools(Trim& d){
   }
   // Bulrush stands occupy the flooded lower edge, beneath the figs.
   for(int x:{10,21}){
-    Vec p{float(x),6,16.4f};
+    Vec p{float(x),5.03f,16.4f};
     if(!d.visible(p,2,9))continue;
-    leaves(d,p,1.38f,x,d.detail?9:6,true);
-    rosette(d,v(p,.42f,0,.74f),1.27f,x+1,6);
+    leaves(d,p,.85f,x,d.detail?7:5,true);
+    rosette(d,v(p,.42f,0,.74f),.98f,x+1,6);
   }
 }
 
 inline void falls(Trim& d) {
-  // Steeper near the foot of each step. The lip, falling sheet and tail
-  // share vertices so the path stays continuous from a grazing view.
+  // One width-spanning crest and a narrow foam return per riser. Stop
+  // each tread at the next return so the shared edges meet exactly.
   for(int k=0;k<(d.active?8:4);++k){
     const float z=16+2.f*k,h=6.f+k;
     if(!d.visible({15.5f,h,z+.9f},2.25f,27))continue;
-    d.quad({14,h+.02f,z},{17,h+.02f,z},{17,h+.02f,z+2},{14,h+.02f,z+2},0x376e77);
-    const int step=d.near({15.5f,h,z},14)?1:2;
-    for(int i=0;i<6;i+=step){
-      float x=14+.5f*i;
-      float width=.5f*step;
-      Vec a{x,h+.02f,z},c{x,h-.18f,z-.16f},e{x,h-.98f,z-.33f};
-      d.quad(a,v(a,width,0,0),v(c,width,0,0),c,i%2?0x93e2d6:0x72c4bf);
-      d.quad(c,v(c,width,0,0),v(e,width,0,0),e,
-             (i+k)%3==0?0x43959f:(i+k)%3==1?0x57acb3:0x66b9bd);
-      if((i+k)%2==1)d.line(c,e,Ice,6);
+    const float end=z+(k==(d.active?7:3)?2.f:1.78f);
+    auto sheet=[&](float y0,float z0,float y1,float z1,unsigned shade){
+      d.quad({14,y0,z0},{17,y0,z0},{17,y1,z1},{14,y1,z1},shade);
+    };
+    sheet(h+.04f,end,h+.04f,z,0x397b80);
+    sheet(h+.04f,z,h-.1f,z-.08f,0x7dd4ce);
+    sheet(h-.1f,z-.08f,h-.9f,z-.17f,0x4fa5ae);
+    sheet(h-.9f,z-.17f,h-.96f,z-.22f,0xa6ddd4);
+    if(d.near({15.5f,h,z},12))for(int i=0;i<4;++i){
+      const float x=14.13f+i*.71f+.08f*((k+i)%3);
+      d.line({x,h-.94f,z-.26f},{x+.39f,h-.94f,z-.25f},Ice,8);
+      if(i%2)d.line({x,h-.09f,z-.09f},{x,h-.61f,z-.16f},Aqua,5);
     }
   }
-  for(int z:{9,15}){
-    float s=float(z),end=z==9?14.f:16.f;
-    d.quad({13,5.02f,s},{18,5.02f,s},{18,5.02f,end},{13,5.02f,end},0x306d73);
-  }
+  d.quad({13,5.04f,9},{18,5.04f,9},{18,5.04f,14},{13,5.04f,14},0x306d73);
+  d.quad({14,5.04f,15},{17,5.04f,15},{17,5.04f,15.78f},{14,5.04f,15.78f},0x397b80);
   if(d.near({15,5,11},13))for(int i=0;i<17;++i){
     float x=13.17f+(i*7%17)*.237f,z=9.47f+(i*13%17)*.26f;
     d.line({x,5.05f,z},{x+.29f+.23f*(i%4),5.05f,z+.024f},i%3?Aqua:Ice,4);
@@ -581,6 +564,7 @@ inline void nursery(Trim& d){
   // Wisteria shelters the keeper's north basin below the seed vault.
   if(!d.visible({15.5f,8,40},5,12))return;
   Vec p{15.5f,8.24f,40.5f};
+  fig(d,{15.5f,6,40},p,2,.78f);
   for(int j=0;j<8;++j){
     Vec a=rim(p,2*j,1.17f,.52f),c=rim(p,2*j,3.06f,.17f+(j%3)*.47f);
     if(!d.visible(c,2,11))continue;

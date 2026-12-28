@@ -57,10 +57,25 @@ inline void fittings(Trim& d,int fx){
                  {x+.21f*dx,y+.025f,z+.21f*dz},Gold,12,2);
         }
       };
+      // A pair of brass chevrons at eye level survives a level gaze.
+      // Attach the tabs to the west root bed and the hollow crossbeam.
+      auto tab=[&](float x,float y,float z,float dir){
+        if(!d.visible({x,y,z},.87f,14))return;
+        auto p=[&](float u,float v){return Vec{x+u*dir,y+v,z};};
+        d.quad(p(-.61f,-.31f),p(.61f,-.31f),p(.61f,.31f),p(-.61f,.31f),0x202820);
+        for(float k:{-.31f,.31f})d.line(p(-.61f,k),p(.61f,k),Amber,6,1);
+        for(float u:{-.12f,.32f}){
+          for(float k:{-.19f,.19f})d.line(p(u-.22f,k),p(u,0),Gold,12,3);
+        }
+      };
       if(w.feet>3){
+        tab(10.03f,6.28f,9.94f,-1);
+        for(float x:{9.53f,10.53f})d.line({x,6,9.97f},{x,6.64f,9.97f},Amber,6,2);
         for(int i=0;i<4;i++)arrow(15.5f,5,4.2f+i*1.48f,0,1);
         for(int i=0;i<5;i++)arrow(14.4f-i*1.65f,5,9.4f,-1,0);
       }else{
+        tab(6.52f,3.23f,22.32f,1);
+        for(float x:{6.02f,7.02f})d.line({x,3.52f,22.34f},{x,4,22.34f},Gold,5,1);
         for(int i=0;i<6;i++)arrow(6.5f,1,11.9f+i*1.6f,0,1);
         for(int i=0;i<6;i++)arrow(6.85f+i*1.55f,1,21.5f,1,0);
         arrow(15.5f,1,22.6f,0,1);

@@ -14,9 +14,9 @@ These are native C++ renders at seed 1, tick 100. The camera stays on the high b
 |---|---|---|
 | ![Verdigris](bridge-3.png) | ![Silk Engine](bridge-4.png) | ![Midnight Dial](bridge-5.png) |
 
-| Floodline | Keelworks |
-|---|---|
-| ![Floodline](bridge-6.png) | ![Keelworks](bridge-7.png) |
+| Floodline | Keelworks | Rootbound |
+|---|---|---|
+| ![Floodline](bridge-6.png) | ![Keelworks](bridge-7.png) | ![Rootbound](bridge-8.png) |
 
 ## Finishes by district
 

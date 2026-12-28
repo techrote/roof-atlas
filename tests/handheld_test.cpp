@@ -1,5 +1,6 @@
 #include "atlas.h"
 #include "city_motion.h"
+#include "textures.h"
 #include <algorithm>
 #include <array>
 #include <cassert>
@@ -211,7 +212,7 @@ int main(){
     }
   }
   a.quality=Half;a.landscape=true;
-  for(unsigned pack=0;pack<=7;pack++){a.pack=uint8_t(pack);compare();}
+  for(unsigned pack=0;pack<=skin::PackCount+1;pack++){a.pack=uint8_t(pack);compare();}
   a.menu=true;compare();
   assert(!a.timing.setup && !a.timing.faces && !a.timing.sky && !a.timing.lines && !a.timing.glow);
   a.menu=false;
@@ -242,6 +243,32 @@ int main(){
       compare();
     }
   }
+  // Hold the camera as machinery turns, then evict the stamp pages.
+  // An opaque vane must not discard the depth winner underneath it.
+  for(int wing:{1,2,3}){
+    assert(w.berth(wing));
+    w.systems=7;w.rebuild();
+    w.x=15.5f;w.z=wing==1?8.2f:wing==2?18.f:13.5f;
+    w.feet=5;w.pitch=.20f;w.yaw=0;
+    assert(w.stand(w.x,w.feet,w.z));
+    for(auto q:{Half,Native,Third}){
+      a.landscape=true;a.quality=q;
+      for(auto fx:{1,2}){
+        a.fx=fx;
+        live.draw(a,true);a.artTime+=173;
+        compare();releaseFittings();
+        compare();
+      }
+    }
+  }
+  // A fresh touch during the stationary Half -> Native refinement must
+  // reach the simulation ahead of an expensive full-detail idle frame.
+  a.quality=Half;a.service=sample;live.draw(a,true);
+  a.quality=Auto;a.idle=500;a.turnIdle=500;a.service=waiting;
+  auto yields=a.idleYields;
+  live.row=0;a.render(Frame::put,&live);
+  assert(a.idleYields==yields+1 && live.row==0);
+  a.service=sample;compare();
   motionRoutes(reference);
   transitions(reference);
   bandPreemption(live,reference);

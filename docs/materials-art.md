@@ -1,10 +1,10 @@
-# A field guide to the six finishes
+# A field guide to the eight finishes
 
 [Walk the districts](worlds.md) · [Pattern library](patterns.md) · [Pack definitions](../materials/packs.json)
 
 Choose **Stone** for a close look at the surfaces or **Hybrid** to see
 the sculptures light up against them. Tap **Pack** at the top of the menu
-to cycle through Classic, Auto and the six finishes. **Classic** keeps
+to cycle through Classic, Auto and the eight finishes. **Classic** keeps
 the original 008 palette. **Neon** keeps its wireframe treatment under
 every selection.
 
@@ -20,6 +20,8 @@ A fixed pack lets you carry a favourite finish through the whole expedition.
 | `--pack 5` | **Silk Engine** | The Loom, The Convergence | The weave runs broad across plum walls and tightens on the rose ribs. Cyan conduits lead across veined marble. Look for ripples beneath the bloom. |
 | `--pack 6` | **Midnight Dial** | The Orrery | Before conducting, look down at the brass sundials around the well. Ivory inlays cross a field of blue stars. After conducting, crystal facets fill the opening. |
 | `--pack 7` | **Floodline** | Tideworks | Look for rust on the elevated mains, repaired asphalt and warm panels in the inhabited piers. |
+| `--pack 8` | **Keelworks** | Greenglass Annex, Instrument Wells | Look past the hatches for pale ceramic panels, steel channels and the angled highlights on the glass. |
+| `--pack 9` | **Rootbound** | Grow Ladder | Check the leaking fasteners on the tank straps, flaking pipe paint and moss along the cracked paving. Follow the pale arrows across the darker treads. |
 
 ## Compare one view
 
@@ -31,7 +33,16 @@ selects Auto. The third view shows the sundials from the southern rim.
 build/native/atlas_host bridge.ppm 0 2 --pack 0 --pose 14.3 5 10.2 0.26 -0.19 --ticks 100
 build/native/atlas_host brass.ppm 0 2 --pack 1 --pose 14.3 5 10.2 0.26 -0.19 --ticks 100
 build/native/atlas_host dial.ppm 0 0 --pack 1 --orrery 3 --pose 15.5 9 12.5 0.26 -0.52 --ticks 100 --portrait
+build/native/atlas_host cascade.ppm 0 2 --pack 1 --wing 1 --pose 15.5 5 8.5 0.17 0.06 --ticks 70
+build/native/atlas_host valve.ppm 0 2 --pack 9 --wing 1 --pose 15.5 1 21.5 0 0 --ticks 70
 ~~~
+
+The last two views show Rootbound in Grow Ladder. At the cascade, check
+how the moss gathers under the chipped corners of the retaining plates.
+At the valve, look for the darker tread slots under the arrows. The
+[chart](finishes/tiles.png) shows the base pigments under even light.
+Grow Ladder adds green shadows and warmer highlights through the same
+16 light levels that the other wings use.
 
 ## Retune a finish
 
@@ -51,6 +62,6 @@ the eight districts in guide order, then the roof.
   should remain visible when distant pattern details fade.
 
 Run `python tools/texture_pack.py`, verify with
-`python tools/texture_pack.py --check`, then rebuild the host. All six
-finishes share the same 33 patterns. Changing a colour or reusing a
+`python tools/texture_pack.py --check`, then rebuild the host. All eight
+finishes share 47 patterns. Changing a colour or reusing a
 pattern costs no extra tile storage.

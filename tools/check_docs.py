@@ -7,7 +7,7 @@ from urllib.parse import unquote
 
 root=Path(__file__).resolve().parents[1]
 gallery=root/'docs/gallery'
-for p in [root/'README.md',*(root/'docs').rglob('*.md')]:
+for p in [root/'README.md',*(root/'docs').rglob('*.md'),*(root/'evaluation').rglob('*.md')]:
     for link in re.findall(r'\]\(([^)]+)\)',p.read_text(encoding='utf8')):
         if link.startswith(('https://','http://','#')):
             continue
@@ -47,3 +47,16 @@ for v in views:
     assert '--tideworks' in v['args'] and v['contacts']=='0' and v['divisor']=='1'
     assert hashlib.sha256((district/v['file']).read_bytes()).hexdigest()==v['sha256']
 print('30 Tideworks views verified')
+
+ship=root/'docs/salt-choir'
+views=json.loads((ship/'manifest.json').read_bytes())
+assert {v['file'] for v in views}=={p.name for p in ship.glob('*.png')}
+assert {v['wing'] for v in views}=={1,2,3}
+assert len({v['sha256'] for v in views})==len(views)
+for v in views:
+    assert '--wing' in v['args'] and v['contacts']=='0' and v['divisor']=='1'
+    assert hashlib.sha256((ship/v['file']).read_bytes()).hexdigest()==v['sha256']
+for clip in ('grow-ladder','greenglass','instrument-wells','walk'):
+    with (ship/(clip+'.mp4')).open('rb') as stream:
+        assert stream.read(8)[4:]==b'ftyp'
+print(f"{len(views)} Salt Choir views and four movie headers verified")

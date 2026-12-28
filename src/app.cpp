@@ -20,6 +20,7 @@ const char* action(Use u,const World& w) {
     if(w.wing&&u==Switch)return w.wing==1?"PRIME IRRIGATION":w.wing==2?"EQUALISE":"IGNITE TEST";
     if(u==Exit)return "RETURN TO ATLAS";
     if(u==Switch)return "START FLOOD PUMPS";
+    if(u==Lift&&w.wing==1&&w.x<8&&w.z<13)return w.feet>3?"DOWN TO ROOTS":"UP TO GARDENS";
     if(u==Lift)return w.lockedLift()?"PUMPS OFFLINE":"FREIGHT LIFT";
   }
   switch(u){case Ladder:return "CLIMB";case Switch:return "POWER";case Exit:return "TRAVEL";

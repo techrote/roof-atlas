@@ -19,15 +19,18 @@ inline unsigned blade(int index) {
 
 // Arching bird's-nest fern. The outside leaves hang over the steelwork.
 // Two planes per close leaf give it a dark back and a lit ridge.
-inline void rosette(Trim& d,Vec p,float r,int seed,int n=9){
+inline void rosette(Trim& d,Vec p,float r,int seed,int n=8){
   const bool close=d.near(p,7);
+  if(n>8)n=8;
   for(int j=0;j<n;++j){
-    int a=seed+j*7, k=(seed+3*j)&7;
-    float h=(.24f+.069f*k)*r, reach=r*(1.25f-.08f*k);
-    Vec mid=rim(p,a,reach*.56f,h);
-    Vec b=rim(mid,a-4,r*.23f,-r*.051f),c=rim(mid,a+4,r*.19f,r*.045f);
-    Vec tip=rim(p,a,reach,1.56f*h-r*.77f);
+    int a=seed+16*j/n,k=(seed+3*j)&7;
+    float h=(.29f+.052f*k)*r,reach=r*(1.16f-.065f*k);
+    Vec mid=rim(p,a,reach*.55f,h);
+    // Keep each blade in its own radial wedge. Distant blades flatten
+    // into a single planar lozenge instead of a folded, self-crossing quad.
+    Vec tip=rim(p,a,reach,1.56f*h-r*.72f);
     if(close&&j<6){
+      Vec b=rim(mid,a-4,reach*.204f,-r*.036f),c=rim(mid,a+4,reach*.19f,r*.034f);
       d.tri(p,b,c,blade(2*k));
       d.tri(b,tip,c,blade(k+1));
       d.line(p,mid,Lime,5);d.line(mid,tip,Lime,5);
@@ -35,7 +38,11 @@ inline void rosette(Trim& d,Vec p,float r,int seed,int n=9){
         d.line(mid,v(b,(tip.x-b.x)*.3f,(tip.y-b.y)*.3f,(tip.z-b.z)*.3f),Lime,3);
         d.line(mid,v(c,(tip.x-c.x)*.3f,(tip.y-c.y)*.3f,(tip.z-c.z)*.3f),Lime,3);
       }
-    }else d.quad(p,b,tip,c,blade(k));
+    }else{
+      tip.y=p.y+1.7f*h-.21f*r;
+      mid.y=p.y+.55f*(tip.y-p.y);
+      d.quad(p,rim(mid,a-4,reach*.2f,0),tip,rim(mid,a+4,reach*.2f,0),blade(k));
+    }
   }
 }
 
@@ -43,11 +50,11 @@ inline void rosette(Trim& d,Vec p,float r,int seed,int n=9){
 // broad elephant ears. Preserve the notched silhouette at every resolution.
 inline void feather(Trim& d,Vec p,int a,float r,float lift,int seed){
   const bool close=d.near(p,8);
-  Vec mid=rim(p,a,.51f*r,.38f*r+lift*.5f),tip=rim(p,a,r,lift);
+  Vec mid=rim(p,a,.5f*r,.38f*r+lift*.5f),tip=rim(p,a,r,lift);
   d.line(p,mid,Lime,5);d.line(mid,tip,Lime,5);
   if(!close){
     Vec l=rim(mid,a+4,.19f*r,-.13f*r),b=rim(mid,a-4,.19f*r,-.16f*r);
-    d.quad(p,l,tip,mid,blade(seed));d.quad(p,mid,tip,b,blade(seed+2));
+    d.tri(p,l,b,blade(seed));d.tri(l,b,tip,blade(seed+2));
     return;
   }
   Vec last=p;
@@ -92,43 +99,44 @@ inline void lobster(Trim& d,Vec p,int seed,float h) {
   }
 }
 
-// Flared trunk and buttress roots twist around the supporting voxels.
+// The footprint sits on top of the load-bearing bed. Branches start inside
+// the bent trunk so neither an open root nor an unsupported tip is visible.
 inline void fig(Trim& d,Vec base,Vec crown,int seed,float r){
   const bool close=d.near(base,11);
-  Vec bend=rim(base,seed,r*.58f,(crown.y-base.y)*.42f);
+  Vec bend=rim(base,seed,r*.32f,(crown.y-base.y)*.38f);
   for(int i=0;i<16;i+=4){
-    Vec foot=rim(base,i,r,-.2f),m=rim(bend,i,r*.48f,0);
+    Vec foot=rim(base,i,r,0),m=rim(bend,i,r*.48f,0);
     Vec a=rim(crown,i,r*.24f,0),b=rim(crown,i+4,r*.24f,0);
-    d.quad(foot,rim(base,i+4,r,-.2f),rim(bend,i+4,r*.48f,0),m,i&4?0x542d23:0x805034);
+    d.quad(foot,rim(base,i+4,r,0),rim(bend,i+4,r*.48f,0),m,i&4?0x542d23:0x805034);
     d.quad(m,rim(bend,i+4,r*.48f,0),b,a,i&4?0x533521:0x896239);
     if(close){
-      d.tri(foot,m,rim(base,i+1,r*1.68f,-.46f),0x9c6e40);
-      d.tri(rim(m,i+1,r*.04f,0),rim(base,i-1,r,-.18f),rim(base,i,r*1.78f,-.64f),0x3d4625);
       d.line(foot,m,Amber,4);
     }
   }
+  d.quad(rim(crown,0,r*.24f,0),rim(crown,4,r*.24f,0),
+         rim(crown,8,r*.24f,0),rim(crown,12,r*.24f,0),0x805034);
+  if(!close||crown.y-base.y<3)return;
   for(int i=0;i<3;++i){
-    Vec q=rim(bend,seed+i*5,r*.55f,.19f*i);
-    Vec end=rim(q,seed+i*5,.78f*r,1.23f*r);
-    d.tri(q,v(q,.19f,.18f,.25f),end,0x664630);
-    if(close)rosette(d,end,.84f*r,seed+i*5,6);
+    Vec q=rim(bend,seed+i*5,r*.17f,.06f*i);
+    Vec end=rim(q,seed+i*5,1.15f*r,1.16f*r);
+    d.tri(q,v(q,0,.23f,0),end,0x664630);
+    rosette(d,end,1.05f*r,seed+i*5,6);
   }
 }
 
 inline void crown(Trim& d,Vec p,float r,int seed) {
   if(!d.visible(p,r,16))return;
-  for(int i=0;i<9;++i){
-    const int a=seed+i*7;
+  for(int i=0;i<8;++i){
+    const int a=seed+i*2;
     float span=r*(.77f+.09f*(i%4)),h=r*(.16f+.085f*(i%4));
-    Vec mid=rim(p,a,span*.52f,h),tip=rim(p,a+1,span,h-.58f*r);
-    Vec l=rim(mid,a+4,.21f*r,-.095f*r),q=rim(mid,a-4,.24f*r,-.16f*r);
-    d.quad(p,l,tip,mid,blade(2*i+seed*2));
-    d.quad(p,mid,tip,q,blade(i+seed));
+    Vec mid=rim(p,a,span*.55f,h),tip=rim(p,a,span,h-.58f*r);
+    Vec l=rim(mid,a+4,.21f*span,-.04f*r),q=rim(mid,a-4,.20f*span,.04f*r);
+    d.tri(p,l,q,blade(2*i+seed*2));
     if(d.near(mid,10)) {
-      d.line(p,mid,Lime,4);d.line(mid,tip,Lime,5);
-      d.tri(mid,rim(mid,a+4,.16f*r,-.03f*r),rim(tip,a+4,.28f*r,-.14f*r),blade(i+4));
-      d.tri(mid,rim(mid,a-4,.24f*r,-.11f*r),rim(tip,a-4,.32f*r,-.13f*r),blade(i+6));
-    }
+      d.line(p,mid,Lime,4);
+      d.tri(l,mid,rim(tip,a+4,.18f*span,0),blade(i+4));
+      d.tri(q,mid,rim(tip,a-4,.17f*span,-.08f*r),blade(i+6));
+    }else d.tri(l,q,tip,blade(i+seed));
   }
 }
 
@@ -139,8 +147,9 @@ inline void liana(Trim& d,Vec a,Vec b,float sag,int seed){
   for(int j=1;j<=7;++j){
     float t=j/7.f;
     Vec q=v(a,(b.x-a.x)*t,(b.y-a.y)*t-4*sag*t*(1-t),(b.z-a.z)*t);
+    // Keep the load-bearing rope continuous beyond the foliage cutoff.
+    d.quad(last,v(last,0,.16f,0),v(q,0,.16f,0),q,0x464321);
     if(d.visible(q,2.5f,11)){
-      d.quad(last,v(last,0,.19f,0),v(q,0,.19f,0),q,0x464321);
       d.line(last,q,Lime,5);
       rosette(d,q,.74f+.14f*((seed+j)&3),seed+j,5);
       if((seed+j)&1)runner(d,q,.83f+.29f*((seed+2*j)%5),seed+j,4);
@@ -152,29 +161,37 @@ inline void liana(Trim& d,Vec a,Vec b,float sag,int seed){
 inline void courtyard(Trim& d) {
   for(int sign:{-1,1}){
     const bool west=sign<0;
-    Vec p=west?Vec{9.76f,6,11.63f}:Vec{21.2f,6,15.84f};
-    Vec top=west?Vec{11.43f,11.78f,10.24f}:Vec{19.56f,12.52f,14.1f};
+    Vec p=west?Vec{10,6,11.87f}:Vec{21,6,11.93f};
+    Vec top=west?Vec{11.43f,11.78f,10.24f}:Vec{19.56f,12.52f,10.51f};
     if(d.visible(v(p,0,2.8f,0),4,20)){
-      fig(d,p,top,west?3:11,1.12f);
-      crown(d,top,4.35f,west?7:13);
+      fig(d,p,top,west?3:11,.9f);
+      crown(d,top,west?3.87f:3.42f,west?7:13);
       if(d.near(p,11)){
         runner(d,v(top,-sign*.91f,.24f,.21f),3.68f,3-sign);
         runner(d,v(top,sign*.77f,0,-.82f),4.86f,7+sign);
       }
     }
-    Vec front{15.5f+5.5f*sign,6,10.12f};
+    Vec front{15.5f+5.5f*sign,6,10.69f};
     if(d.visible(front,2.85f,14)){
-      rosette(d,front,1.68f,sign+5);
-      rosette(d,v(front,-sign*.71f,0,.15f),1.12f,14+sign,7);
-      feather(d,front,sign<0?12:10,2.34f,.32f,sign+2);
-      lobster(d,v(front,.24f,0,-.1f),sign+2,west?1.52f:2.27f);
+      rosette(d,front,1.34f,sign+5);
+      feather(d,front,west?6:2,1.62f,.7f,sign+2);
+      lobster(d,v(front,-.48f*sign,0,-.1f),sign+2,west?1.52f:2.07f);
+      // Ground ivy clings to the two lips of the plinth inside the bed,
+      // keeping the approach across z=9.5 at head height unobstructed.
+      runner(d,v(front,-.7f*sign,0,-.69f),.83f,12,4);
+      runner(d,v(front,.48f*sign,0,-.69f),.61f,11,3);
+      rosette(d,v(front,.92f*sign,0,1.47f),1.08f,10+sign,6);
+      // A second tier grows out of the inward-facing bark seam. Its
+      // fan reaches over the water, leaving the west crossing clear.
+      Vec fork=v(p,-sign*.34f,1.57f,-.45f);
+      feather(d,fork,west?1:7,1.95f,-.41f,9+sign);
+      runner(d,fork,1.41f,west?3:6,6);
     }
-    Vec corner{15.5f+3*sign,6,12.7f};
+    Vec corner{15.5f+3*sign,5.02f,12.7f};
     if(d.visible(corner,2.2f,12)){
-      rosette(d,corner,1.43f,8+sign);
-      rosette(d,v(corner,sign*.45f,0,.85f),.95f,4+sign,6);
-      feather(d,corner,west?7:1,1.84f,1.24f,11);
-      if(west)lobster(d,corner,1,1.76f);
+      rosette(d,corner,1.38f,8+sign);
+      feather(d,corner,west?7:1,1.37f,.74f,11);
+      if(west)lobster(d,corner,1,.82f);
     }
     Vec stall{16+6.5f*sign,9,6.61f};
     if(d.visible(stall,3.3f,12)){
@@ -184,7 +201,7 @@ inline void courtyard(Trim& d) {
       feather(d,stall,west?1:7,2.66f,-1.65f,5);
     }
   }
-  liana(d,{10.9f,11,10.14f},{19.8f,12,14},1.32f,2);
+  liana(d,{11.43f,11.78f,10.24f},{19.56f,12.52f,10.51f},1.32f,2);
   liana(d,{9.42f,9,6.75f},{22.26f,9.12f,6.83f},.23f,6);
 }
 
@@ -195,25 +212,26 @@ inline void flume(Trim& d){
     const int seed=k*3+side+4;
     Vec p{15.5f+2.1f*side,6.f+k,16.24f+2*k+.28f*(seed%4)};
     if(!d.visible(p,1.86f,11))continue;
-    rosette(d,p,(k%3==1?1.36f:1.08f),seed,7);
+    if(k!=2||side<0)rosette(d,p,(k%3==1?1.32f:1.06f),seed,7);
     if((k+side+2)%3==0)lobster(d,p,seed,1.32f);
     if(!d.near(p,8))continue;
-    if((seed%3)==1)feather(d,p,side<0?9:15,1.54f,.89f,seed);
-    runner(d,v(p,.49f*side,0,0),1.f+(k%3)*.48f,seed,4);
+    if(k%3==1)feather(d,p,side<0?9:15,1.42f,.81f,seed);
+    runner(d,v(p,.43f*side,0,0),.77f+(k%3)*.39f,seed,4);
   }
   if(d.visible({17.8f,10,20},3.3f,17)){
     const Vec top{18.02f,11.81f,20.44f};
-    fig(d,{17.54f,8,20.77f},top,4,.69f);
-    crown(d,top,3.1f,11);
+    fig(d,{17.5f,8,20.77f},top,4,.48f);
+    crown(d,top,2.12f,11);
   }
   // A rot-resistant planting basket clings to the rock above each arch.
   for(int side:{-1,1})for(float z:{20.7f,25.74f,30.46f}) {
-    Vec p{15.5f+2.59f*side,7.29f,z};
+    Vec p{15.5f+2.51f*side,7.29f,z};
     if(!d.visible(p,1.55f,8))continue;
     rosette(d,p,1.12f,3*int(z),8);
     runner(d,p,1.81f,4+side,5);
     runner(d,v(p,0,0,.51f),1.26f,2+side,4);
-    d.quad(v(p,0,0,-.54f),v(p,.28f*side,0,0),v(p,0,0,.54f),v(p,0,-.68f,0),0x71412c);
+    Vec a=v(p,0,0,-.54f),b=v(p,.28f*side,0,0),c=v(p,0,0,.54f),base=v(p,0,-.68f,0);
+    d.tri(a,b,base,0x71412c);d.tri(b,c,base,0x995136);
   }
 }
 
@@ -222,13 +240,13 @@ inline void westBeds(Trim& d){
     const float z=13.23f+7*j;
     Vec p{8.15f,10,z+.53f};
     if(d.visible(p,2.85f,15)){
-      rosette(d,p,1.67f,4*j+1);
       runner(d,v(p,.81f,0,0),2.64f,j+1);
-      if(j%2==0){
-        Vec tall=v(p,-.87f,3.81f,.95f);
-        fig(d,p,tall,5,.97f);
-        crown(d,tall,3.65f,j);
+      if(j==0){
+        Vec tall=v(p,-.42f,3.86f,1.37f);
+        fig(d,p,tall,5,.72f);
+        crown(d,tall,3.21f,j);
       } else {
+        rosette(d,p,1.28f,4*j+1);
         feather(d,p,9,2.21f,1.87f,j);
         lobster(d,p,4,1.86f);
       }
@@ -245,7 +263,7 @@ inline void westBeds(Trim& d){
     if(d.visible(q,2,12)){
       rosette(d,q,1.38f,j*3);
       runner(d,v(q,.36f,0,-.65f),1.67f,j);
-      rosette(d,v(q,.92f,-1,-.21f),1.04f,5+j);
+      rosette(d,v(q,.92f,-1.98f,-.21f),.98f,5+j);
       feather(d,q,1,1.82f,-.46f,3);
     }
     // Shaded passages. Creepers wrap the pier above the visitor's head,
@@ -300,7 +318,8 @@ inline void orchidBed(Trim& d,Vec p,int sign,int i) {
     Vec low=v(p,-sign*.69f,.91f,-.34f);
     d.line(p,low,Lime,7);
     moth(d,low,.48f,-1,i%3!=1);
-    moth(d,v(elbow,.28f*sign,.04f,0),.43f,1,i%3==1);
+    Vec bud=v(elbow,.28f*sign,.04f,0);
+    d.line(elbow,bud,Lime,6);moth(d,bud,.43f,1,i%3==1);
     feather(d,p,6+sign*2,1.81f,1.08f,5+i);
     rosette(d,v(p,.38f*sign,0,.59f),1.15f,i+4,6);
   }
@@ -339,20 +358,25 @@ inline void eastBeds(Trim& d){
   }
 }
 
+inline Vec orchardTop(int x){return {x+(x==19?.57f:1.38f),16.29f,34.06f};}
 inline void orchardTrees(Trim& d){
   for(int x:{6,11,19}) {
-    Vec p{x+.68f,14,33.92f};
+    Vec p{x+1.f,14,34};
     if(d.w.feet>10&&d.visible(p,3.1f,12)) {
-      Vec top=v(p,x==19?-.67f:.75f,2.77f,.51f);
-      fig(d,p,top,x,1.16f);
-      rosette(d,p,1.78f,x);
-      feather(d,p,x==19?8:0,1.96f,1.14f,x);
-      crown(d,top,2.46f,x+4);
-      for(int j=0;j<3;++j)runner(d,rim(top,5*j,1.46f,.12f),1.23f+.46f*j,x+j);
+      Vec top=orchardTop(x);
+      fig(d,p,top,x,.87f);
+      Vec edge=v(p,x==19?-.7f:.7f,0,.19f);
+      rosette(d,edge,1.22f,x);
+      feather(d,edge,x==19?8:0,1.24f,.83f,x);
+      runner(d,v(p,.31f,0,-1),.71f,12,4);
+      rosette(d,v(p,-.33f,0,.83f),1.16f,x+2,6);
+      crown(d,top,2.05f,x+4);
+      for(int j=0;j<3;++j)runner(d,rim(top,5*j,1.12f,.16f),.9f+.3f*j,x+j);
     }
-    Vec under{x+.57f,11.84f,30};
+    Vec under{x+.57f,11.67f,29.98f};
     if(d.w.feet<12&&d.visible(under,3,14)){
-      rosette(d,under,2.14f,x+4);
+      d.line(under,v(under,0,.38f,.17f),Amber,7);
+      rosette(d,under,.94f,x+4);
       runner(d,v(under,.51f,0,-.12f),2.33f,x);
       runner(d,v(under,-.27f,0,-.12f),1.58f,x+5);
     }

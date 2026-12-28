@@ -224,6 +224,34 @@
     "sha256": "152f1647982381acfba39f7e042ec9977dd38ecc5c4b0da36661a095f51285c8"
   },
   {
+    "file": "bridge-8.png",
+    "tick": "100",
+    "x": "14.3",
+    "feet": "5",
+    "z": "10.2",
+    "yaw": "0.26",
+    "pitch": "-0.19",
+    "faces": "1031",
+    "segments": "585",
+    "divisor": "1",
+    "contacts": "0",
+    "area": 0,
+    "style": 2,
+    "args": [
+      "--pack",
+      9,
+      "--ticks",
+      100,
+      "--pose",
+      14.3,
+      5,
+      10.2,
+      0.26,
+      -0.19
+    ],
+    "sha256": "5c592fb6b5bff70eeb8083bc40c346d85b97dc75157e6e9998df41fc2b0a1565"
+  },
+  {
     "file": "00-classic.png",
     "tick": "100",
     "x": "16.5",

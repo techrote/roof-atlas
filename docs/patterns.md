@@ -53,9 +53,27 @@ The [colour chart](finishes/tiles.png) shows the nine surfaces together in pack 
 | `asphalt` | Saw-cut repairs over sealed cracks | Dark, two-cell patches on roads |
 | `occupied` | Warm asymmetric panes, a blind and dirty sill | Moss, one lit window per cell |
 
+## Salt Choir
+
+In [Salt Choir](salt-choir.md), Keelworks adds five motifs for the instrument rooms and laboratories. Look for slotted `grate` panels, folded `channel` sections, ceramic `labdoor` inserts, reflected light on `laminate` glass and the bright veins of `frond`.
+
+Rootbound adds nine motifs for Grow Ladder. The ship uses the darker samples in the rough metal and paving to show wet green growth, while the higher samples pick out dry rust and flaking edges. The texture data remains four bits per sample.
+
+| Key | What to look for | Placement in Rootbound |
+| --- | --- | --- |
+| `ironwood` | Paired fasteners and branching creepers | Retaining plates |
+| `spall` | Chipped corners and cracks between courses | Walk stones |
+| `collar` | Offset tank straps, one surviving fastener | Brass fittings |
+| `splines` | Worn flutes under a broken rust crust | Rolled iron piers |
+| `blister` | Curled paint around rust pits | Copper pipes |
+| `bottle` | Split reflections and algae near the frame | Glass |
+| `tread` | Scuffed bars and deep slots | Freight walk |
+| `taproot` | Fibres following the grain | Dark lining |
+| `spores` | Pale rims around interlocking lobes of lichen | Moss |
+
 ## Building and checking changes
 
-All drawing runs offline in standard Python. Integer coordinates, a fixed wave table, integer square roots and a seeded coordinate hash keep the results independent of platform math libraries and sampling order. The [compiler](../tools/texture_pack.py) makes 16, 8 and 4 pixel levels directly from the 32 pixel source by averaging square blocks and rounding halves up. It packs the left sample into the low nibble of each byte. The four levels use 680 bytes per unique motif, or 22,440 bytes for all 33 shared across the packs. Air, Dormant and Power keep their own rendering.
+All drawing runs offline in standard Python. Integer coordinates, a fixed wave table, integer square roots and a seeded coordinate hash keep the results independent of platform math libraries and sampling order. The [compiler](../tools/texture_pack.py) makes 16, 8 and 4 pixel levels directly from the 32 pixel source by averaging square blocks and rounding halves up. It packs the left sample into the low nibble of each byte. The four levels use 680 bytes per unique motif, or 31,960 bytes for all 47 shared across the packs. Air, Dormant and Power keep their own rendering.
 
 From the repository root, run the following after an edit.
 

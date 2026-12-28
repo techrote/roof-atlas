@@ -646,10 +646,194 @@ def frond(x, y, seed):
     return base
 
 
+# Rootbound. The dark recesses of the castings stay wet and catch
+# spores. Bars and raised fasteners keep a thin edge of exposed metal.
+def _bloom(x, y, seed):
+    # Distort the broad rust front with smaller chips and pits.
+    return (_cloud(x, y, seed, 8) + _cloud(x, y, seed+19, 4)
+            + 6*_grain(x, y, seed+5))
+
+
+def _fastener(x, y, seed):
+    # Local origin is the centre of the boss. The streak runs down
+    # from the washer and fragments as the metal dries.
+    d = x*x + y*y
+    if d <= 4:
+        return 15 if y >= 0 else 8
+    if d <= 9:
+        return 2
+    if -13 < y < -2 and abs(x)*4-y < 12+_grain(x, y, seed)*3:
+        return 4 + _grain(x, y, seed+1)
+    return None
+
+
+_VINES = _paths(((0, 24), (4, 25), (6, 23), (7, 18), (12, 13), (13, 8),
+                 (17, 4), (17, 0), (17, -4), (14, -8)),
+                ((9, 16), (6, 14), (3, 10)), ((7, 19), (12, 22), (13, 24)),
+                ((13, 10), (16, 11), (20, 9)), ((30, 18), (27, 12), (31, 6)))
+
+
+@_tile
+def ironwood(x, y, seed):
+    # Drowned hull plates. Saplings have pulled up the lap at the base.
+    stain = _bloom(x, y, seed)
+    u = min(x, 32-x)
+    if y < 3:
+        return (0, 2, 14)[y]
+    if y >= 28:
+        return 2 if y == 28 else 12 - (stain > 60)*6
+    if u <= 1:
+        return 2 if not u else 12
+    bolt = _fastener(u-5, y-23, seed)
+    if bolt is not None:
+        return bolt
+    vine = _relief(_VINES, x, y)
+    if vine:
+        return vine
+    edge = min(y-3, 27-y, u)
+    if stain > 49+edge*4:
+        return 3+_grain(x, y, seed)
+    if stain > 41+edge*4:
+        return 14
+    return 8+stain//27+_grain(x, y, seed)
+
+
+_CRACKS = _paths(((0, 23), (6, 21), (7, 18), (11, 16), (14, 9), (17, 7)),
+                 ((6, 21), (12, 24), (15, 28)), ((24, 0), (26, 7), (24, 9), (29, 16)))
+
+
+@_tile
+def spall(x, y, seed):
+    # Staggered walk stones with flaked shoulders and mossy joints.
+    u, v = (x + 11*(y//16)) & 31, y & 15
+    edge = min(u, 32-u, v, 16-v)
+    stain = _bloom(x, y, seed)
+    if not edge or (x, y) in _CRACKS:
+        return 1
+    if stain > 50+edge*9:
+        return 4 + _grain(x, y, seed)
+    if edge == 1 or stain > 43+edge*9:
+        return 14 if v > 6 or u == 1 else 5
+    return 11-stain//24 + _grain(x, y, seed)
+
+
+@_tile
+def collar(x, y, seed):
+    # Two courses of cast tank straps, chipped back at the joints.
+    # Only the upper plate still has its fastener.
+    u, v = (x + (13 if y >= 16 else 3)) & 31, y & 15
+    stain = _bloom(x+4, y, seed)
+    edge = min(u, 31-u, v, 15-v)
+    if y >= 16:
+        bolt = _fastener(u-5, v-11, seed)
+        if bolt is not None:
+            return bolt
+    if stain > 48+edge*8:
+        return 3 + _grain(x, y, seed)
+    if not u or not v:
+        return 2
+    if v == 15 or u == 1 or stain > 40+edge*8:
+        return 14
+    return 10-stain//26 + _grain(x, y, seed)
+
+
+@_tile
+def splines(x, y, seed):
+    # Flutes on rolled iron piers. Two folds disappear beneath rust.
+    u = x & 15
+    stain = _bloom(x, y, seed)
+    if y < 4:
+        return (1, 13, 10, 3)[y] if stain < 80 else 5
+    if (x-11)**2 + (y-27)**2 <= 11:
+        return _fastener(x-11, y-27, seed) or 12
+    if stain > 58+min(u, 16-u)*4:
+        return 3 + _grain(x, y, seed)
+    if u <= 5:
+        return (1, 2, 14, 13, 8, 4)[u]
+    return 11 - stain//22 + (3 if u == 6 else 0)
+
+
+@_tile
+def blister(x, y, seed):
+    # Annealed pipe, once painted. Raised lips curl back around the pits.
+    u = x & 15
+    if y < 5:
+        return (2, 4, 11, 14, 1)[y]
+    if u == 0:
+        return 2
+    bolt = _fastener(x-4, y-26, seed)
+    if bolt is not None:
+        return bolt
+    stain = _bloom(x, y, seed) + 4*max(0, 10-y)
+    if stain > 82:
+        return 4+_grain(x, y, seed)
+    if stain >= 72:
+        return 14
+    return 7 + _wave(u*2-5)//5 + stain//20
+
+
+@_tile
+def bottle(x, y, seed):
+    # Split reflections ripple over the algae at the glass edge.
+    stain = _bloom(x, y, seed)
+    if y < 3 or x < 2:
+        return (2, 4, 14)[min(x, y)]
+    if stain > 43+min(x, 32-x, y, 32-y)*5:
+        return 4+_grain(x, y, seed)
+    flare = (x - y//2 + _wave(2*y)//10) & 31
+    return (15 if flare in (10, 11, 15) else 12 if flare < 10 else 7) - stain//35
+
+
+@_tile
+def tread(x, y, seed):
+    # Wide slots keep the freight route legible when seen end-on.
+    stain = _bloom(x, y, seed)
+    u, v = x & 15, y & 15
+    if min(u, v) < 2:
+        return 14 if min(u, v) else 3
+    if u in (2, 14) or v in (2, 14):
+        return 4 if stain > 68 else 12
+    if _grain(x, y, seed) < 0 and stain > 71:
+        return 3
+    if (u-3) % 4 < 2 and 4 < v < 13:
+        return 1
+    return 14 - stain//24
+
+
+@_tile
+def taproot(x, y, seed):
+    # Fibres spread along the grain of the timber lining.
+    fibre = (x + _wave(y)//4 + _wave(2*y+3*x)//8) & 15
+    if fibre < 3:
+        return (1, 3, 14)[fibre]
+    if (x, y) in _VINES:
+        return 15
+    return 5 + _bloom(x, y, seed)//14 + _grain(x, y, seed+4)
+
+
+@_tile
+def spores(x, y, seed):
+    # Interlocking lobes of lichen with dark, scalloped borders.
+    stain = _bloom(x, y, seed)
+    for cx, cy, radius in ((1, 19, 9), (19, 3, 9), (12, 24, 7), (24, 14, 6),
+                           (16, 13, 5), (6, 5, 7), (31, 10, 4), (26, 24, 4)):
+        a, b = _delta(x, cx), _delta(y, cy)
+        depth = radius*radius - a*a - b*b + _wave(5*a+3*b)//2 + (stain-64)//3
+        if depth < 0:
+            continue
+        if depth < radius:
+            return 1
+        if depth < 2*radius:
+            return 15
+        return 10 + b//2 + _grain(x, y, seed)
+    return 4+stain//25
+
+
 PATTERNS = {fn.__name__: fn for fn in (
     ashlar, flagstone, fluted, brass, patina, pane, inlay, basalt,
     lichen, circuit, lattice, etched, weave, scaled, marble, ripple,
     crystal, roots, canopy, sundial, starfield, ceramic, conduit, slate,
     concrete, oilglaze, rivets, cladding, runoff, smoked, crossing, asphalt, occupied,
     grate, channel, labdoor, laminate, frond,
+    ironwood, spall, collar, splines, blister, bottle, tread, taproot, spores,
 )}

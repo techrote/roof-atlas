@@ -13,7 +13,8 @@ import time
 STYLES=('stone','neon','hybrid')
 QUALITIES=('auto','third','half','native')
 COUNTERS=('style quality width area edition seed frames tick overflows input_drops '
-          'steps_dropped save_errors writes batches touch_ready nvs overlay preview divisor '
+          'steps_dropped save_errors writes batches touch_ready nvs restored pending '
+          'overlay preview roof moons aligned can_conduct divisor '
           'segments faces min_heap free_heap largest_dma largest_8bit stack_margin workspace '
           'touch_gap_us input_p95_ms worst_us total_us render_us').split()
 

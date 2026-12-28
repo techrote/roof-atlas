@@ -1,6 +1,6 @@
 # Classic CYD firmware
 
-**Status** · 008 development firmware for the ESP32-2432S028R with a 320 × 240 ILI9341 and XPT2046 resistive touch. [Physical measurements for 007](COM14-007.md) cover Hybrid startup, all three styles in both orientations and a live 30-minute COM14 run. All three 008 variants have offline package checks only. Physical 008 frame timing, NVS migration, endurance and touch tests remain open. The earlier WANDERER and VISI0NS measurements belong to different firmware.
+**Status** · 008 development firmware for the ESP32-2432S028R with a 320 × 240 ILI9341 and XPT2046 resistive touch. [Physical measurements for 007](COM14-007.md) cover Hybrid startup, all three styles in both orientations and a live 30-minute COM14 run. The [paired 007 and 008 trial](COM19-008.md) covers an application-only 008 Hybrid upgrade, three renderers, six live windows per board and the temporary Orrery. The separate 008 Stone and Neon startup images have offline checks only. NVS migration with a real save, cold start and physical touch remain open. The earlier WANDERER and VISI0NS measurements belong to different firmware.
 
 ## Choose a build
 
@@ -122,6 +122,20 @@ After a successful run, `summary.json` lists boards by port argument order. 008 
 Each cell reports the first render in microseconds, full 70-frame FPS, then FPS, nearest-rank p95 and maximum duration for the other 69 frames. Paired rows compare corresponding cells. The reference is 007 for mixed editions or board 1 for equal editions. Time deltas subtract the reference from the candidate. Positive warm FPS change means the candidate rendered faster.
 
 The runner checks touch, storage and settings, rejects interrupted passes, input loss and increases in cumulative overflow counters, and checks 008's per-run overflows. On cancellation both workers stop and attempt to restore the previous style and quality. A disconnect may prevent restoration. No reboot, flash or scene change is requested. Use a fresh output directory and keep the numbered JSONL timing records private. Neither the records nor the summary include port names or hardware identifiers. Run `python tests/test_sweep.py` for offline checks.
+
+### Live endurance and the roof
+
+Run [endurance.py](../tools/endurance.py) from the same Hall entrance on two boards. It runs six five-minute windows, changing orientation and renderer between windows, and restores the starting settings on exit. Keep the boards untouched with saves settled. The first half of each window has no intervening poll. The second half samples every 15 seconds.
+
+The [Orrery trial](../tools/orrery.py) needs a fresh Hall without any moons, in landscape Hybrid Auto on a build with the `preview` field. It visits one, eight and nine in both orientations and tests the aligned view for a minute per style. It normally returns to the expedition. Add `--park` to leave the aligned visitor running. Send `return` to go back.
+
+~~~sh
+python tools/endurance.py --ports COM14 COM19 --out build/live.jsonl
+python tools/orrery.py --port COM19 --out build/roof.jsonl --park
+python tools/report_pair.py
+~~~
+
+Use fresh, private output paths. The last command works offline and recomputes the published results from the [numeric evidence](evidence/paired-008.json). See the [paired report](COM19-008.md) for the test order and interpretation.
 
 ### Remaining physical checks
 

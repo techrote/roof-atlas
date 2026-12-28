@@ -83,6 +83,29 @@ struct Renderer {
   int stride=0;
   bool cached=false,pending=false,yielded=false;
   void service(){if(fast && a.service)pending|=a.service();}
+  // Voxel corners use only 33 + 21 + 57 positions. Retain camera()'s
+  // multiplication and addition order, including the pitch rotation.
+  struct Basis {float horizontal,forward;};
+  Basis xs[33],ys[21],zs[57];
+  void basis(){
+    for(int i=0;i<=32;i++)xs[i]={(i-eye.x)*ch,(i-eye.x)*sh};
+    for(int i=0;i<=20;i++)ys[i]={(i-eye.y)*cp,(i-eye.y)*sp};
+    for(int i=0;i<=56;i++)zs[i]={(i-eye.z)*sh,(i-eye.z)*ch};
+  }
+  Point corner(int x,int y,int z)const{
+    const float t=xs[x].forward+zs[z].forward;
+    return {xs[x].horizontal-zs[z].horizontal,ys[y].horizontal-t*sp,t*cp+ys[y].forward};
+  }
+  void corners(const Face& g,int axis,int d,Point* b)const{
+    const int i=g.u,j=g.v,I=i+g.w,J=j+g.h;
+    if(axis==0){
+      b[0]=corner(d,i,j);b[1]=corner(d,I,j);b[2]=corner(d,I,J);b[3]=corner(d,i,J);
+    }else if(axis==1){
+      b[0]=corner(j,d,i);b[1]=corner(j,d,I);b[2]=corner(J,d,I);b[3]=corner(J,d,i);
+    }else{
+      b[0]=corner(i,j,d);b[1]=corner(I,j,d);b[2]=corner(I,J,d);b[3]=corner(i,J,d);
+    }
+  }
 #endif
   Renderer(App& app,int d):a(app),w(a.world),m(*mem),div(d),width((a.width()+d-1)/d),height((a.height()+d-1)/d){
     f=183.f/d;cx=width*.5f;cy=height*.5f;
@@ -220,7 +243,7 @@ struct Renderer {
   // Specialize the surface treatment before scan conversion. The classic
   // inner loop needs neither a branch per pixel nor any sampler registers.
 #if defined(ATLAS_HANDHELD)
-  template<bool textured,bool depthOnly=false>
+  template<bool textured,bool depthOnly=false,bool spans=false>
 #else
   template<bool textured>
 #endif
@@ -235,6 +258,10 @@ struct Renderer {
     float p[3];p[axis]=float(plane);
     Point b[4],poly[6];int n=0;
     float top=float(height),bottom=-1;
+#if defined(ATLAS_HANDHELD)
+    if(spans||(depthOnly&&a.faceMode))corners(g,axis,plane,b);
+    else
+#endif
     for(int i=0;i<4;i++){
       p[u]=float(g.u+((i==1||i==2)?g.w:0));p[v]=float(g.v+(i>=2?g.h:0));
       b[i]=camera({p[0],p[1],p[2]});
@@ -260,6 +287,12 @@ struct Renderer {
       if((A.q>=Near)!=(B.q>=Near))poly[n++]=project(cut(A,B));
     }
     if(n<3)return;
+#if defined(ATLAS_HANDHELD)
+    auto roundUp=[](float x){
+      if constexpr(spans)return int(x)+(x>int(x));
+      return int(std::ceil(x));
+    };
+#endif
     float minX=float(width),maxX=-1;
     for(int i=0;i<n;i++){
       top=std::min(top,poly[i].y);bottom=std::max(bottom,poly[i].y);
@@ -269,7 +302,11 @@ struct Renderer {
       // First strip also classifies the rest. Include both bloom guard rows
       // on each side, and keep an x margin against interpolation roundoff.
       if(maxX<-.5f||minX>=float(width)||bottom<=0||top>=height)return;
+#if defined(ATLAS_HANDHELD)
+      int lo=std::max(0,roundUp(top)),hi=std::min(height,roundUp(bottom));
+#else
       int lo=std::max(0,int(std::ceil(top))),hi=std::min(height,int(std::ceil(bottom)));
+#endif
       if(lo>=hi)return;
       g.bands=uint8_t(((lo-2)/step)*16+(hi+1)/step);
 #if defined(ATLAS_HANDHELD)
@@ -283,7 +320,11 @@ struct Renderer {
 #endif
       if(g.bands>=16)return;
     }
+#if defined(ATLAS_HANDHELD)
+    int y0=std::max(first,roundUp(top)),y1=std::min(end,roundUp(bottom));
+#else
     int y0=std::max(first,int(std::ceil(top))),y1=std::min(end,int(std::ceil(bottom)));
+#endif
     const bool signal=mat==Power||mat==Dormant;
     const bool bright=signal||mat==Brass||mat==Copper;
     const bool outline=w.city ? a.style!=Stone && (signal||mat==Path)
@@ -305,18 +346,38 @@ struct Renderer {
     const skin::Footprint coverage(invF,textured?std::abs(origin[axis]-plane):1.f,repeat);
     const float stepU=(axis==0?-sh:ch)*invF;
     const float stepV=axis==1?-sh*invF:0;
+#if defined(ATLAS_HANDHELD)
+    float inverse[6]{};
+#endif
     for(int y=y0;y<y1;y++){
       float left=1e8f,right=-1e8f,ql=0,qr=0,lt=1,rt=1;
       for(int j=0;j<n;j++){
         Point S=poly[j],T=poly[j+1==n?0:j+1];
         if((y<S.y)==(y<T.y))continue;
+#if defined(ATLAS_HANDHELD)
+        // A crossing edge has nonzero slope. Preserve the reference
+        // interpolation order but only divide the first time it is hit.
+        float inv;
+        if constexpr(spans){
+          if(!inverse[j])inverse[j]=1.f/(T.y-S.y);
+          inv=inverse[j];
+        }else inv=1.f/(T.y-S.y);
+        float k=(y-S.y)*inv,x=S.x+(T.x-S.x)*k,q=S.q+(T.q-S.q)*k;
+#else
         float inv=1/(T.y-S.y),k=(y-S.y)*inv,x=S.x+(T.x-S.x)*k,q=S.q+(T.q-S.q)*k;
+#endif
         float thick=std::max(1.f,std::abs((T.x-S.x)*inv));
         if(x<left){left=x;ql=q;lt=thick;}if(x>right){right=x;qr=q;rt=thick;}
       }
+#if defined(ATLAS_HANDHELD)
+      const int xl=std::max(0,roundUp(left)),xr=std::min(width,roundUp(right));
+      if(xl>=xr)continue;
+      const float grad=spans&&qr==ql?0.f:(qr-ql)/(right-left);
+#else
       int xl=std::max(0,int(std::ceil(left))),xr=std::min(width,int(std::ceil(right)));
       if(xl>=xr)continue;
       float grad=(qr-ql)/(right-left);
+#endif
       int dq=int(grad*256),q=int((ql+grad*(xl-left))*256);
       int j=(y-first)*width+xl;
 #if defined(ATLAS_HANDHELD)
@@ -394,6 +455,7 @@ struct Renderer {
   // A stationary view may retain only depth winners. Art, texture selection
   // and style do not affect opaque voxel depth. Mesh rebuild invalidates it.
   void prepare(int step){
+    if(fast&&a.faceMode)basis();
     stride=(m.faceCount+7)/8;
     const size_t used=m.faceCount*sizeof(Face),bytes=stride*((height+step-1)/step);
     if(!fast||!m.complete||!stride||used+bytes>sizeof m.faces){m.resident=false;return;}
@@ -407,12 +469,16 @@ struct Renderer {
     m.resident=true;
   }
   void visibility(int band,int step){
+    auto drawFace=[&](Face& g,int b){
+      if(a.faceMode==2)face<false,true,true>(g,b,step,nullptr);
+      else face<false,true>(g,b,step,nullptr);
+    };
     if(!bins||(!band&&!cached)){
       for(int i=0;i<m.faceCount;i++){
         if(!(i&127))service();
         auto& g=m.faces[i];
         if(!band||((g.bands>>4)<=band && (g.bands&15)>=band))
-          face<false,true>(g,band,step,nullptr);
+          drawFace(g,band);
       }
     }else{
       const uint8_t* mask=bins+band*stride;
@@ -421,7 +487,7 @@ struct Renderer {
         if(!(j&15))service();
         unsigned bits=mask[j];
         for(int i=8*j;bits;i++,bits>>=1)
-          if(bits&1)face<false,true>(m.faces[i],band+1,step,nullptr);
+          if(bits&1)drawFace(m.faces[i],band+1);
       }
     }
   }

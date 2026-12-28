@@ -52,7 +52,7 @@ void flushed(){
 bool pressAfterBand(){++polls;return flushes>0;}
 
 void bandPreemption(Frame& live,Frame& reference){
-  App a;a.init(Hybrid);a.pack=1;
+  App a;a.init(Hybrid);a.pack=1;a.faceMode=2;
   assert(a.world.cityTrip());
   panel=&live;
   auto full=[&](Quality quality,int rows){
@@ -113,11 +113,11 @@ void motionRoutes(Frame& reference){
   // Keep the handheld renderer warm for a complete route. Alternating
   // players after each draw would invalidate its visibility history.
   std::vector<Frame> captured(24);
-  for(int route=0;route<3;++route){
+  for(uint8_t mode=0;mode<=2;mode++)for(int route=0;route<3;++route){
     App fast,base;
     for(App* a:{&fast,&base}){
       const bool optimized=a==&fast;
-      a->init(Hybrid);a->pack=1;a->service=sample;a->handheld=optimized;
+      a->init(Hybrid);a->pack=1;a->service=sample;a->handheld=optimized;a->faceMode=mode;
       assert(motionStart(*a,route));
       const World& w=a->world;
       assert(a->handheld==optimized&&w.city&&w.cityPower==(route!=0));
@@ -145,7 +145,7 @@ void motionRoutes(Frame& reference){
 }
 
 int main(){
-  App a;a.init();a.service=sample;
+  App a;a.init();a.service=sample;a.faceMode=2;
   static Frame reference,live;
   unsigned compared=0;
   auto compare=[&](){
@@ -203,5 +203,5 @@ int main(){
   motionRoutes(reference);
   bandPreemption(live,reference);
   std::printf("%u handheld frame groups identical, %zu workspace bytes\n",compared,rendererBytes());
-  std::puts("All 72 Tideworks motion frames and three endpoints identical");
+  std::puts("All 72 motion frames and three endpoints identical in face modes 0, 1 and 2");
 }

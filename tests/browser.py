@@ -233,7 +233,8 @@ with sync_playwright() as pw:
     struct.pack_into('<5f',roof,28,16.5,9,13.5,0,.21)
     struct.pack_into('<I',roof,124,zlib.crc32(roof[:124]))
     player=browser.new_page(has_touch=True,viewport={'width':390,'height':844})
-    player.add_init_script("if (!localStorage.getItem('roof-atlas.008.1')) "
+    player.add_init_script("window.incoming010=localStorage.getItem('roof-atlas.010.1');"
+                           "if (!localStorage.getItem('roof-atlas.008.1')) "
                            f"localStorage.setItem('roof-atlas.008.1','{json.dumps(list(roof))}');"
                            "if (!localStorage.getItem('roof-atlas.009.1')) localStorage.setItem('roof-atlas.009.1','{bad');")
     player.goto(base+'/index.html')
@@ -244,11 +245,18 @@ with sync_playwright() as pw:
     assert player.evaluate("JSON.parse(localStorage.getItem('roof-atlas.008.1'))")==list(roof)
     aligned=player.evaluate("JSON.parse(localStorage.getItem('roof-atlas.010.1'))")
     assert len(aligned)==128 and aligned[48]==1
+    assert zlib.crc32(bytes(aligned[:124]))==int.from_bytes(bytes(aligned[124:]),'little')
+    # Verify the result has appeared on the handheld layout before navigating.
+    assert player.locator('#score').text_content()=='Orrery aligned'
+    player.locator('canvas').screenshot()
     player.reload()
     # Startup restores the player and synchronously updates the display
     # before hiding the loading panel. Check both the data and the result.
     player.wait_for_function("document.querySelector('#status').hidden",polling=50)
-    assert player.evaluate("JSON.parse(localStorage.getItem('roof-atlas.010.1'))")==aligned
+    incoming=player.evaluate("JSON.parse(window.incoming010)")
+    assert incoming==aligned, 'Stored checkpoint changed before engine startup'
+    reopened=player.evaluate("JSON.parse(localStorage.getItem('roof-atlas.010.1'))")
+    assert reopened==aligned, [i for i in range(128) if reopened[i]!=aligned[i]]
     score=player.locator('#score').text_content()
     assert score=='Orrery aligned', score
     assert player.locator('h1').inner_text()=='The Orrery'

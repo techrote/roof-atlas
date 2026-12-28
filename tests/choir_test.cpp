@@ -177,6 +177,11 @@ int main(int argc,char** argv){
   assert(w.cityTrip() && !w.systems);
   t.hatch(2,0);                     // pressure shortcut locked at the wharf
   t.hatch(1,1);
+  // The failed scupper occupies its saddle, with the crossing to the
+  // freight lift and the old slow-frame pose beside the water still open.
+  assert(!w.stand(18.5f,5,13.5f) && !w.stand(19.5f,5,14.5f));
+  for(int x=6;x<=19;++x)assert(w.stand(x+.5f,5,9.5f));
+  assert(w.stand(14.71f,5,15.77f));
   t.activate({15,13,38});           // irrigate, then cross the orchard shutter
   t.hatch(1,2);
   t.hatch(2,2);                     // still locked on the laboratory side

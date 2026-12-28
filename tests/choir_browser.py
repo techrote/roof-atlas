@@ -93,7 +93,7 @@ def walkthrough(page, url):
         }""", polling=25)
         assert picture() == lit
 
-    # Cross west before the lily beds, then ride down. The lift turns
+    # Cross west before the torn grille, then ride down. The lift turns
     # east on arrival, so Q follows the grating north to the root valve.
     page.locator('canvas').focus()
     walk('w', 7)

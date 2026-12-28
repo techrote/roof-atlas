@@ -165,11 +165,64 @@
   // volumes. No transparent full-screen post effect or light behind walls.
   void lighting(){
     // Select the rig once per strip, outside the per-pixel hot path.
-    if(w.wing==1)lightDeck<1>();
+    if(w.wing==1&&pack&&skin::resolve(a)==skin::Oxide)lightDeck<1,true>();
+    else if(w.wing==1)lightDeck<1>();
     else if(w.wing==2)lightDeck<2>();
     else if(w.wing==3)lightDeck<3>();
   }
-  template<int wing> void lightDeck(){
+  // Oxide's openings are fixed in ship space. Project a point up the
+  // oblique light direction onto two broken roof slots. Store the shade
+  // factor above the additive RGB565 light for the existing sample pass.
+  static unsigned gardenLight(float x,float y,float z,float distance,int mode){
+    int light=32,amber=0,blue=0;
+    if(mode&1){
+      if(y<4.6f){
+        // Below decks keep a pool of working light around the valve.
+        light=21;
+        if(z>19&&z<29){
+          amber=cap(25-int(6*std::abs(x-15.5f)+5*std::abs(z-24.5f)),0,25);
+          light+=amber/2;
+        }
+      }else{
+        const float h=y-5,along=z-.21f*h;
+        // Cold vestibule. The west lift is under an open grating.
+        light=13+cap(int(along)-5,0,6);
+        if(x<14&&z<16){
+          const int lamp=22-int(3*std::abs(x-6.5f)+4*std::abs(z-10.5f));
+          if(lamp>0){light+=lamp;blue=lamp/2;}
+        }
+        if(along>7&&along<22&&x<26){
+          // Lost roof panels throw adjacent fingers of sunlight across
+          // the drain and onto the lower lip of the damaged sluice.
+          const float across=x+.54f*h+.43f*along-24.8f;
+          const float band=std::min(std::abs(across)*7.f,std::abs(across+3.9f)*10.f);
+          amber=std::max(0,31-int(band+4.5f*std::abs(along-14)));
+          light+=amber/2;
+        }else if(along>26&&along<38){
+          // A narrower opening in the north orchard above the seed store.
+          amber=std::max(0,27-int(5*std::abs(x+.48f*h-16)+4.5f*std::abs(along-32)));
+          light+=amber/2;
+        }
+      }
+    }
+    if(mode&2){
+      // Cool damp air separates the distant structure from the leaves.
+      const int fog=cap(int(distance)-7,0,20);
+      light-=fog/2;
+      blue+=fog;
+      if(y>4.9f&&y<9&&z>11&&z<21){
+        const int spray=25-int(5*std::abs(x-15.1f)+8*std::abs(y-5.5f)+5*std::abs(z-16));
+        if(spray>0)blue+=spray;
+      }
+    }
+    // Leave just enough headroom for a tint, so addition cannot carry
+    // into the next RGB565 channel. Green has twice the resolution.
+    const int warm=amber>>2,cool=(blue+2)>>2;
+    light=cap(light,8,32-warm-cool-cool/2);
+    return (unsigned(light)<<16) + warm*0x0820 + cool*0x0041 +
+           ((cool>>2)<<11) + cool/2;
+  }
+  template<int wing,bool garden=false> void lightDeck(){
     const int mode=effects();
     if(!mode)return;
     const float inv=1/f;
@@ -187,8 +240,8 @@
       const float up=(cy-y-.5f)*inv,forward=cp-up*sp;
       return Vec{sh*forward,sp+up*cp,ch*forward};
     };
-    auto ramp=[&](int x,const Vec& ray,int q)->uint16_t{
-        if(q<245||q==65535)return 0;
+    auto ramp=[&](int x,const Vec& ray,int q)->unsigned{
+        if(q<(garden?1:245)||q==65535)return 0;
 #if defined(ATLAS_HANDHELD)
         const float t=q<4096?distances.values[q]:Scale/q;
 #else
@@ -196,6 +249,7 @@
 #endif
         const float off=(x+.5f-cx)*inv;
         const float X=eye.x+t*(ray.x+ch*off),u=X-16;
+        if constexpr(garden)return gardenLight(X,eye.y+t*ray.y,eye.z+t*(ray.z-sh*off),t,mode);
         // The lamp term is at most 24 - 3*k*k. Three units away its
         // contribution is zero, even directly under the housing.
         const bool wall=(mode&1)&&std::abs(u)>8.5f&&std::abs(u)<14.5f;
@@ -237,6 +291,17 @@
         }
         return rgb(r,g,b);
     };
+    auto apply=[&](int j,unsigned shade){
+      if constexpr(garden){
+        // Separate the channels before multiplying all three in one
+        // operation. Gold trail, lift chevrons and HUD are drawn later.
+        constexpr unsigned mask=0x07e0f81f;
+        const unsigned c=m.color[j];
+        unsigned p=(c|(c<<16))&mask;
+        p=((p*(shade>>16))>>5)&mask;
+        m.color[j]=uint16_t((p|(p>>16))+shade);
+      }else m.color[j]=add(m.color[j],uint16_t(shade));
+    };
     const int step=rich?1:2;
     // Select the local rig once. An isolated mask with no lights on this
     // deck must not spend time reconstructing world positions.
@@ -254,13 +319,13 @@
       for(int x=0;x<width;x+=step){
         int j=base+x,q=m.depth[j];
         const auto ink=ramp(x,row,q);
-        if(ink)m.color[j]=add(m.color[j],ink);
+        if(ink)apply(j,ink);
         if(step==1)continue;
         const int tolerance=q/48;
         auto neighbour=[&](int k,int X,const Vec& ray){
           const int z=m.depth[k];
           auto shade=std::abs(z-q)<=tolerance?ink:ramp(X,ray,z);
-          if(shade)m.color[k]=add(m.color[k],shade);
+          if(shade)apply(k,shade);
         };
         if(x+1<width)neighbour(j+1,x+1,row);
         if(y+1<end){

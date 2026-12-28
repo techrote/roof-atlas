@@ -83,17 +83,8 @@ inline void fittings(Trim& d,int fx){
         arrow(15.5f,1,23.7f,0,1);
       }
     }
-    growDetail(d);
+    growDetail(d,fx,beat);
     salvage::works(d);
-    if(fx&2)for(int k=0;k<(d.active?8:4);k++){
-      const float y=k+5.f,z=15.96f+2*k;
-      for(int i=0;i<(d.detail?10:4);i++){
-        const float x=14.18f+2.6f*((i*31+k*13)%101)/101.f;
-        const float v=y+1.f-std::fmod(beat+i*.27f,1.f);
-        d.line({x,v,z},{x,v-.15f,z},Ice,7);
-        if(i%2==0)d.line({x-.09f,y+.034f,z-beat},{x+.16f,y+.034f,z-beat},Aqua,6);
-      }
-    }
   }else if(w.wing==2){
     annexDetail(d);
     if(fx&4)for(int i=0;i<14;i++){

@@ -2,6 +2,7 @@
 #include "ship.h"
 #include "roots.h"
 #include "canopy.h"
+#include "breach.h"
 
 namespace atlas {
 // Grow Ladder. The central flume is also a section through the four decks.
@@ -53,26 +54,33 @@ inline void grow(Ship& b) {
       shelf(6,7,z,7,7,z,Dormant);
     }
   }
-  // Only the two load-bearing root beds project above the reservoir.
-  // The shallows on either side now run flush to the lily pads.
-  box(10,4,9,20,4,18,Glass);
+  // A sheared scupper at the starboard fig drains into seams in the
+  // walking deck. The lip of the pipe sits on two solid saddle blocks.
+  // Leave the west crossing and the route to the foot of the flume open.
   for(int x:{9,20}) {
     box(x,5,10,x+1,5,12,Rib);
     box(x,4,15,x+1,4,17,Moss);
     box(x,4,19,x+1,4,43,Path);
   }
-  for(int x:{12,18}){
-    box(x,4,6,x,4,16,Path);
-    box(x,4,12,x,4,13,Moss);
-    box(x,5,16,x,5,18,Brass);
-  }
-  box(11,4,8,19,4,8,Brass);
-  box(10,4,14,20,4,14,Path);
+  box(12,4,3,18,4,4,Dark);
+  box(15,4,5,19,4,7,Copper);
+  box(11,4,5,13,4,7,Moss);
+  box(12,4,6,12,4,15,Path);
+  box(11,4,10,13,4,12,Moss);
+  box(14,4,8,17,4,11,Rib);
+  box(13,4,12,19,4,15,Dark);
+  box(16,4,7,19,4,8,Path);
+  box(18,4,10,19,4,11,Moss);
+  box(18,5,13,19,5,14,Rib);
+  box(19,5,15,19,6,15,Copper);
+  box(12,5,16,12,5,18,Moss);
+  box(18,5,16,18,5,18,Copper);
   for(int k=0;k<8;++k) {
     int z=16+2*k, y=5+k;
     box(13,5,z,17,y,z+1,Rock);
-    box(13,y,z,17,y,z+1,k%2?Moss:Brass);
-    box(14,y,z,16,y,z+1,k<4?Glass:water);
+    box(13,y,z,17,y,z+1,k%3?Rib:Copper);
+    box(14,y,z,16,y,z+1,Dark);
+    dot(k%3?17:13,y,z,Moss);
     if(k>3)box(14,y-1,z,16,y-1,z,Rib);
   }
   box(13,5,22,17,7,23,Air);
@@ -511,56 +519,6 @@ inline void orchard(Trim& d){
   }
 }
 
-inline void pools(Trim& d){
-  if(d.visible({15,5,12},4,8))for(int i=0;i<6;++i){
-    Vec p{(i%2?17.42f:13.62f)+(i%2?-.2f:.2f)*(i/2),5.05f,9.76f+1.55f*(i/2)};
-    for(int k=0;k<4;++k) {
-      d.quad(p,rim(p,k*4,.55f,.01f),rim(p,k*4+2,.59f,.04f),rim(p,k*4+4,.55f,.01f),
-             k%2?0x549746:0x6baf4f);
-    }
-    if(i%3)bloom(d,p,.36f,i==1);
-  }
-  // Bulrush stands occupy the flooded lower edge, beneath the figs.
-  for(int x:{10,21}){
-    Vec p{float(x),5.03f,16.4f};
-    if(!d.visible(p,2,9))continue;
-    leaves(d,p,.85f,x,d.detail?7:5,true);
-    rosette(d,v(p,.42f,0,.74f),.98f,x+1,6);
-  }
-}
-
-inline void falls(Trim& d) {
-  // One width-spanning crest and a narrow foam return per riser. Stop
-  // each tread at the next return so the shared edges meet exactly.
-  for(int k=0;k<(d.active?8:4);++k){
-    const float z=16+2.f*k,h=6.f+k;
-    if(!d.visible({15.5f,h,z+.9f},2.25f,27))continue;
-    const float end=z+(k==(d.active?7:3)?2.f:1.78f);
-    auto sheet=[&](float y0,float z0,float y1,float z1,unsigned shade){
-      d.quad({14,y0,z0},{17,y0,z0},{17,y1,z1},{14,y1,z1},shade);
-    };
-    sheet(h+.04f,end,h+.04f,z,0x397b80);
-    sheet(h+.04f,z,h-.1f,z-.08f,0x7dd4ce);
-    sheet(h-.1f,z-.08f,h-.9f,z-.17f,0x4fa5ae);
-    sheet(h-.9f,z-.17f,h-.96f,z-.22f,0xa6ddd4);
-    if(d.near({15.5f,h,z},12))for(int i=0;i<4;++i){
-      const float x=14.13f+i*.71f+.08f*((k+i)%3);
-      d.line({x,h-.94f,z-.26f},{x+.39f,h-.94f,z-.25f},Ice,8);
-      if(i%2)d.line({x,h-.09f,z-.09f},{x,h-.61f,z-.16f},Aqua,5);
-    }
-  }
-  d.quad({13,5.04f,9},{18,5.04f,9},{18,5.04f,14},{13,5.04f,14},0x306d73);
-  d.quad({14,5.04f,15},{17,5.04f,15},{17,5.04f,15.78f},{14,5.04f,15.78f},0x397b80);
-  if(d.near({15,5,11},13))for(int i=0;i<17;++i){
-    float x=13.17f+(i*7%17)*.237f,z=9.47f+(i*13%17)*.26f;
-    d.line({x,5.05f,z},{x+.29f+.23f*(i%4),5.05f,z+.024f},i%3?Aqua:Ice,4);
-  }
-  if(d.near({7,7,13},13)){
-    tassels(d,{5.03f,8,13},.96f,7,true);
-    tassels(d,{7.31f,8,13},.77f,4,true);
-  }
-}
-
 inline void nursery(Trim& d){
   // Brushes, terracotta pots and propagating trays on the keepers' benches.
   for(int z:{6,45})for(int x:{6,24}){
@@ -604,7 +562,7 @@ inline void rail(Trim& d,float x,float h,float z,int n,bool along){
 }
 }
 
-inline void growDetail(Trim& d) {
+inline void growDetail(Trim& d,int fx,float beat) {
   using namespace glasshouse;
   if(d.w.feet<3){hollows(d);rootGarden(d);return;}
   if(d.visible({15,8,11},10,13))courtyard(d);
@@ -613,7 +571,15 @@ inline void growDetail(Trim& d) {
   if(d.visible({25,8,26},14,12))eastBeds(d);
   if(d.visible({13,14,35},9,12))orchardTrees(d);
   if(d.visible({15,8,44},10,11))northGrove(d);
-  if(d.near({15,8,16},26)){pools(d);falls(d);}
+  if(d.near({15,8,16},26)){
+    breach::loom(d,fx&1);
+    breach::drain(d,fx&2,beat);
+    breach::spillway(d,fx&2,beat);
+    if(d.near({7,7,13},13)){
+      tassels(d,{5.03f,8,13},.96f,7,true);
+      tassels(d,{7.31f,8,13},.77f,4,true);
+    }
+  }
   if(d.visible({25,10,26},13,14))gallery(d);
   if(d.visible({13,14,35},9,14))orchard(d);
   nursery(d);

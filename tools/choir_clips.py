@@ -20,7 +20,8 @@ def approach(distance):
 
 SHOTS = (
     ('grow-ladder', [
-        ((15.5, 5, 4.5, 0, .12), False, ride(45, 1, look=.065) + ride(14, turn=.22)),
+        ((15.5, 5, 2.5, 0, .12), False, ride(63, 1, look=-.045) + ride(16, turn=.22)),
+        ((16, 5, 9.5, .21, .06), False, ride(26, .62, turn=.2)),
         ((15.5, 1, 20, 0, -.04), False, approach(4.4)),
         ((14.6, 5, 8.5, .13, .15), True, ride(38, turn=-.05, side=.45, look=.09)),
         ((25.4, 5, 17, .16, .14), False, ride(26, .72, turn=-.12)),
@@ -65,7 +66,7 @@ def main():
                 rows = list(csv.DictReader(StringIO(proc.stdout)))
                 if not rows or int(rows[-1]['contacts']):
                     raise RuntimeError((name, i, rows[-1]))
-                if i == (2 if wing == 2 else 1) and rows[0]['faces']==rows[-1]['faces']:
+                if any(line.split()[-1]=='1' for line in moves.splitlines()) and rows[0]['faces']==rows[-1]['faces']:
                     raise RuntimeError(f'Machine did not change the scene in {name}')
                 for row in rows:
                     (tmp/row['file']).rename(tmp/f'{frames:05}.ppm')

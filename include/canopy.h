@@ -9,11 +9,11 @@ inline Vec rim(Vec p,int j,float radius,float h){
   return v(p,radius*cosine[j&15],h,radius*cosine[(j-4)&15]);
 }
 
-// A dark basal layer, sap green on new shoots, yellow-green on the crests.
-// Use the same pigments for each species from the floor to the orchard.
+// Blue-green undersides and olive older leaves. Only the new shoots pick
+// up the warm light from the holes in the roof.
 inline unsigned blade(int index) {
-  static constexpr unsigned shade[]={0x0b4b39,0x72b638,0x1e824c,0xc7e34b,
-                                     0x348832,0x99cd38,0x154833,0x43a466};
+  static constexpr unsigned shade[]={0x0a302a,0x457338,0x12583e,0x98b84a,
+                                     0x286139,0x71903d,0x133e30,0x338055};
   return shade[index&7];
 }
 
@@ -23,12 +23,12 @@ inline void taro(Trim& d,Vec root,int a,float r,int seed){
   bool close=d.near(root,7.f);
   Vec fork=rim(root,a,r*.37f,r*.92f),tip=rim(root,a,r*1.28f,r*.29f);
   Vec mid=rim(root,a,r*.83f,r*.69f);
-  d.line(root,fork,Lime,8,2);d.line(fork,tip,Lime,5);
+  d.line(root,fork,Lime,5);d.line(fork,tip,Lime,4);
   for(int s:{-4,4}){
     Vec lobe=rim(fork,a+s,.35f*r,.16f*r),edge=rim(mid,a+s,.48f*r,-.09f*r);
     d.quad(fork,lobe,edge,mid,blade(s<0?seed+2:seed+1));
     d.tri(mid,tip,rim(mid,a+s,.38f*r,-.21f*r),blade(s<0?seed:seed+2));
-    if(close){d.line(fork,lobe,Lime,4);d.line(mid,edge,Lime,4);}
+    if(close&&s>0){d.line(fork,lobe,Lime,4);d.line(mid,edge,Lime,3);}
   }
 }
 
@@ -47,7 +47,7 @@ inline void ivy(Trim& d,Vec a,Vec b,int seed,float width) {
     Vec left=rim(p,k+3,w,.26f*w),right=rim(p,k-3,w*.89f,.17f*w);
     Vec tip=rim(p,k,w*.42f,-w*.89f);
     d.quad(prev,left,tip,right,blade(k));
-    d.line(prev,p,j%2?Lime:Amber,5);
+    if((j+seed)%3==0)d.line(prev,p,Lime,3);
     if(close&&(j&1)&&d.detail==2){
       Vec end=rim(p,k+7,w,-.43f*w);
       d.tri(prev,p,end,blade(k+1));
@@ -111,8 +111,8 @@ inline void rosette(Trim& d,Vec p,float r,int seed,int n=8){
       Vec b=rim(mid,a-4,reach*.204f,-r*.036f),c=rim(mid,a+4,reach*.19f,r*.034f);
       d.tri(p,b,c,blade(2*k));
       d.tri(b,tip,c,blade(k+1));
-      d.line(p,mid,Lime,5);d.line(mid,tip,Lime,5);
-      if(d.detail){
+      if(k==2||k==5){d.line(p,mid,Lime,4);d.line(mid,tip,Lime,4);}
+      if(d.detail&&k==5){
         d.line(mid,v(b,(tip.x-b.x)*.3f,(tip.y-b.y)*.3f,(tip.z-b.z)*.3f),Lime,3);
         d.line(mid,v(c,(tip.x-c.x)*.3f,(tip.y-c.y)*.3f,(tip.z-c.z)*.3f),Lime,3);
       }
@@ -129,7 +129,7 @@ inline void rosette(Trim& d,Vec p,float r,int seed,int n=8){
 inline void feather(Trim& d,Vec p,int a,float r,float lift,int seed){
   const bool close=d.near(p,d.detail==2?7.f:5.f);
   Vec mid=rim(p,a,.5f*r,.38f*r+lift*.5f),tip=rim(p,a,r,lift);
-  d.line(p,mid,Lime,5);d.line(mid,tip,Lime,5);
+  d.line(p,mid,Lime,3);d.line(mid,tip,Lime,4);
   if(!close){
     Vec l=rim(mid,a+4,.19f*r,-.13f*r),b=rim(mid,a-4,.19f*r,-.16f*r);
     d.tri(p,l,b,blade(seed));d.tri(l,b,tip,blade(seed+2));
@@ -188,9 +188,9 @@ inline void fig(Trim& d,Vec base,Vec crown,int seed,float r){
   for(int i=0;i<16;i+=4){
     Vec foot=rim(base,i,r,0),m=rim(bend,i,r*.71f,0);
     Vec knot=rim(shoulder,i,r*.63f,0),a=rim(crown,i,r*.34f,0);
-    d.quad(foot,rim(base,i+4,r,0),rim(bend,i+4,r*.71f,0),m,i&4?0x352821:0x673b25);
-    d.quad(m,rim(bend,i+4,r*.71f,0),rim(shoulder,i+4,r*.63f,0),knot,i&4?0x573727:0x75472b);
-    d.quad(knot,rim(shoulder,i+4,r*.63f,0),rim(crown,i+4,r*.34f,0),a,i&4?0x352318:0x703c1b);
+    d.quad(foot,rim(base,i+4,r,0),rim(bend,i+4,r*.71f,0),m,i&4?0x2c2421:0x493629);
+    d.quad(m,rim(bend,i+4,r*.71f,0),rim(shoulder,i+4,r*.63f,0),knot,i&4?0x382724:0x61412b);
+    d.quad(knot,rim(shoulder,i+4,r*.63f,0),rim(crown,i+4,r*.34f,0),a,i&4?0x29241c:0x4e3219);
     if(close){
       // Strangler roots wind from ridge to ridge, ending at the base.
       Vec root=rim(base,i+2,r*.92f,0);
@@ -248,54 +248,160 @@ inline void liana(Trim& d,Vec a,Vec b,float sag,int seed){
   }
 }
 
-inline void courtyard(Trim& d) {
-  for(int sign:{-1,1}){
-    const bool west=sign<0;
-    Vec p=west?Vec{10,6,11.87f}:Vec{21,6,11.93f};
-    Vec top=west?Vec{11.43f,11.78f,10.24f}:Vec{19.56f,12.52f,10.51f};
-    if(d.visible(v(p,0,2.8f,0),4,11)){
-      fig(d,p,top,west?3:11,.98f);
-      crown(d,top,west?4.31f:3.69f,west?7:13);
-      if(d.near(p,8)){
-        veil(d,v(top,-sign*.87f,.24f,.21f),0,3-sign,1.82f,3.86f);
-        ivy(d,v(top,sign*.77f,0,-.82f),v(p,.12f,1.38f,-.61f),7+sign,.69f);
-        taro(d,v(p,0,.23f,-.55f),west?7:2,1.23f,3);
-      }
-    }
-    Vec front{15.5f+5.5f*sign,6,10.69f};
-    if(d.visible(front,2.4f,10)){
-      rosette(d,front,1.43f,sign+5);
-      feather(d,front,west?6:2,1.62f,.7f,sign+2);
-      lobster(d,v(front,-.48f*sign,0,-.1f),sign+2,west?1.93f:2.24f);
-      // Ground ivy clings to the two lips of the plinth inside the bed,
-      // keeping the approach across z=9.5 at head height unobstructed.
-      ivy(d,v(front,-.7f*sign,0,-.69f),v(front,.12f*sign,-.88f,-.8f),12,.46f);
-      ivy(d,v(front,.48f*sign,0,-.69f),v(front,.75f*sign,-.72f,-.8f),11,.42f);
-      rosette(d,v(front,.92f*sign,0,1.47f),1.08f,10+sign,6);
-      // A second tier grows out of the inward-facing bark seam. Its
-      // fan reaches over the water, leaving the west crossing clear.
-      Vec fork=v(p,-sign*.34f,1.57f,-.45f);
-      feather(d,fork,west?1:7,2.26f,-.41f,9+sign);
-      ivy(d,fork,v(p,-sign*1.02f,-.63f,-.34f),west?3:6,.71f);
-      taro(d,v(p,-sign*.82f,0,.74f),west?1:7,1.24f,4);
-    }
-    Vec corner{15.5f+3*sign,5.02f,12.7f};
-    if(d.visible(corner,1.8f,8)){
-      rosette(d,corner,1.38f,8+sign);
-      feather(d,corner,west?7:1,1.37f,.74f,11);
-      lobster(d,corner,west?1:7,west?1.1f:.84f);
-    }
-    Vec stall{16+6.5f*sign,9,6.61f};
-    if(d.visible(stall,2.7f,8)){
-      rosette(d,stall,1.8f,8+sign);
-      veil(d,v(stall,-.52f*sign,0,.55f),4,3+sign,1.72f,west?2.12f:2.31f);
-      runner(d,v(stall,-.53f*sign,0,-.28f),1.84f,1);
-      feather(d,stall,west?1:7,2.66f,-1.65f,5);
-      pendant(d,v(stall,0,0,-.41f),1.83f,west?4:7);
+// A split limb shows a dark underside and a narrow ridge of exposed bark.
+// Shared offsets at forks keep a continuous profile when seen from below.
+inline void bough(Trim& d,Vec a,Vec b,float start,float end){
+  Vec lo=v(a,0,-start,0),hi=v(a,0,start,0);
+  Vec low=v(b,0,-end,0),high=v(b,0,end,0);
+  d.quad(lo,low,high,hi,0x382920);
+  d.quad(lo,low,v(low,0,end*.5f,end),v(lo,0,start*.5f,start),0x191e17);
+  if(d.near(a,5))d.quad(hi,high,v(high,0,-end*.6f,-end*.32f),
+                         v(hi,0,-start*.6f,-start*.32f),0x6c5230);
+}
+
+inline void snag(Trim& d,Vec p,Vec knee,Vec tip,int dir){
+  Vec edge=v(p,.07f*dir,-.15f,-.04f),cut=v(knee,-.036f*dir,-.08f,-.03f);
+  d.quad(p,knee,cut,edge,0x483322);
+  d.tri(knee,cut,tip,0x8b653c);
+  d.tri(knee,cut,v(knee,.41f*dir,-.57f,-.12f),0x68462c);
+}
+
+// Under the dead wood, long strap leaves fold towards the dark side of
+// the trunk. Use a visible silhouette in place of a bright outline.
+inline void shadeFan(Trim& d,Vec p,float reach,int seed){
+  static constexpr unsigned pigment[]={0x102b24,0x245336,0x0d3b31,0x193823,
+                                       0x376843,0x162d1c,0x4a652d,0x27543a};
+  const bool close=d.near(p,d.detail==2?7.f:5.5f);
+  for(int i=0;i<(close?7:5);++i){
+    const int a=seed+(close?2:3)*i,k=(seed+i*5)&7;
+    const float length=reach*(.61f+k*.071f);
+    Vec spine=rim(p,a,length*.61f,reach*(k%3)*.08f);
+    Vec left=rim(spine,a+4,length*.221f,-.04f*reach);
+    Vec right=rim(spine,a-4,length*.203f,.04f*reach);
+    Vec end=rim(p,a+1,length,reach*(-.51f-.173f*((i+seed)%4)));
+    if(close){
+      d.tri(p,left,right,pigment[k]);
+      d.tri(left,right,end,pigment[(k+5)&7]);
+      if(i==3||i==6)d.line(spine,end,Lime,3);
+    }else{
+      Vec c=v(p,(end.x-p.x)*.46f,(end.y-p.y)*.46f,(end.z-p.z)*.46f);
+      d.quad(p,rim(c,a+4,length*.34f,0),end,rim(c,a-4,length*.24f,0),pigment[k]);
     }
   }
-  liana(d,{11.43f,11.78f,10.24f},{19.56f,12.52f,10.51f},1.32f,2);
-  liana(d,{9.42f,9,6.75f},{22.26f,9.12f,6.83f},.23f,6);
+}
+
+// Thin roots hang past the last leaves. Colour comes from the mesh, so a
+// whole tangle can drop into shadow without turning into luminous wires.
+inline void beard(Trim& d,Vec p,float drop,int seed){
+  const float swing=.09f*((seed%5)-2);
+  Vec curl=v(p,swing,-drop*.31f,-.14f);
+  Vec turn=v(curl,-swing-.09f,-drop*.39f,.19f);
+  Vec end=v(p,-swing,-drop,-.23f);
+  Vec edge=v(p,.084f,0,.025f),q=v(curl,.072f,0,.022f),r=v(turn,.041f,0,.013f);
+  d.quad(p,curl,q,edge,0x4b4b25);
+  d.quad(curl,turn,r,q,0x403b1f);
+  d.tri(turn,end,r,0x64482a);
+  if((seed&1)&&d.near(p,7))ivy(d,p,turn,seed,.47f);
+  if(d.near(p,6)){
+    d.tri(q,curl,v(turn,-.22f,-.12f,.13f),0x8a673b);
+    d.tri(turn,r,v(end,.28f,.21f,-.12f),0x392821);
+  }
+}
+
+inline void courtyard(Trim& d){
+  // The west fig broke above the lift. Its forks frame a clear opening
+  // under the high leaves and the walking line at z=9.5 remains open.
+  Vec west{10,6,11.86f},stump{10.51f,9.74f,12.26f};
+  if(d.visible({10,8,12},3.8f,10)){
+    fig(d,west,stump,4,.91f);
+    Vec elbow{11.26f,9.1f,11.54f},end{12.79f,8.79f,11.92f};
+    bough(d,v(stump,-.17f,-.72f,-.18f),elbow,.26f,.19f);
+    bough(d,elbow,end,.19f,.086f);
+    snag(d,elbow,v(elbow,.46f,.66f,-.13f),{12.35f,9.83f,11.13f},1);
+    snag(d,stump,{10.42f,10.31f,12.42f},{10.91f,10.87f,12.19f},-1);
+    snag(d,end,{13.19f,8.42f,12.04f},{13.91f,8.49f,12.37f},1);
+    rosette(d,stump,1.41f,6,6);
+    feather(d,elbow,5,1.71f,.56f,9);
+    if(d.near(west,10)){
+      beard(d,end,1.19f,5);
+      ivy(d,elbow,v(west,.67f,.24f,-.29f),6,.57f);
+      taro(d,v(west,.36f,0,.83f),3,.98f,3);
+    }
+  }
+  if(d.visible({10,6,10.5f},2,10)){
+    Vec base{10.43f,6,10.61f};
+    rosette(d,base,.92f,11,7);
+    lobster(d,v(base,.27f,0,.06f),1,1.51f);
+    ivy(d,{10.9f,6,10},{10.29f,5.19f,9.89f},10,.37f);
+    feather(d,v(west,.38f,.9f,-.33f),1,1.47f,-.46f,6);
+  }
+  if(d.visible({9.5f,9,6.6f},2,9)){
+    Vec shelf{9.46f,9,6.57f};
+    rosette(d,shelf,1.16f,4,6);
+    ivy(d,shelf,{9.9f,7.19f,6.96f},8,.44f);
+    feather(d,shelf,9,1.38f,-.87f,5);
+  }
+  if(d.visible({12,5,13},1.6f,9)){
+    Vec corner{12.14f,5.02f,12.89f};
+    rosette(d,corner,1.22f,8,7);
+    feather(d,corner,6,1.06f,.56f,11);
+  }
+
+  // The surviving tree leans across the east bank. A broken side limb
+  // reaches toward the viewer and a shorter one trails down to the drain.
+  // Leave the low view to the fractured drain at (18.9,6.5,13.5) open.
+  Vec foot{21,6,11.91f},head{19.37f,10.61f,10.44f};
+  if(d.visible({20,8.5f,10.3f},4.7f,9)){
+    fig(d,foot,head,11,.97f);
+    crown(d,head,3.29f,13);
+    Vec hinge{18.73f,9.54f,9.29f},fork{17.62f,8.78f,8.41f};
+    Vec spur{16.48f,8.66f,7.96f};
+    bough(d,head,hinge,.32f,.23f);
+    bough(d,hinge,fork,.23f,.16f);
+    bough(d,fork,spur,.16f,.058f);
+    snag(d,spur,{16.02f,8.94f,7.73f},{15.29f,9.02f,7.91f},-1);
+    snag(d,fork,{17.13f,8.51f,8.48f},{16.71f,8.03f,8.52f},-1);
+    Vec knot{19.41f,8.02f,11.17f},hook{18.37f,7.87f,10.63f};
+    bough(d,{20.9f,7.73f,11.65f},knot,.26f,.19f);
+    bough(d,knot,hook,.19f,.067f);
+    snag(d,hook,{17.71f,8.02f,10.39f},{17.32f,7.92f,10.21f},-1);
+    shadeFan(d,hinge,1.89f,3);
+    shadeFan(d,knot,.97f,10);
+    shadeFan(d,fork,1.24f,1);
+    beard(d,hinge,2.73f,1);
+    beard(d,fork,1.36f,4);
+    beard(d,knot,2.93f,5);
+    beard(d,hook,.93f,7);
+    if(d.near(knot,6.5f)){
+      taro(d,v(foot,-.68f,0,.24f),7,1.02f,5);
+      ivy(d,knot,v(foot,-1.02f,-.63f,-.34f),6,.66f);
+      feather(d,hinge,10,1.68f,-.22f,7);
+      pendant(d,knot,.83f,3);
+    }
+    // Wind pushed a second branch back toward the exposed pipework. The
+    // fork stays above the scupper from the entire approach to the water.
+    Vec fork2{17.85f,9.19f,12.64f},crook{16.62f,9.54f,13.84f};
+    bough(d,head,fork2,.19f,.13f);
+    bough(d,fork2,crook,.13f,.061f);
+    snag(d,crook,{15.88f,9.13f,14.01f},{15.41f,9.14f,13.97f},-1);
+    shadeFan(d,fork2,1.62f,11);
+    beard(d,fork2,1.65f,3);
+  }
+  if(d.visible({21,6,10.6f},2.1f,8)){
+    Vec bank{20.8f,6,10.46f};
+    rosette(d,bank,1.49f,3);
+    feather(d,bank,2,1.56f,.82f,6);
+    ivy(d,{20.19f,6,10},{20.85f,5.21f,9.91f},3,.54f);
+    runner(d,{21.71f,6,10},.81f,11,4);
+  }
+  if(d.visible({21,8,6.71f},3.3f,7)){
+    Vec shelf{22.46f,9,6.53f},arm{20.28f,8.83f,6.14f};
+    bough(d,shelf,arm,.24f,.13f);
+    snag(d,arm,{19.54f,8.52f,6.3f},{18.82f,8.31f,6.06f},-1);
+    shadeFan(d,arm,1.82f,6);
+    beard(d,arm,2.27f,6);
+    veil(d,{21.98f,9,7.08f},4,5,1.71f,2.72f);
+  }
 }
 
 inline void flume(Trim& d){
@@ -303,12 +409,12 @@ inline void flume(Trim& d){
   // between them, under the torn pipe bridge.
   for(int side:{-1,1}){
     Vec anchor{side<0?12.6f:18.46f,9.14f,16.72f};
-    if(!d.visible(anchor,2.8f,10))continue;
-    rosette(d,anchor,1.81f,side+3);
+    if(!d.visible(anchor,2.8f,9))continue;
+    rosette(d,anchor,side<0?1.27f:1.69f,side+5);
     ivy(d,v(anchor,0,0,-.2f),v(anchor,0,-3.68f,-.27f),side+4,.68f);
     taro(d,anchor,side<0?10:14,1.25f,4);
     pendant(d,v(anchor,-side*.21f,0,-.12f),side<0?1.96f:1.59f,side+2);
-    if(d.near(anchor,9)){
+    if(d.near(anchor,7)){
       runner(d,v(anchor,-side*.28f,0,-.06f),2.78f,side+8,6);
       feather(d,v(anchor,0,-1.83f,-.21f),side<0?11:13,1.56f,-.72f,4);
     }
@@ -318,7 +424,7 @@ inline void flume(Trim& d){
   for(int k=0;k<8;++k)for(int side:{-1,1}){
     const int seed=k*3+side+4;
     Vec p{15.5f+2.1f*side,6.f+k,16.24f+2*k+.28f*(seed%4)};
-    if(!d.visible(p,1.7f,9))continue;
+    if(!d.visible(p,1.7f,8))continue;
     if(k!=2||side<0)rosette(d,p,(k%3==1?1.32f:1.06f),seed,7);
     if((k+side+2)%3==0)lobster(d,p,seed,1.58f);
     if(!d.near(p,7))continue;
@@ -440,10 +546,14 @@ inline void moth(Trim& d,Vec p,float r,int sign,bool white){
 }
 
 inline void orchidBed(Trim& d,Vec p,int sign,int i) {
-  rosette(d,p,1.79f,i+2);
   Vec elbow=v(p,-sign*.25f,1.45f,0),tip=v(p,-sign*.82f,1.9f,.54f);
+  // From the flooded floor only the tall spikes project above the
+  // gallery sill. Directly under the vault the deck hides even those.
+  if(d.w.feet<7&&d.w.x>=20&&d.w.x<30&&d.w.z>=14&&d.w.z<41)return;
   d.line(p,elbow,Lime,8,2);d.line(elbow,tip,Lime,7);
   moth(d,tip,.68f,-1,i%3==1);
+  if(d.w.feet<7)return;
+  rosette(d,p,1.79f,i+2);
   if(d.near(p,9)){
     Vec low=v(p,-sign*.69f,.91f,-.34f);
     d.line(p,low,Lime,7);
@@ -473,7 +583,7 @@ inline void eastBeds(Trim& d){
     Vec p{20.09f,8.96f,14.28f+6*j};
     if(d.visible(p,2.81f,9)){
       rosette(d,p,1.49f,j+2);
-      veil(d,v(p,-.12f,0,.91f),4,j+3,2.47f,2.34f);
+      if(d.near(p,8))veil(d,v(p,-.12f,0,.91f),4,j+3,2.47f,2.34f);
       runner(d,v(p,-.1f,0,-.34f),1.98f,j);
       if(j%2==0)feather(d,p,7,1.85f,-1.28f,2+j);
       else pendant(d,v(p,-.23f,0,-.16f),1.68f,8+j);

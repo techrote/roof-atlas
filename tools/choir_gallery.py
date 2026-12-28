@@ -19,13 +19,15 @@ WINGS = (
     (1, 'Grow Ladder · Terraces',
      'The root valve feeds the upper four steps of the cascade. '
      'It also lifts the shutter behind the hanging fruit, opening a passage to the Instrument Wells.', (
-         ('cascade', 'Eight steps to the lily pool', (15.5, 5, 4.3, 0, .19), True),
+         ('cascade', 'Runoff below the fractured footbridge', (15.5, 5, 4.3, 0, .19), True),
          ('roots', 'Valve among the mushroom beds', (13.75, 1, 19.5, .27, .03), False),
          ('collapse', 'Dry arcade beneath the greenhouse', (23.7, 5, 16, .23, -.01), False),
          ('orchids', 'The vaulted orchid aisle', (25, 9, 15, 0, .19), True),
          ('orchard', 'Looking back through the orchard', (15.5, 13, 40, 3.14, .05), True),
          ('figs', 'Under the strangler figs', (15.5, 5, 6.5, -.7, .16), False),
-         ('gills', 'Taking the freight lift below the pool', (6.5, 1, 10.5, 1.57, .04), False),
+         ('gills', 'Taking the freight lift below the spillway', (6.5, 1, 10.5, 1.57, .04), False),
+         ('arrival', 'At the freight hatch before priming', (15.5, 5, 2.5, 0, .12), False),
+         ('outfall', 'Looking into the broken return line', (16.86, 5, 11.23, .64, .04), True),
          ('steps', 'New growth on the terraces', (15.5, 5, 9.5, 0, .22), True),
          ('sluice', 'Pressure returns to the root beds', (15.5, 1, 21, 0, 0), True),
          ('underpass', 'The fractured west feed', (14, 5, 8, .24, .31), False),
@@ -107,10 +109,13 @@ def main():
                 f'| {images[0]} | {description} |', '',
                 '| At rest | Running |', '|---|---|',
             ])
-            for i in range(1, len(group), 4):
-                for j in (i, i + 1):
-                    md.append(f"| {images[j]}<br>{group[j]['title']} | "
-                              f"{images[j + 2]}<br>{group[j + 2]['title']} |")
+            # Pair by the captured machinery state even for a single extra pair.
+            def cells(powered):
+                return (f"{image}<br>{row['title']}"
+                        for image, row in zip(images[1:], group[1:]) if row['powered'] == powered)
+
+            for off, on in zip(cells(False), cells(True), strict=True):
+                md.append(f"| {off} | {on} |")
             md.append('')
     if len({r['sha256'] for r in records}) != len(records):
         raise ValueError('Duplicate gallery images')

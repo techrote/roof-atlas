@@ -134,9 +134,30 @@ public:
       pending=true;
     }
     if (!pending || w.climbing || now-changed<2000 || now-attempted<5000) return;
-    Record data{}, copy{};
+    Record data{};
     w.save(data.data);
     if (std::memcmp(last, data.data, sizeof last)==0) { pending=false; return; }
+    commit(data,now);
+  }
+  uint32_t sequence() const { return seq; }
+  uint32_t checkpointId() const {
+    uint32_t id;
+    std::memcpy(&id,last+atlas::SaveSize-sizeof id,sizeof id);
+    return id;
+  }
+  // Re-save the existing payload into the other journal slot. Refuse to
+  // replace a live checkpoint or use a stale or unverified source record.
+  bool duplicate(const atlas::World& w) {
+    if(!mounted || !restored || pending || w.revision!=revision || w.city || w.climbing) return false;
+    Record data{}, prior{};
+    w.save(data.data);
+    if (std::memcmp(data.data,last,sizeof last) || !read(nvs,active,prior) ||
+        prior.seq!=seq || std::memcmp(prior.data,last,sizeof last)) return false;
+    return commit(data,millis());
+  }
+private:
+  bool commit(Record& data,uint32_t now) {
+    Record copy{};
     data.seq=seq+1;
     data.checksum=data.crc();
     const int dst=active^1;
@@ -144,13 +165,14 @@ public:
     if (nvs.putBytes(key(dst), &data, sizeof data)!=sizeof data ||
         !read(nvs,dst,copy) || std::memcmp(&data, &copy, sizeof data)!=0) {
       ++errors;
-      return;
+      return false;
     }
     std::memcpy(last, data.data, sizeof last);
     active=dst;
     seq=data.seq;
     pending=false;
     ++writes;
+    return true;
   }
 } journal;
 
@@ -218,6 +240,23 @@ void dispatch() {
   count=0;
 }
 
+bool selectBuffer(bool small) {
+  const auto caps=MALLOC_CAP_DMA|MALLOC_CAP_INTERNAL;
+  if (dma && forcedSmall==small && (small || dmaCapacity==BandPixels)) return true;
+  uint16_t* next=nullptr;
+  int capacity=BandPixels;
+  if (!small) next=static_cast<uint16_t*>(heap_caps_malloc(BandPixels*2,caps));
+  if (!next) {
+    capacity=DmaPixels;
+    if (dma && dmaCapacity==capacity) { forcedSmall=small; return true; }
+    next=static_cast<uint16_t*>(heap_caps_malloc(DmaPixels*2,caps));
+  }
+  if (!next) return false;
+  // Called at boot or between frames after the previous DMA has drained.
+  if (dma) heap_caps_free(dma);
+  dma=next;dmaCapacity=capacity;forcedSmall=small;
+  return true;
+}
 // Finish the transfer before the first write into its source buffer. While
 // that transfer runs, the renderer uses only its separate RGB/depth strips.
 void sendBand() {
@@ -295,7 +334,7 @@ struct Benchmark {
     }
   } parts[2]{};
   uint32_t lowHeap=0;
-  void start(int choice=-1) {
+  void start(int choice=-1,int faceMode=-1) {
     auto* test=new(std::nothrow) atlas::App;
     if (!test) { Serial.println("ERR memory"); return; }
     probe=choice;
@@ -303,6 +342,7 @@ struct Benchmark {
       test->init(atlas::Hybrid);
       test->pack=1;
       test->handheld=(probe&1)!=0;
+      if (faceMode>=0) test->faceMode=uint8_t(faceMode);
       if (!atlas::motionStart(*test,probe/2)) {
         delete test;
         Serial.println("ERR route");
@@ -333,9 +373,11 @@ struct Benchmark {
     if (complete && probe>=0) {
       const auto& w=app->world;
       Serial.printf("{\"type\":\"motion\",\"route\":%d,\"fast\":%d,\"frames\":24,\"ticks\":%u,"
+                    "\"revision\":\"%s\",\"face_mode\":%d,\"dma_path\":\"%s\",\"dma_pixels\":%d,"
                     "\"contacts\":%u,\"dropped\":%u,\"input_drops\":%u,\"overflows\":%u,"
                     "\"min_heap\":%u,\"end\":[%d,%d,%d,%d],\"parts\":[",
-                    probe/2,probe&1,w.tick,unsigned(w.contacts),app->stats.dropped,
+                    probe/2,probe&1,w.tick,ATLAS_FW_REVISION,int(app->faceMode),usedBand?"band":"strip",
+                    dmaCapacity,unsigned(w.contacts),app->stats.dropped,
                     inputDrops-drops,overflow,lowHeap,int(w.x*100),int(w.feet*100),int(w.z*100),int(w.yaw*100));
       parts[0].report();
       Serial.print(',');
@@ -407,7 +449,7 @@ void status() {
   auto& s=app->stats;
   Serial.printf("{\"type\":\"status\",\"build\":\"%s\",\"edition\":9,\"pack\":%u,\"seed\":%u,\"overlay\":%d,"
                 "\"firmware\":\"%s\",\"revision\":\"%s\",\"dma_path\":\"%s\",\"dma_policy\":\"%s\","
-                "\"dma_transfers\":%d,\"dma_peak_pixels\":%d,"
+                "\"dma_transfers\":%d,\"dma_peak_pixels\":%d,\"face_mode\":%d,"
                 "\"handheld\":%d,\"idle_yields\":%u,\"dma_pixels\":%d,\"previous_reply_us\":%u,"
                 "\"city\":%d,\"pumps\":%d,\"logs\":%u,\"level\":%d,"
                 "\"x100\":%d,\"z100\":%d,\"yaw100\":%d,\"feet100\":%d,\"climbing\":%d,"
@@ -418,11 +460,12 @@ void status() {
                 "\"touch_ready\":%d,\"segments\":%u,\"faces\":%u,\"overflows\":%u,"
                 "\"free_heap\":%u,\"min_heap\":%u,\"largest_dma\":%u,\"stack_margin\":%u,"
                 "\"workspace\":%u,\"nvs\":%d,\"restored\":%d,\"pending\":%d,"
+                "\"save_seq\":%u,\"checkpoint\":\"%08x\","
                 "\"writes\":%u,\"save_errors\":%u,\"batches\":%u,\"input_p95_ms\":%u}\n",
                 identity,unsigned(app->pack),w.seed,app->menu||app->map||app->journal,
                 ATLAS_FW_VERSION,firmware+sizeof("atlas-fw:" ATLAS_FW_VERSION ":")-1,
                 usedBand?"band":"strip",forcedSmall?"forced-small":dmaCapacity==BandPixels?"auto":"fallback",
-                lastTransfers,lastPeak,
+                lastTransfers,lastPeak,int(app->faceMode),
                 app->handheld,app->idleYields,dmaCapacity,replyUs,
                 w.city,w.cityPower,unsigned(w.cityNotes),int(w.feet),
                 int(w.x*100),int(w.z*100),int(w.yaw*100),int(w.feet*100),w.climbing,
@@ -433,7 +476,8 @@ void status() {
                 inputDrops,maxTouchGapUs,touchReady,s.segments,s.faces,overflows,
                 ESP.getFreeHeap(),ESP.getMinFreeHeap(),heap_caps_get_largest_free_block(MALLOC_CAP_DMA),
                 unsigned(uxTaskGetStackHighWaterMark(nullptr)),unsigned(atlas::rendererBytes()),
-                journal.mounted,journal.restored,journal.pending,journal.writes,journal.errors,
+                journal.mounted,journal.restored,journal.pending,journal.sequence(),journal.checkpointId(),
+                journal.writes,journal.errors,
                 batches,batches?age95():0u);
   replyUs=micros()-start;
 }
@@ -442,6 +486,18 @@ void command(const char* cmd) {
   if (!strcmp(cmd,"cancel")) { bench.end(false); return; }
   if (bench.player) return;
   if (!strcmp(cmd,"status")) { status(); return; }
+  if (!strcmp(cmd,"dma small") || !strcmp(cmd,"dma auto") || !strcmp(cmd,"save-copy")) {
+    if (visit.player || journal.pending || app->world.climbing || app->held || last.down ||
+        count || app->menu || app->journal || app->map || app->paused || staged) {
+      Serial.println("ERR finish interaction");return;
+    }
+    if (cmd[0]=='s') {
+      Serial.println(journal.duplicate(app->world)?"OK":"ERR checkpoint mismatch");
+    } else {
+      Serial.println(selectBuffer(cmd[4]=='s')?"OK":"ERR memory");
+    }
+    return;
+  }
   if (!strcmp(cmd,"bench")) {
     if(visit.player||app->world.city)Serial.println("ERR exit preview first");
     else bench.start();
@@ -449,11 +505,12 @@ void command(const char* cmd) {
   }
   const size_t n=std::strlen(cmd);
   const int arg=n?cmd[n-1]-'0':-1;
-  if (n==8 && !strncmp(cmd,"motion ",7) && arg>=0 && arg<=5) {
+  if ((n==8 || (n==10 && cmd[8]==' ' && arg>=0 && arg<=2)) &&
+      !strncmp(cmd,"motion ",7) && cmd[7]>='0' && cmd[7]<='5') {
     if (visit.player || journal.pending || app->world.climbing || app->held ||
         last.down || count || app->menu || app->journal || app->map || app->paused)
       Serial.println("ERR finish interaction");
-    else bench.start(arg);
+    else bench.start(cmd[7]-'0',n==10?arg:-1);
     return;
   }
   if (!strcmp(cmd,"tideworks")||(!strcmp(cmd,"return")&&app->world.city)) {
@@ -523,10 +580,7 @@ void setup() {
   touchReady=touch.begin(touchBus);
   touch.setRotation(0);
   app=new(std::nothrow) atlas::App;
-  dma=static_cast<uint16_t*>(heap_caps_malloc(BandPixels*2,MALLOC_CAP_DMA|MALLOC_CAP_INTERNAL));
-  if (dma) dmaCapacity=BandPixels;
-  else dma=static_cast<uint16_t*>(heap_caps_malloc(DmaPixels*2,MALLOC_CAP_DMA|MALLOC_CAP_INTERNAL));
-  if (!dma || !app) { Serial.println("ERR startup memory"); return; }
+  if (!app || !selectBuffer(false)) { Serial.println("ERR startup memory"); return; }
   app->init(atlas::Style(ATLAS_MODE));
   app->pack=1;
   journal.begin(app->world);

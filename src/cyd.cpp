@@ -6,6 +6,7 @@
 #include <esp_ota_ops.h>
 #include "preview.h"
 #include "textures.h"
+#include "transfer.h"
 #include <Arduino.h>
 #include <SPI.h>
 #include <LovyanGFX.hpp>
@@ -282,11 +283,24 @@ void sendBand() {
   lcd.writePixelsDMA(reinterpret_cast<const lgfx::swap565_t*>(dma),staged);
   staged=0;
 }
-void strip(void*, int, int rows, const uint16_t* p) {
-  const int n=app->width()*rows; // sink contract, at most eight rows
+void beginStrip(int n) {
   acquire();
   if (staged+n>dmaCapacity) sendBand();
   if (!staged) lcd.waitDMA();
+}
+void endStrip(int n) {
+  staged+=n;
+  if (!app->flushBand) sendBand();
+}
+void scaledStrip(void*,int y,int rows,const uint16_t* src,int div) {
+  const int width=app->width(),n=width*rows;
+  beginStrip(n);
+  atlas::expandWire(dma+staged,width,y,rows,src,div);
+  endStrip(n);
+}
+void strip(void*, int, int rows, const uint16_t* p) {
+  const int n=app->width()*rows; // sink contract, at most eight rows
+  beginStrip(n);
   // The source strip and both DMA buffers are word aligned. Swap both
   // pixels together without reversing their order or aliasing uint16_t.
   if(!((uintptr_t(p)|uintptr_t(dma+staged))&3u) && !(n&1)){
@@ -299,8 +313,7 @@ void strip(void*, int, int rows, const uint16_t* p) {
       std::memcpy(dst+i,&pair,4);
     }
   }else for(int i=0;i<n;++i)dma[staged+i]=__builtin_bswap16(p[i]);
-  staged+=n;
-  if (!app->flushBand) sendBand();
+  endStrip(n);
 }
 bool sampleDuringDraw() {
   acquire();
@@ -312,6 +325,7 @@ void present(bool allowYield=false) {
   transfers=peak=0;
   const uint32_t frames=app->stats.frames;
   app->service=allowYield?sampleDuringDraw:sampleOnly;
+  app->submitScaled=scaledStrip;
   app->flushBand=app->handheld && app->world.city && !app->menu && !app->map &&
                  !app->journal && dmaCapacity>=BandPixels ? sendBand : nullptr;
   if (landscape!=app->landscape) {
@@ -346,19 +360,20 @@ struct Benchmark {
   struct Part {
     atlas::HandheldTiming total;
     uint32_t gap;
-    int divisor,assisted,staged;
+    int divisor,assisted,staged,replays,peakFacets;
     void record(const atlas::App& a) {
       const auto& t=a.timing;
       total.setup+=t.setup; total.faces+=t.faces; total.sky+=t.sky;
       total.lines+=t.lines; total.glow+=t.glow; total.submit+=t.submit;
       total.visibility+=t.visibility;total.shade+=t.shade;total.arches+=t.arches;
-      gap=profileGap;assisted+=a.assisted;staged+=a.stagedHull;
+      gap=profileGap;assisted+=a.assisted;staged+=a.stagedHull;replays+=a.replayed;
+      if(peakFacets<a.cachedFacets)peakFacets=a.cachedFacets;
       if (!divisor) divisor=a.stats.divisor;
       else if (divisor!=a.stats.divisor) divisor=-1;
     }
     void report() const {
-      Serial.printf("{\"div\":%d,\"worker_frames\":%d,\"prefetch_frames\":%d,\"gap_us\":%u,\"timing_us\":[%u,%u,%u,%u,%u,%u],\"face_us\":[%u,%u,%u]}",
-                    divisor,assisted,staged,gap,total.setup,total.faces,total.sky,total.lines,total.glow,total.submit,
+      Serial.printf("{\"div\":%d,\"worker_frames\":%d,\"prefetch_frames\":%d,\"replay_frames\":%d,\"peak_cached\":%d,\"gap_us\":%u,\"timing_us\":[%u,%u,%u,%u,%u,%u],\"face_us\":[%u,%u,%u]}",
+                    divisor,assisted,staged,replays,peakFacets,gap,total.setup,total.faces,total.sky,total.lines,total.glow,total.submit,
                     total.visibility,total.shade,total.arches);
     }
   } parts[2]{};

@@ -14,6 +14,9 @@
 #endif
 #include "atlas.h"
 #include "city_motion.h"
+#if defined(PROBE_WIRE)
+#include "transfer.h"
+#endif
 using namespace atlas;
 
 static void check(bool ok,const std::string& what){
@@ -28,7 +31,19 @@ struct Screen {
     std::copy_n(src,n*320,b.image.data()+320*y);
     b.row+=n;
   }
+#if defined(PROBE_WIRE)
+  static void wire(void* p,int y,int n,const uint16_t* src,int div){
+    uint16_t dst[320*8];
+    check(n>0&&n<=8,"wire rows");
+    expandWire(dst,320,y,n,src,div);
+    for(int i=0;i<n*320;++i)dst[i]=uint16_t((dst[i]>>8)|(dst[i]<<8));
+    strip(p,y,n,dst);
+  }
+#endif
   void render(App& a,bool fast) {
+#if defined(PROBE_WIRE)
+    a.submitScaled=wire;
+#endif
     row=0;a.handheld=fast;
     a.render(strip,this);
     check(row==240&&a.stats.divisor==(a.quality==Half?2:a.quality==Third?3:1),"incomplete render");

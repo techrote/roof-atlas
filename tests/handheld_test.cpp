@@ -1,6 +1,7 @@
 #include "atlas.h"
 #include "city_motion.h"
 #include "textures.h"
+#include "transfer.h"
 #include <algorithm>
 #include <array>
 #include <cassert>
@@ -16,7 +17,7 @@ bool waiting(){return true;}
 
 struct Frame {
   std::array<uint16_t,320*240> pixels{};
-  int width,row;
+  int width,row,scaledRows;
   unsigned first;
   static void put(void* context,int y,int n,const uint16_t* src){
     auto& f=*static_cast<Frame*>(context);
@@ -25,12 +26,27 @@ struct Frame {
     std::copy_n(src,n*f.width,f.pixels.data()+y*f.width);
     f.row+=n;
   }
-  void draw(App& app,bool optimized){
-    polls=0;row=0;width=app.width();
+  static void scaled(void* context,int y,int n,const uint16_t* src,int div){
+    auto& f=*static_cast<Frame*>(context);
+    assert((div==2||div==3) && n>0 && n<=8 && y==f.scaledRows);
+    assert(y+n<=int(f.pixels.size())/f.width-29);
+    uint16_t wire[320*8];
+    expandWire(wire,f.width,y,n,src,div);
+    for(int i=0;i<n*f.width;++i)
+      wire[i]=uint16_t((wire[i]>>8)|(wire[i]<<8));
+    put(context,y,n,wire);
+    f.scaledRows+=n;
+  }
+  void draw(App& app,bool optimized,bool direct=true){
+    polls=0;scaledRows=row=0;width=app.width();
     app.handheld=optimized;
+    app.submitScaled=direct?scaled:nullptr;
     app.timing={~0u,~0u,~0u,~0u,~0u,~0u,~0u,~0u,~0u};
     app.render(put,this);
     assert(row==app.height() && app.stats.overflow==0);
+    const bool expect=direct&&optimized&&app.world.city&&app.faceMode>=6&&
+                      app.stats.divisor>1&&!app.menu&&!app.map&&!app.journal;
+    assert(scaledRows==(expect?(app.height()-29)/8*8:0));
     if(optimized && app.world.city && !app.menu)
       assert(first>=(app.stats.faces+127)/128 && polls>first);
     else assert(!polls);
@@ -193,7 +209,7 @@ int main(){
     // Optimized first, including the transition from the previous pose.
     // A stationary repeat must work with only the prior depth winners.
     live.draw(a,true);
-    reference.draw(a,true);
+    reference.draw(a,true,false); // same renderer, standard full-width sink
     assert(live.pixels==reference.pixels);
     reference.draw(a,false);
     assert(live.pixels==reference.pixels);

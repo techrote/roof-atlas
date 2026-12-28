@@ -16,10 +16,19 @@
 #if defined(ATLAS_HANDHELD)
     uint8_t* masks=nullptr;
     NextStrip* ahead=nullptr;
+    bool constrained=false;
 #endif
     bool extend(){
       if(allocated>=Pages)return false;
       Stamp* next=new(std::nothrow) Stamp[PerPage];
+#if defined(ATLAS_HANDHELD)
+      // Submit before any lookahead work. A visible stamp page takes
+      // priority over speculative depth, even when the view gets denser.
+      if(!next&&ahead){
+        delete ahead;ahead=nullptr;constrained=true;
+        next=new(std::nothrow) Stamp[PerPage];
+      }
+#endif
       if(!next)return false;
       page[allocated++]=next;
       return true;
@@ -29,7 +38,7 @@
       while(allocated)delete[] page[--allocated];
 #if defined(ATLAS_HANDHELD)
       delete[] masks;masks=nullptr;
-      delete ahead;ahead=nullptr;
+      delete ahead;ahead=nullptr;constrained=false;
 #endif
     }
   };

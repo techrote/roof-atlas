@@ -27,6 +27,8 @@ def capture(cxx, folder, revision, route, worker):
         flags.append("-pthread")
     if worker:
         flags.append("-DPROBE_WORKER=1")
+        if (folder / "include/transfer.h").exists():
+            flags.append("-DPROBE_WIRE=1")
     else:
         tour = folder / "tour.exe"
         subprocess.run([*flags, "tests/choir_test.cpp", "src/world.cpp", "-o", tour],

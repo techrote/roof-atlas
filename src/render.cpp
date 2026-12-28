@@ -33,7 +33,24 @@ struct Line { int16_t x,y,X,Y; uint16_t q,Q; uint8_t ink,energy,width; };
 struct Memory {
   uint16_t depth[Band*Span],color[Band*Span],out[8*Span];
   uint8_t glow[Band*Span];
-  Face faces[MaxFaces]; Line lines[MaxLines];
+  Face faces[MaxFaces];
+#if defined(ATLAS_HANDHELD)
+  // Keep line records in words so the unused tail can hold the next
+  // strip's face IDs, with no aliasing between a Line and a uint16_t.
+  static_assert(sizeof(Line)%sizeof(uint16_t)==0);
+  static constexpr int LineWords=sizeof(Line)/sizeof(uint16_t);
+  uint16_t lines[MaxLines*LineWords];
+  void putLine(int i,const Line& line){std::memcpy(lines+i*LineWords,&line,sizeof line);}
+  Line getLine(int i)const{
+    Line line;
+    std::memcpy(&line,lines+i*LineWords,sizeof line);
+    return line;
+  }
+#else
+  Line lines[MaxLines];
+  void putLine(int i,const Line& line){lines[i]=line;}
+  const Line& getLine(int i)const{return lines[i];}
+#endif
   uint16_t lut[12][3][16];
   const World* owner=nullptr;
   uint32_t version=0; int faceCount=0;
@@ -105,7 +122,7 @@ StripWorker* crew=nullptr;
 // texture or framebuffer copy. IDs only matter where depth is nonzero.
 struct NextStrip {
   static constexpr int Capacity=32*160;
-  uint16_t depth[Capacity],ids[Capacity]{};
+  uint16_t depth[Capacity];
 };
 // Consecutive mips share one world-space UV. Shift both coordinates
 // once for the finer sample, then halve them for its neighbour.
@@ -306,8 +323,8 @@ struct Renderer {
     float dx=b.x-p.x,dy=b.y-p.y,dq=b.q-p.q,s=0,t=1;
     if(!clip(p.x,dx,float(r.width-1),s,t)||!clip(p.y,dy,float(r.height-1),s,t))return;
     if(r.count>=MaxLines){r.a.stats.overflow++;return;}
-    r.m.lines[r.count++]={int16_t(p.x+s*dx+.5f),int16_t(p.y+s*dy+.5f),int16_t(p.x+t*dx+.5f),int16_t(p.y+t*dy+.5f),
-      uint16_t(p.q+s*dq),uint16_t(p.q+t*dq),uint8_t(ink),energy,pen};
+    r.m.putLine(r.count++,{int16_t(p.x+s*dx+.5f),int16_t(p.y+s*dy+.5f),int16_t(p.x+t*dx+.5f),int16_t(p.y+t*dy+.5f),
+      uint16_t(p.q+s*dq),uint16_t(p.q+t*dq),uint8_t(ink),energy,pen});
   }
   // Reuse the world's bounds and packed lookup. u and v follow the plane
   // axis cyclically, including z planes beyond the campaign's 32-cell grid.
@@ -441,9 +458,6 @@ struct Renderer {
   bool sweep(const Point* p,int n,int y0,int y1,float top,float bottom,uint16_t id){
     struct Edge {Point s;float inverse,dx,dq,thick;};
     auto ceilInt=[](float x){return int(x)+(x>int(x));};
-    const bool runs=a.faceMode>=6;
-    float invY[6];
-    unsigned ready=0;
     for(int y=y0;y<y1;){
       int active=0,stop=y1;
       Edge edges[2];
@@ -452,15 +466,7 @@ struct Renderer {
         if(y<s.y)stop=std::min(stop,ceilInt(s.y));
         if((y<s.y)==(y<t.y))continue;
         if(active==2)return false;
-        // One edge can continue across two or three vertex events.
-        // Keep its exact reciprocal while its opposite edge changes.
-        float inv;
-        if(runs&&(ready&(1u<<i)))inv=invY[i];
-        else{
-          inv=1.f/(t.y-s.y);
-          if(runs){invY[i]=inv;ready|=1u<<i;}
-        }
-        const float dx=t.x-s.x;
+        const float inv=1.f/(t.y-s.y),dx=t.x-s.x;
         edges[active++]={s,inv,dx,t.q-s.q,std::max(1.f,std::abs(dx*inv))};
       }
       // A nearly degenerate clipping result uses the general edge loop.
@@ -479,30 +485,6 @@ struct Renderer {
         int q=int((ql+grad*(x0-l))*256);
         int j=(y-first)*width+x0;
         const bool horizontal=y-top<1.f||bottom-y<=1.f;
-        if(runs&&(horizontal||x1-x0>=12)){
-          // Each side's outline test is monotonic. Walk in from the
-          // edges with the same float comparisons as the reference.
-          // Long interiors then need only an integer depth test.
-          const uint16_t edge=id|0x8000;
-          int x=x0;
-          auto pixel=[&](uint16_t mark){
-            const int z=q>>8;
-            if(z>hullDepth[j]){hullDepth[j]=uint16_t(z);hullColor[j]=mark;}
-            ++x;++j;q+=dq;
-          };
-          if(!horizontal&&lt==1.f&&rt==1.f){
-            if(x-l<1.f)pixel(edge);
-            const int finish=x1-(r-(x1-1)<=1.f);
-            while(x<finish)pixel(id);
-          }else if(!horizontal){
-            while(x<x1&&x-l<lt)pixel(edge);
-            int finish=x1;
-            while(finish>x&&r-(finish-1)<=rt)--finish;
-            while(x<finish)pixel(id);
-          }
-          while(x<x1)pixel(edge);
-          continue;
-        }
         if(horizontal||(x1-x0>=6 && lt==1.f && rt==1.f)){
           const int begin=horizontal?x1:x0+(x0-l<1.f);
           const int finish=x1-(r-(x1-1)<=1.f);
@@ -856,17 +838,6 @@ struct Renderer {
       }
     }else{
       const uint8_t* mask=bins+band*stride;
-      // Ascending IDs preserve the original tie breaker at equal depths.
-#if defined(__GNUC__)
-      if(a.faceMode>=6){
-        for(int j=0;j<stride;j++){
-          if(!(j&15))service();
-          for(unsigned bits=mask[j];bits;bits&=bits-1)
-            face<false,true,true>(m.faces[8*j+__builtin_ctz(bits)],band+1,step,nullptr);
-        }
-        return;
-      }
-#endif
       for(int j=0;j<stride;j++){
         if(!(j&15))service();
         unsigned bits=mask[j];
@@ -1242,10 +1213,17 @@ struct Renderer {
   bool stageHull(int step){
     if(a.faceMode<6||div==1||!overlap||!bins||replayFrom>=0||
         (step+4)*width>NextStrip::Capacity)return false;
-    if(!stamps.ahead)stamps.ahead=new(std::nothrow) NextStrip;
+    // Submission is complete. No more lines can be appended until
+    // the next frame, and the projection cache lives in the depth tail.
+    const int words=(step+4)*width;
+    if(stamps.constrained||(MaxLines-count)*Memory::LineWords<words)return false;
+    if(!stamps.ahead){
+      stamps.ahead=new(std::nothrow) NextStrip;
+      if(!stamps.ahead)stamps.constrained=true;
+    }
     if(!stamps.ahead)return false;
     partner->hullDepth=stamps.ahead->depth;
-    partner->hullColor=stamps.ahead->ids;
+    partner->hullColor=m.lines+count*Memory::LineWords;
     partner->bins=bins;partner->stride=stride;partner->projections=projections;
     partner->cached=cached;partner->overlap=overlap;partner->hidden=hidden;
     partner->aheadStep=step;
@@ -1355,7 +1333,7 @@ struct Renderer {
           if(size>skip){
             const size_t bytes=(size-skip)*sizeof(uint16_t);
             std::memcpy(m.depth+skip,stamps.ahead->depth+skip,bytes);
-            std::memcpy(m.color+skip,stamps.ahead->ids+skip,bytes);
+            std::memcpy(m.color+skip,partner->hullColor+skip,bytes);
           }
         }else visibility(band,step);
         service();
@@ -1365,6 +1343,7 @@ struct Renderer {
           w.tick=saved;
           count=partner->count;used=partner->used;replayFrom=partner->replayFrom;
           a.stats.segments=count;
+          a.cachedFacets=used;a.replayed=replayFrom>=0;
           a.stagedHull=pipeline=stageHull(step);
           elapsed(a.timing.setup); // only the exposed part of fitting preparation
         }
@@ -1460,7 +1439,7 @@ struct Renderer {
       const bool next=pipeline&&base+step<height;
       if(next)startHull(band+1);
 #endif
-      for(int i=0;i<count;i++)segment(m.lines[i]);
+      for(int i=0;i<count;i++)segment(m.getLine(i));
 #if defined(ATLAS_HANDHELD)
       if(overlap)guards();
       elapsed(a.timing.lines);
@@ -1485,6 +1464,14 @@ struct Renderer {
       const int W=a.width(),last=std::min(a.height(),(base+step)*div);
       for(int y=base*div;y<last;y+=8){
         const int rows=std::min(8,last-y);
+#if defined(ATLAS_HANDHELD)
+        // Only the bottom 29 rows can contain action text. Keep those
+        // on the ordinary overlay path, even when the message is empty.
+        if(fast&&a.faceMode>=6&&div>1&&a.submitScaled&&y+rows<=a.height()-29){
+          a.submitScaled(context,y,rows,m.color+(y/div-first)*width,div);
+          continue;
+        }
+#endif
         for(int k=0;k<rows;k++){
           const uint16_t* src=m.color+((y+k)/div-first)*width;
           uint16_t* dst=m.out+k*W;
@@ -1525,7 +1512,7 @@ bool initRenderer(){if(!mem)mem=new(std::nothrow) Memory;return mem!=nullptr;}
 size_t rendererBytes(){return sizeof(Memory);}
 void App::render(Sink sink,void* context){
 #if defined(ATLAS_HANDHELD)
-  timing={};assisted=stagedHull=false;
+  timing={};assisted=stagedHull=replayed=false;cachedFacets=0;
 #endif
   if(!sink||!initRenderer())return;
   if(menu||map||journal){

@@ -89,9 +89,12 @@ struct App {
   bool handheld=true;
   uint8_t faceMode=6; // 4 serial, 5 parallel, 6 indexed strips + hull lookahead
   bool assisted=false,stagedHull=false; // actual path on the last draw
+  int cachedFacets=0;
+  bool replayed=false;
   HandheldTiming timing{};
   bool (*service)()=nullptr; // queue samples only, return true if input is waiting
   void (*flushBand)()=nullptr; // completed band may transfer during the next draw
+  void (*submitScaled)(void* context,int y,int rows,const uint16_t* src,int div)=nullptr;
   uint32_t idleYields=0;
 #endif
   World world;

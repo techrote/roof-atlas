@@ -829,6 +829,174 @@ def spores(x, y, seed):
     return 4+stain//25
 
 
+# Oxide. A shared pitch for welding and fasteners ties the machinery
+# together, while missing paint spreads past the joints into the steel.
+def _corrode(x, y, seed, wet):
+    # Elongated islands, then torn edges and thinner streaks.
+    rim = (_cloud(x*2, y, seed, 8) + _cloud(x, y, seed+3, 4)
+           + _cloud(x*2, y, seed+7, 4)//2 + wet)
+    grit = _grain(x, y, seed+11)
+    if rim > 128:
+        return 1+grit
+    if rim > 106+grit*6:
+        return 3+grit
+    if rim > 100+grit*4:
+        return 13 if grit > 0 else 6
+    if rim > 95:
+        return 10+grit
+    return None
+
+
+def _stud(x, y, seed):
+    # Small round-headed rivets sink into their sockets. The drips
+    # below them join the corroded patches along the edge of a weld.
+    d = x*x + y*y
+    if d <= 1:
+        return 15 if y >= 0 else 7
+    if d <= 5:
+        return 0
+    if -17 < y < -1 and abs(x)*7 - y < 14+_grain(x, y, seed)*3:
+        return 3+_grain(x, y, seed+5)
+    return None
+
+
+@_tile
+def bulkhead(x, y, seed):
+    # Rolled hull with one off-centre vertical lap. Steel passes
+    # uninterrupted through the transverse edges of the repeat.
+    if x <= 2:
+        return (0, 1, 14)[x]
+    for height in (8, 25):
+        head = _stud(x-5, _delta(y, height), seed)
+        if head is not None:
+            return head
+    rust = _corrode(x, y, seed+8, 34-5*min(x, 32-x))
+    if rust is not None:
+        return rust
+    return (11 if x == 8 else 7 if x < 8 else 9) + _grain(x, y//4, seed)
+
+
+@_tile
+def dockplate(x, y, seed):
+    # Long spliced landing plates. Tire wear and trapped water lift
+    # the enamel from under the welded edge of the deck.
+    if y in (0, 1, 2):
+        return (0, 1, 13)[y]
+    head = _stud(_delta(x, 26), y-5, seed)
+    if head is not None:
+        return head
+    rust = _corrode(x, y, seed+25, 39-4*min(y, 32-y))
+    if rust is not None:
+        return rust
+    scratch = (x*3+y) & 31
+    if scratch in (1, 4) and 11 < y < 18:
+        return 12
+    return 8+_cloud(x, y, seed, 8)//28 + _grain(x//4, y, seed)
+
+
+@_tile
+def flange(x, y, seed):
+    # Exposed steel along a flange with a jagged, crumbling underside.
+    if y in (26, 27, 28):
+        return (0, 12, 14)[y-26]
+    for loc in (3, 15, 24):
+        head = _stud(_delta(x, loc), y-22, seed)
+        if head is not None:
+            return head
+    rust = _corrode(x, y, seed+46, 34-2*abs(_delta(y, 18)))
+    if rust is not None:
+        return rust
+    if y > 28:
+        return 10
+    return 8+_grain(x, y, seed)+int(y > 18)
+
+
+@_tile
+def girder(x, y, seed):
+    # Twin lengths of structural steel with deep folded returns.
+    if x < 4:
+        return (0, 1, 8, 14)[x]
+    if x in (19, 20, 21, 25):
+        return {19: 12, 20: 5, 21: 0, 25: 13}[x]
+    rust = _corrode(x, y, seed+29, 30-4*abs(x-18))
+    if rust is not None:
+        return rust
+    if x < 9:
+        return 11 - (x-4)//2
+    return (10 if 21 < x < 25 else 8) + _grain(x, y//4, seed)
+
+
+@_tile
+def condenser(x, y, seed):
+    # Metal pipes paired with a small return tube. The light catches
+    # the tubes differently as the old red paint begins to blister.
+    if y in (7, 8, 9):
+        return (0, 14, 10)[y-7]
+    if x in (0, 1, 22):
+        return 0
+    rust = _corrode(x, y, seed+2, 39-3*abs(_delta(y, 4)))
+    if rust is not None:
+        return rust
+    if x < 22:
+        return 11-abs(x-9)//2 + _grain(x, y//4, seed)
+    return 12-abs(x-25)
+
+
+@_tile
+def sluice(x, y, seed):
+    # Vertical ribbons of rainwater. The specular line breaks apart
+    # into narrow, bright runs where two rivulets meet.
+    bend = _wave(y+3*x)//10 + _wave(2*y)//12
+    u = (x+bend) & 31
+    wet = _cloud(x, y, seed, 8)
+    if u in (7, 8, 29) and wet > 19:
+        return 15
+    if 18 <= u <= 21 or u in (5, 6):
+        return 3+_grain(x, y, seed)
+    return 6 + wet//12 + _wave(u)//7
+
+
+@_tile
+def catwalk(x, y, seed):
+    # Runners and open transverse treads. One runner has lost its
+    # plating, exposing dots of oxidised metal between the slots.
+    u = x & 15
+    if u < 4:
+        if u == 1 and _cloud(x, y, seed, 4) > 42:
+            return 3
+        return (6, 12, 11, 6)[u]
+    if y % 5 < 2 and y < 30:
+        return 1
+    return (13 if y % 5 == 2 else 9) + _grain(x, y, seed)
+
+
+@_tile
+def bitumen(x, y, seed):
+    # Old waterproofing with a curled edge and pale mineral deposits.
+    grit = _grain(x, y, seed)
+    patch = _bloom(x, y, seed+10) + _wave(x)
+    if patch > 95:
+        return 3+grit
+    if patch > 83:
+        return 14
+    if patch > 77:
+        return 2
+    return 10-patch//25 + grit
+
+
+@_tile
+def algae(x, y, seed):
+    # Strands of pondweed follow the flow down the steel. The tips
+    # catch the light where neighbouring strands pull apart.
+    u = x + _wave(y)//3 + _wave(y*2+x)//6
+    mat = _cloud(u, y, seed+62, 4) + _cloud(u*2, y, seed+1, 8)
+    if mat > 93:
+        return 15
+    if mat > 83:
+        return 3
+    return 2+mat//10 + _grain(x, y, seed)
+
+
 PATTERNS = {fn.__name__: fn for fn in (
     ashlar, flagstone, fluted, brass, patina, pane, inlay, basalt,
     lichen, circuit, lattice, etched, weave, scaled, marble, ripple,
@@ -836,4 +1004,5 @@ PATTERNS = {fn.__name__: fn for fn in (
     concrete, oilglaze, rivets, cladding, runoff, smoked, crossing, asphalt, occupied,
     grate, channel, labdoor, laminate, frond,
     ironwood, spall, collar, splines, blister, bottle, tread, taproot, spores,
+    bulkhead, dockplate, flange, girder, condenser, sluice, catwalk, bitumen, algae,
 )}

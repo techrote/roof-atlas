@@ -302,6 +302,7 @@ struct Renderer {
   }
   void palette(){
     const bool rootbound=w.wing==1 && pack && skin::resolve(a)==skin::Rootbound;
+    const bool oxide=pack && skin::resolve(a)==skin::Oxide;
     for(int mat=0;mat<12;mat++){
       const auto* def=surface(mat);
       const Color c=def?Color{def->r,def->g,def->b}:stone[mat],t=inks[cool];
@@ -341,6 +342,11 @@ struct Renderer {
           }else if(mat==Moss)col=rgb(70+d*16,40+d*11,22+d*5);
           if(mat==Power)col=light(Aqua,155+d*6);
           if(mat==Dormant)col=light(Amber,80+d*5);
+        }
+        if(oxide&&def&&mat!=Dark&&mat!=Path){
+          const unsigned tone=skin::oxideTone(mat,d,*def);
+          const int scale=axis==1?16:axis==0?12:14;
+          col=rgb((tone>>16)*scale/16,((tone>>8)&255)*scale/16,(tone&255)*scale/16);
         }
         m.lut[mat][axis][d]=col;
       }
@@ -1039,32 +1045,45 @@ struct Renderer {
     for(int i=0;i<64;i++)fringe[i]=light(cool,i*3);
 #if defined(ATLAS_HANDHELD)
     if(fast){
-      // Most industrial walls are dark. Test a 16-column chunk at a
-      // time and run the original kernel only near nonzero sources.
+      // A 32-bit occupancy mask can use narrower groups in motion.
+      // Inspect all bloom sources, including the overlapping guard rows.
       uint32_t rows[36]{}; // 32 rows plus two implicit black rows per side
       const int h=end-first;
+      const int shift=width>256?4:3,block=1<<shift;
       for(int y=0;y<h;y++){
         const uint8_t* p=m.glow+width*y;
-        for(int x=0;x<width;x+=16){
+        for(int x=0;x<width;x+=block){
           uint32_t bits=1;
-          if(x+16<=width){
-            uint32_t words[4];
-            std::memcpy(words,p+x,sizeof words);
-            bits=words[0]|words[1]|words[2]|words[3];
+          if(x+block<=width){
+            uint32_t words[2];
+            std::memcpy(words,p+x,8);
+            bits=words[0]|words[1];
+            if(block==16){
+              std::memcpy(words,p+x+8,8);
+              bits|=words[0]|words[1];
+            }
           }
-          if(bits)rows[y+2]|=1u<<(x/16);
+          if(bits)rows[y+2]|=1u<<(x>>shift);
         }
       }
-      for(int y=0;y<h;y++){
+      // Only rows sent to the display need the result. No kernel reads
+      // a neighbour's colour, and guards() saved the unfiltered colours.
+      static constexpr uint8_t black[Span]{};
+      for(int y=first?2:0;y<h-(end<height?2:0);y++){
         const uint32_t current=rows[y+2];
         unsigned active=rows[y]|rows[y+1]|current|(current<<1)|(current>>1)|rows[y+3]|rows[y+4];
-        for(int base=0;active && base<width;base+=16,active>>=1){
+        const uint8_t* p=m.glow+y*width;
+        const auto* above=y?p-width:black;
+        const auto* below=y+1<h?p+width:black;
+        const auto* high=y>1?p-2*width:black;
+        const auto* low=y+2<h?p+2*width:black;
+        for(int base=0;active && base<width;base+=block,active>>=1){
           if(!(active&1))continue;
-          const int last=std::min(base+16,width-2);
+          const int last=std::min(base+block,width-2);
           for(int x=std::max(base,2);x<last;x++){
             const int i=y*width+x;
-            int k=m.glow[i-1]+m.glow[i+1]+(y?m.glow[i-width]:0)+(y+1<h?m.glow[i+width]:0);
-            k+=(m.glow[i-2]+m.glow[i+2]+(y>1?m.glow[i-width*2]:0)+(y+2<h?m.glow[i+width*2]:0))/2;
+            int k=p[x-1]+p[x+1]+above[x]+below[x];
+            k+=(p[x-2]+p[x+2]+high[x]+low[x])/2;
             if(k>=32)m.color[i]=add(m.color[i],fringe[k>>5]);
           }
         }
@@ -1142,7 +1161,8 @@ struct Renderer {
           if(behindTrim)std::memset(behindTrim,0,stride);
           for(int i=0;i<used;++i){
             if(!(i&127))service();
-            facet<true>(stamps[i]);
+            const auto& s=stamps[i];
+            if(s.low<end&&s.high>firstNew)facet<true>(s);
           }
           if(replayFrom>=0){w.tick=a.artTime;rig(true);w.tick=saved;}
           elapsed(a.timing.arches);

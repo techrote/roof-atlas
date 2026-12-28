@@ -584,6 +584,8 @@ void command(const char* cmd) {
     app->world.step(i);
   } else if (n==7 && !strncmp(cmd,"scene ",6) && arg>=0 && arg<atlas::Areas) {
     fence(); app->world.jump(arg);
+  } else if (!strcmp(cmd,"pack 10")&&atlas::skin::PackCount>=9) {
+    app->pack=10;
   } else if (n==6 && !strncmp(cmd,"pack ",5) && arg>=0 && arg<atlas::skin::PackCount+2) {
     app->pack=uint8_t(arg);
   } else if (n==7 && !strncmp(cmd,"style ",6) && arg>=0 && arg<=2) {

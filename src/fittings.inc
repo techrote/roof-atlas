@@ -9,7 +9,7 @@
   // A temporary route player splits the classic board's free heap.
   // Acquire only the pages used by visible polygons. Each page is 2816 B
   // and no individual contiguous 31 KiB allocation is required.
-  static constexpr int Pages=15,PerPage=64;
+  static constexpr int Pages=20,PerPage=64;
   struct Store {
     Stamp* page[Pages]{};
     int allocated=0;
@@ -45,7 +45,8 @@
     if constexpr(beforeShade)start=firstNew;
 #endif
     if(s.low>=end||s.high<=start)return;
-    const float inv=1.f/(1<<s.shift);
+    constexpr float units[]={1,.5f,.25f,.125f,.0625f,.03125f,.015625f};
+    const float inv=units[s.shift];
     // Both bounds are clipped to positive screen coordinates. Keep the
     // strict right edge of the reference rasterizer without libm ceilf.
     auto edge=[](float x){return int(x)+(x>int(x));};
@@ -54,7 +55,7 @@
       float l=1e8f,r=-1e8f,ql=0,qr=0;
       for(int j=0,k=s.n-1;j<s.n;k=j++){
         if((row<s.y[k])==(row<s.y[j]))continue;
-        float t=float(row-s.y[k])/(s.y[j]-s.y[k]);
+        float t=row==s.y[k]?0.f:row==s.y[j]?1.f:float(row-s.y[k])/(s.y[j]-s.y[k]);
         float x=(s.x[k]+t*(s.x[j]-s.x[k]))*inv;
         float q=s.q[k]+t*(s.q[j]-s.q[k]);
         if(x<l){l=x;ql=q;}if(x>r){r=x;qr=q;}
@@ -62,7 +63,7 @@
       if(l>=width||r<=0)continue;
       const int x0=l<=0?0:edge(l),x1=r>=width?width:edge(r);
       if(x0>=x1)continue;
-      float dq=(qr-ql)/(r-l),q=ql+(x0-l)*dq;
+      float dq=qr==ql?0.f:(qr-ql)/(r-l),q=ql+(x0-l)*dq;
       int i=(y-first)*width+x0;
       for(int x=x0;x<x1;++x,++i,q+=dq){
         if(int(q)<=m.depth[i])continue;
@@ -86,15 +87,21 @@
   }
   void submit(Vec A,Vec B,Vec C,Vec D,unsigned hex){
     int id=submitted++;
-    if(replay&&id<replayFrom)return;
-    if(!replay&&replayFrom>=0)return;
 #if defined(ATLAS_HANDHELD)
+    // Replay still walks the generators to preserve emission order.
+    // Keep polling during that prefix even though its plates are cached.
     if(!(id&127))service();
 #endif
-    Point p[]={camera(A),camera(B),camera(C),camera(D)},poly[6];
+    if(replay&&id<replayFrom)return;
+    if(!replay&&replayFrom>=0)return;
+    // Trim::tri repeats C as D. Its extra zero-length edge can never
+    // cross either the near plane or a sample row.
+    const int vertices=C.x==D.x && C.y==D.y && C.z==D.z?3:4;
+    Point p[]={camera(A),camera(B),camera(C),{}},poly[6];
+    if(vertices==4)p[3]=camera(D);
     int n=0;
-    for(int i=0;i<4;i++){
-      Point s=p[i],t=p[(i+1)&3];
+    for(int i=0;i<vertices;i++){
+      Point s=p[i],t=p[i+1==vertices?0:i+1];
       if(s.q>=Near)poly[n++]=project(s);
       if((s.q>=Near)!=(t.q>=Near))poly[n++]=project(cut(s,t));
     }
@@ -106,15 +113,23 @@
       extent=std::max(extent,std::max(std::abs(poly[i].x),std::abs(poly[i].y)));
     }
     if(left>=width||right<0||top>=height||bottom<0)return;
+    int shift=6;
+    while(shift>0&&extent*(1<<shift)>32760)--shift;
+    // A stamp covers [ceil(min), ceil(max)) in its *quantized* space.
+    // Subpixel leaves without a sample must not consume a page or force
+    // a replay. Crude rejection on the unquantized size would lose edges.
+    const int scale=1<<shift;
+    auto bound=[=](float v){return (cap(int(v*scale),0,32767)+scale-1)>>shift;};
+    const int lo=bound(top),hi=std::min(height,bound(bottom));
+    if(lo>=hi || bound(left)>=bound(right))return;
+    if(replay && (lo>=end||hi<=first))return;
     if(!replay&&used==stamps.allocated*PerPage&&!stamps.extend()){
       replayFrom=id;return;
     }
     Stamp local;
     Stamp& out=replay?local:stamps[used++];
-    int shift=6;
-    while(shift>0&&extent*(1<<shift)>32760)--shift;
     out.n=uint8_t(n);out.shift=uint8_t(shift);
-    out.low=int16_t(std::max(0,int(top)));out.high=int16_t(std::min(height,int(bottom)+2));
+    out.low=int16_t(lo);out.high=int16_t(hi);
     for(int i=0;i<n;i++){
       out.x[i]=int16_t(cap(int(poly[i].x*(1<<shift)),-32767,32767));
       out.y[i]=int16_t(cap(int(poly[i].y*(1<<shift)),-32767,32767));
@@ -149,6 +164,12 @@
   // Light masks are evaluated at the first visible surface, inside finite
   // volumes. No transparent full-screen post effect or light behind walls.
   void lighting(){
+    // Select the rig once per strip, outside the per-pixel hot path.
+    if(w.wing==1)lightDeck<1>();
+    else if(w.wing==2)lightDeck<2>();
+    else if(w.wing==3)lightDeck<3>();
+  }
+  template<int wing> void lightDeck(){
     const int mode=effects();
     if(!mode)return;
     const float inv=1/f;
@@ -160,30 +181,35 @@
     const bool rich=a.fx==2||div==1;
 #endif
     const bool running=w.shipActive();
-    // Coarsen only the slow variation of Auto light on a continuous
-    // surface. At occluding edges shade each pixel from its own depth.
-    auto ramp=[&](int x,int y,int q)->uint16_t{
+    // Camera pitch is constant across a row. Keep the exact ray formula
+    // at every sample, including neighbours at depth discontinuities.
+    auto beam=[&](int y){
+      const float up=(cy-y-.5f)*inv,forward=cp-up*sp;
+      return Vec{sh*forward,sp+up*cp,ch*forward};
+    };
+    auto ramp=[&](int x,const Vec& ray,int q)->uint16_t{
         if(q<245||q==65535)return 0;
-        const float up=(cy-y-.5f)*inv,forward=cp-up*sp;
 #if defined(ATLAS_HANDHELD)
         const float t=q<4096?distances.values[q]:Scale/q;
 #else
         const float t=Scale/q;
 #endif
         const float off=(x+.5f-cx)*inv;
-        const float X=eye.x+t*(sh*forward+ch*off),u=X-16;
-        const bool wall=(mode&1)&&std::abs(u)>8;
-        if(!wall && ((w.wing==1 && std::abs(u+.5f)>=4) ||
-                     (w.wing==2 && std::abs(u)>=7.2f)))return 0;
-        const float Y=eye.y+t*(sp+up*cp),Z=eye.z+t*(ch*forward-sh*off);
+        const float X=eye.x+t*(ray.x+ch*off),u=X-16;
+        // The lamp term is at most 24 - 3*k*k. Three units away its
+        // contribution is zero, even directly under the housing.
+        const bool wall=(mode&1)&&std::abs(u)>8.5f&&std::abs(u)<14.5f;
+        if(!wall && ((wing==1 && (!(mode&2)||std::abs(u+.5f)>=4)) ||
+                     (wing==2 && (!(mode&4)||std::abs(u)>=7.2f))))return 0;
+        const float Y=eye.y+t*ray.y,Z=eye.z+t*(ray.z-sh*off);
         int r=0,g=0,b=0;
         if(wall&&Y<16){
           // Warm practicals on the underside of recurring service bays.
           const float k=std::abs(u)-11.5f,v=Z-8*int(Z/8)-4;
           const int lamp=int(24-3*k*k-3*v*v-2*std::abs(Y-4*int(Y/4)-2));
-          if(lamp>0){r=lamp*2;g=lamp;b=w.wing==3&&Y>4?lamp*2:lamp/3;}
+          if(lamp>0){r=lamp*2;g=lamp;b=wing==3&&Y>4?lamp*2:lamp/3;}
         }
-        if(w.wing==1&&(mode&2)&&std::abs(u+.5f)<4&&Z>10&&Z<32&&Y>4.97f){
+        if(wing==1&&(mode&2)&&std::abs(u+.5f)<4&&Z>10&&Z<32&&Y>4.97f){
           const float fall=5+(Z-16)*.5f;
           // Feather both edges of the spray. Highlights are individual
           // depth-tested ripples on the lips, never a stripe over the flume.
@@ -195,11 +221,11 @@
             r+=fog/2;g+=fog;b+=fog;
           }
         }
-        if(w.wing==2&&(mode&4)&&Z>33.7f&&Z<40.2f&&std::abs(u)<7.2f&&Y>5.95f&&Y<13.2f){
+        if(wing==2&&(mode&4)&&Z>33.7f&&Z<40.2f&&std::abs(u)<7.2f&&Y>5.95f&&Y<13.2f){
           int light=cap(int(78-8*std::abs(u)-8*std::abs(Y-8)),0,72);
           r+=light/2;g+=running?light:light/2;
         }
-        if(w.wing==3&&(mode&8)){
+        if(wing==3&&(mode&8)){
           if(Y>2.9f&&Y<15.1f&&Z>23&&Z<32){
             float dz=Z-27.5f;
             int spot=cap(int((running?58:32)-3*(u*u+dz*dz)),0,96);
@@ -214,26 +240,32 @@
     const int step=rich?1:2;
     // Select the local rig once. An isolated mask with no lights on this
     // deck must not spend time reconstructing world positions.
-    if(!(mode&(1|(1<<w.wing))))return;
-    for(int y=first;y<end;y+=step){
+    if(!(mode&(1|(1<<wing))))return;
+    int start=first;
+#if defined(ATLAS_HANDHELD)
+    if(fast)start=firstNew;
+#endif
+    for(int y=start;y<end;y+=step){
 #if defined(ATLAS_HANDHELD)
       if((y&7)==0)service();
 #endif
       int base=(y-first)*width;
+      const auto row=beam(y),next=beam(y+1);
       for(int x=0;x<width;x+=step){
         int j=base+x,q=m.depth[j];
-        const auto ink=ramp(x,y,q);
+        const auto ink=ramp(x,row,q);
         if(ink)m.color[j]=add(m.color[j],ink);
         if(step==1)continue;
-        auto neighbour=[&](int k,int X,int Y){
+        const int tolerance=q/48;
+        auto neighbour=[&](int k,int X,const Vec& ray){
           const int z=m.depth[k];
-          auto shade=std::abs(z-q)<=q/48?ink:ramp(X,Y,z);
+          auto shade=std::abs(z-q)<=tolerance?ink:ramp(X,ray,z);
           if(shade)m.color[k]=add(m.color[k],shade);
         };
-        if(x+1<width)neighbour(j+1,x+1,y);
+        if(x+1<width)neighbour(j+1,x+1,row);
         if(y+1<end){
-          neighbour(j+width,x,y+1);
-          if(x+1<width)neighbour(j+width+1,x+1,y+1);
+          neighbour(j+width,x,next);
+          if(x+1<width)neighbour(j+width+1,x+1,next);
         }
       }
     }

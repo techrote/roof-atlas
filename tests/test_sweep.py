@@ -115,8 +115,8 @@ class Tests(unittest.TestCase):
         self.assertEqual(json.loads(out.getvalue())['bench']['pack'],1)
         for setting in [True,-1,10,None]:
             with self.assertRaises(ValueError):preflight([dict(initial,pack=setting)])
-        self.assertEqual(preflight([dict(initial,edition=10,pack=9)]),'single')
-        with self.assertRaises(ValueError):preflight([dict(initial,edition=10,pack=10)])
+        self.assertEqual(preflight([dict(initial,edition=10,pack=10)]),'single')
+        with self.assertRaises(ValueError):preflight([dict(initial,edition=10,pack=11)])
         b.override={'pack':2}
         with self.assertRaises(ValueError):run(b,initial,[(0,0)],io.StringIO())
 

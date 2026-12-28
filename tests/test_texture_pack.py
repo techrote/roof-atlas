@@ -37,7 +37,7 @@ class TexturePack(unittest.TestCase):
         doc=library()
         tiles,ids=tp.compile_tiles(doc)
         self.assertEqual(len(ids),9)
-        self.assertLessEqual(len(tiles)*tp.TILE_BYTES,32768)
+        self.assertLessEqual(len(tiles)*tp.TILE_BYTES,38*1024)
         self.assertEqual(tp.header(doc),tp.OUTPUT.read_bytes())
         for p in doc['packs']:
             p['materials']['Rock']['color']='#123456'
@@ -46,7 +46,7 @@ class TexturePack(unittest.TestCase):
         doc['seed']^=1
         self.assertNotEqual(tiles,tp.compile_tiles(doc)[0])
         with patch.object(tp,'MAX_TILE_BYTES',len(tiles)*680-1):
-            with self.assertRaisesRegex(ValueError,'32 KiB'):tp.validate(doc)
+            with self.assertRaisesRegex(ValueError,'38 KiB'):tp.validate(doc)
 
     def test_contract(self):
         with self.assertRaises(ValueError):tp.parse('{"id":"a","id":"b"}')

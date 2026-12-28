@@ -40,7 +40,7 @@ def main():
         # 009 needs these headers even when the active renderer is Classic.
         # Never replace the archived world or app with their newer versions.
         for rel in ("textures.h", "generated/tiles.h", "tideworks.h", "skyline.h", "cityart.h",
-                    "ship.h", "grow.h", "annex.h", "well.h", "choir.h", "canopy.h", "roots.h"):
+                    "ship.h", "grow.h", "annex.h", "well.h", "choir.h", "canopy.h", "roots.h", "salvage.h"):
             if not (ROOT/"include"/rel).exists():
                 continue
             dest = temp / rel

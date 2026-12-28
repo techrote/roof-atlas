@@ -1,8 +1,8 @@
 # Roof Atlas · Material studies
 
-The [Salt Choir chapter](salt-choir.md) adds two finishes to the six from 009. In **Grow Ladder**, Rootbound colours deep seams green and exposed metal rusty orange. In **Greenglass Annex** and **Instrument Wells**, Keelworks keeps the pale ceramic panels, steel grilles and dark window glass.
+The [Salt Choir chapter](salt-choir.md) adds three finishes to the six from 009. In **Grow Ladder**, Oxide exposes rust under chipped blue steel. Select **Rootbound** to revisit the warm stone and moss finish from the [earlier build](https://github.com/techrote/roof-atlas/tree/0686194). In **Greenglass Annex** and **Instrument Wells**, Keelworks keeps the pale ceramic panels, steel grilles and dark window glass.
 
-[Compare 39 rendered views](finishes/README.md) · [Field guide](materials-art.md) · [Pattern library](patterns.md) · [Editable packs](../materials/packs.json)
+[Compare 40 rendered views](finishes/README.md) · [Field guide](materials-art.md) · [Pattern library](patterns.md) · [Editable packs](../materials/packs.json)
 
 Choose **Hybrid** in the browser and walk toward the ring in Resonance Hall. **Freeze art**, then press **B** to switch between the original surface treatment and Sunken Brass. Watch the joints pass beneath your feet as you move. Switch to **Silk Engine** to see the same stonework turn into rose-coloured weave.
 
@@ -12,14 +12,14 @@ Choose **Hybrid** in the browser and walk toward the ring in Resonance Hall. **F
 
 ## Try the finishes
 
-[Build the current browser edition](building.md#browser-edition) and open **dist/web/index.html** to try all eight finishes. The standalone browser ZIP from [the 009 release](https://github.com/techrote/roof-atlas/releases/tag/roof-atlas-009) includes the first six.
+[Build the current browser edition](building.md#browser-edition) and open **dist/web/index.html** to try all nine finishes. The standalone browser ZIP from [the 009 release](https://github.com/techrote/roof-atlas/releases/tag/roof-atlas-009) includes the first six.
 
 - **By district** follows the current location. In the Hall, ride the lift to switch from Sunken Brass to Midnight Dial. The roof preview works too. **Return to walk** restores the original player and pack.
 - Pick a named finish to keep it as you travel. Press **B** or use the comparison button to toggle Classic and return to your selection. Neon keeps its own wireframe colours.
 - Open **Inspect the tiles**. Pick any of the nine editable surfaces and switch resolution to see the actual packed samples repeated under even light. Distant or oblique surfaces in the game use coarser detail.
 - In the game menu, tap the **Pack** strip. Its 13-pixel visible band has a 30-pixel tap target. Selection lasts for the session. On a 009 CYD, `pack 0` through `pack 7` also select finishes over serial. Check the numeric `pack` in `status` or `bench`.
 
-![All 72 materials, grouped by finish and surface](finishes/tiles.png)
+![All 81 materials, grouped by finish and surface](finishes/tiles.png)
 
 | Selection | Host flag | Districts in automatic mode |
 |---|---|---|
@@ -32,11 +32,12 @@ Choose **Hybrid** in the browser and walk toward the ring in Resonance Hall. **F
 | Midnight Dial | `--pack 6` | The Orrery |
 | Floodline | `--pack 7` | Tideworks side trip |
 | Keelworks | `--pack 8` | Greenglass Annex and Instrument Wells in 010 |
-| Rootbound | `--pack 9` | Grow Ladder in 010 |
+| Rootbound | `--pack 9` | Original Grow Ladder finish, manual selection |
+| Oxide | `--pack 10` | Grow Ladder in 010 |
 
 ## Make a pack for a new world
 
-1. Adapt a complete entry in [packs.json](../materials/packs.json). The current library fills all eight pack slots. For a custom build, replace a finish in place to preserve the other numeric selections. Give it a unique lower-case `id` using letters and hyphens, and a unique `name` of up to 16 letters and spaces.
+1. Adapt a complete entry in [packs.json](../materials/packs.json). The current library fills all nine pack slots. For a custom build, replace a finish in place to preserve the other numeric selections. Give it a unique lower-case `id` using letters and hyphens, and a unique `name` of up to 16 letters and spaces.
 2. Keep all nine material keys. For each one choose a [pattern](patterns.md), a six-digit base colour, a world-space repeat of one or two cells, and a contrast from 0 to 8. For a new pattern, add an integer sampler to [patterns.py](../tools/patterns.py) and register it in `PATTERNS`. The library seed controls surface variation independently of the expedition seed.
 3. Use the new pack by number to audition it. To make it automatic, put the pack ID into the appropriate slot in `districts`. The current map format has eight districts and one rooftop override. Adding a district itself still requires world and save-format work.
 4. Rebuild the header, chart and views. Review the same path in both orientations and at each sampling tier before changing the default. The [field guide](materials-art.md) includes reproducible camera positions.
@@ -65,7 +66,7 @@ Use `build/native/Release/atlas_host.exe` with Visual Studio. The [compiler](../
 
 ## How it fits
 
-The compiler deduplicates patterns by key. Each 32 × 32 tile stores two four-bit light samples per byte. It derives 16 × 16, 8 × 8 and 4 × 4 levels from the full image using integer box averages. The levels occupy 512 + 128 + 32 + 8 = **680 bytes** per motif. The 47 motifs use **31,960 bytes** of read-only samples out of a 32 KiB tile budget. Colours, names, lookup tables and code are separate.
+The compiler deduplicates patterns by key. Each 32 × 32 tile stores two four-bit light samples per byte. It derives 16 × 16, 8 × 8 and 4 × 4 levels from the full image using integer box averages. The levels occupy 512 + 128 + 32 + 8 = **680 bytes** per motif. The 56 motifs use **38,080 bytes** of read-only samples out of a 38 KiB tile budget. Colours, names, lookup tables and code are separate.
 
 The [renderer](../src/render.cpp) derives world coordinates from each projected face. Neighbouring cells keep the same grid when faces merge. The [sampler](../include/textures.h) estimates the footprint from forward depth, sampling tier, repeat distance and viewing angle. It blends adjacent resolutions and fades distant detail to the base shade. Textures affect colour only. Occlusion, outlines, gameplay and save bytes retain their existing meaning. Air, Dormant and Power stay under engine control.
 

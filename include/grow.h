@@ -350,11 +350,26 @@ inline void gallery(Trim& d){
   // The debris lands on the two solid planters, clear of the walking path.
   auto beam=[&](Vec a,Vec b) {
     Vec c=v(a,0,.43f,0),e=v(b,0,.43f,0);
-    d.quad(a,b,e,c,0x8b5234);
-    d.quad(v(a,0,0,.5f),v(b,0,0,.5f),v(e,0,0,.5f),v(c,0,0,.5f),0x6c412e);
-    d.quad(a,b,v(b,0,0,.5f),v(a,0,0,.5f),0x493224);
-    d.quad(b,e,v(e,0,0,.5f),v(b,0,0,.5f),0xb18b56);
-    d.line(a,b,Amber,7);d.line(c,e,Gold,6);
+    // Torn I sections. Keep the flanges separate and the web recessed.
+    for(Vec edge:{a,c}){
+      Vec end=edge.y==a.y?b:e;
+      d.quad(edge,end,v(end,0,0,.48f),v(edge,0,0,.48f),0x242d32);
+      d.quad(edge,end,v(end,0,.052f,0),v(edge,0,.052f,0),0x9b411c);
+      d.line(edge,end,Amber,4);
+    }
+    d.quad(v(a,0,0,.24f),v(b,0,0,.24f),v(e,0,0,.24f),v(c,0,0,.24f),0x53281f);
+    auto web=[&](float t,float h){
+      return Vec{a.x+t*(b.x-a.x),a.y+t*(b.y-a.y)+h,a.z+t*(b.z-a.z)+.22f};
+    };
+    for(int i=0;i<6;i++){
+      float f=i*.16f;
+      d.tri(web(f,.43f),web(f+.11f,.43f),web(f+.05f,.055f+.08f*(i%4)),i%2?0x963516:0x73271b);
+      if(i==0||i==5){
+        d.line(web(f,.28f),web(f+.023f,.29f),Gold,7,2);
+        d.line(web(f,.15f),web(f+.023f,.16f),Amber,8,2);
+      }
+    }
+    d.tri(v(b,0,0,.24f),v(e,0,0,.24f),v(b,.18f,.20f,.26f),0xb86324);
   };
   beam({21,5.98f,19.7f},{23.31f,7.5f,20.53f});
   beam({23.31f,7.5f,20.53f},{24.53f,7.26f,20.39f});

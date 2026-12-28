@@ -18,6 +18,10 @@ These are native C++ renders at seed 1, tick 100. The camera stays on the high b
 |---|---|---|
 | ![Floodline](bridge-6.png) | ![Keelworks](bridge-7.png) | ![Rootbound](bridge-8.png) |
 
+| Oxide |
+|---|
+| ![Oxide](bridge-9.png) |
+
 ## Finishes by district
 
 Compare the original Hybrid colours with the automatic material choice. Stone shows the relief without the luminous outlines. The roof uses staged checkpoints. Each row uses one camera. These are software captures.

@@ -131,12 +131,12 @@ void comparisons(App& a){
 void shipFinishes(App& a){
   a.init();
   const bool entered=a.world.cityTrip();
-  assert(entered && skin::Rootbound==7);
+  assert(entered && skin::Rootbound==7 && skin::Oxide==8);
   for(int wing=1;wing<=3;wing++){
     const bool boarded=a.world.berth(wing);
     assert(boarded);
     a.world.messageTicks=0;
-    const int selection=wing==1?9:8;
+    const int selection=wing==1?10:8;
     for(bool landscape:{true,false})for(auto tier:{Native,Half,Third}){
       a.landscape=landscape;
       a.quality=tier;
@@ -144,8 +144,10 @@ void shipFinishes(App& a){
       assert(skin::resolve(a)+2==selection);
       current.render(a,selection);
       assert(automatic.pixels==current.pixels);
-      current.render(a,selection==9?8:9);
-      assert(automatic.pixels!=current.pixels);
+      for(int other:{8,9,10})if(other!=selection){
+        current.render(a,other);
+        assert(automatic.pixels!=current.pixels);
+      }
     }
   }
 }

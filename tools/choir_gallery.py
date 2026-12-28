@@ -28,6 +28,10 @@ WINGS = (
          ('gills', 'Taking the freight lift below the pool', (6.5, 1, 10.5, 1.57, .04), False),
          ('steps', 'New growth on the terraces', (15.5, 5, 9.5, 0, .22), True),
          ('sluice', 'Pressure returns to the root beds', (15.5, 1, 21, 0, 0), True),
+         ('underpass', 'The fractured west feed', (14, 5, 8, .24, .31), False),
+         ('rupture', 'Curled plating under the dry arcade', (25.4, 5, 17, .16, .14), False),
+         ('riser', 'A leak in the pressurised main', (17, 5, 10, -.41, .25), True),
+         ('rotor', 'Looking up from the cress beds', (10.5, 9, 23, .60, .5), True),
      )),
     (2, 'Greenglass Annex · Containment Decks',
      'The dry dock runs beneath the containment window. '

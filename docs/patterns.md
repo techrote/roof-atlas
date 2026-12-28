@@ -71,9 +71,25 @@ Rootbound adds nine motifs for Grow Ladder. The ship uses the darker samples in 
 | `taproot` | Fibres following the grain | Dark lining |
 | `spores` | Pale rims around interlocking lobes of lichen | Moss |
 
+### Oxide
+
+Oxide covers the Grow Ladder machinery with long runs of enamelled steel. The [light ramps](../include/textures.h) map the same four-bit relief to several colours within a material. Deep cuts show the underside of the enamel, pits reveal the orange oxide layer and the highest edges catch pale light. Level 14 uses the pigment in the pack manifest. The renderer builds this palette before drawing the faces, so the pixel loop keeps its original lookup.
+
+| Key | What to look for | Placement in Oxide |
+| --- | --- | --- |
+| `bulkhead` | Upright laps and rust below sunken rivets | Rolled hull |
+| `dockplate` | Chipped enamel and scratches along a weld | Landings |
+| `flange` | Crumbling lip above streaks of orange | Brass trim |
+| `girder` | Deep folds framing dark petrol enamel | Vertical supports |
+| `condenser` | Two diameters of pipe sharing a collar | Copper lines |
+| `sluice` | Bright rivulets on wet glass | Tanks and pools |
+| `catwalk` | Transverse open treads between runners | Walkways |
+| `bitumen` | Pale deposits under curled waterproofing | Service hollows |
+| `algae` | Tangled strands of pondweed | Moss |
+
 ## Building and checking changes
 
-All drawing runs offline in standard Python. Integer coordinates, a fixed wave table, integer square roots and a seeded coordinate hash keep the results independent of platform math libraries and sampling order. The [compiler](../tools/texture_pack.py) makes 16, 8 and 4 pixel levels directly from the 32 pixel source by averaging square blocks and rounding halves up. It packs the left sample into the low nibble of each byte. The four levels use 680 bytes per unique motif, or 31,960 bytes for all 47 shared across the packs. Air, Dormant and Power keep their own rendering.
+All drawing runs offline in standard Python. Integer coordinates, a fixed wave table, integer square roots and a seeded coordinate hash keep the results independent of platform math libraries and sampling order. The [compiler](../tools/texture_pack.py) makes 16, 8 and 4 pixel levels directly from the 32 pixel source by averaging square blocks and rounding halves up. It packs the left sample into the low nibble of each byte. The four levels use 680 bytes per unique motif, or 38,080 bytes for all 56 shared across the packs. Air, Dormant and Power keep their own rendering.
 
 From the repository root, run the following after an edit.
 

@@ -18,6 +18,9 @@ concrete oilglaze rivets cladding runoff smoked crossing asphalt occupied
 ROOTBOUND = set("""
 ironwood spall collar splines blister bottle tread taproot spores
 """.split())
+OXIDE = set("""
+bulkhead dockplate flange girder condenser sluice catwalk bitumen algae
+""".split())
 
 # Concatenate the raw 32×32 tiles in alphabetical order, one byte per light
 # sample, low y first. Color, repeat and material assignments do not enter here.
@@ -39,6 +42,12 @@ ROOTBOUND_REFERENCE = {
     1: '6c694a609ede57f8a9f706d18424f3954a7aed0c45864eeccf49a3c25eee6c15',
     8293: 'c621e993b193529868269ad1046aafcaa255839f780d7e2cb4b4c20819f3fa35',
     0xffffffff: '29ee3b60c60e8a7498903fcf57deba0b0cd4dd220404c8e6d7028a02f7a57af4',
+}
+OXIDE_REFERENCE = {
+    0: '0e83368fae1373932d5ebfd95c2edfd79256649ef0c2a2b7ec8e586d445ee8e8',
+    1: 'e99cecea672156e265a44ef9976b69a53585307583fcfd9e93bfe109eb6c7b6e',
+    8293: 'f240ddfedce08b38de0133e0a75a80a6d92f2cf468fe27610efa2e2ac1c46f94',
+    0xffffffff: '7d91351a3f222f9fe2be36b1f81a7dc1e49912df6746bd1277eb0efa1d3f1742',
 }
 
 
@@ -63,15 +72,16 @@ class PatternTests(unittest.TestCase):
         }
 
     def test_registry_and_reference_samples(self):
-        self.assertEqual(set(PATTERNS), NAMES | FLOODLINE | ROOTBOUND |
+        self.assertEqual(set(PATTERNS), NAMES | FLOODLINE | ROOTBOUND | OXIDE |
                          {'labdoor','grate','channel','laminate','frond'})
         self.assertEqual(REFERENCE.keys(), FLOODLINE_REFERENCE.keys())
         self.assertEqual(REFERENCE.keys(), ROOTBOUND_REFERENCE.keys())
+        self.assertEqual(REFERENCE.keys(), OXIDE_REFERENCE.keys())
         for seed, tiles in self.tiles.items():
             with self.subTest(seed=seed):
                 self.assertEqual(len({bytes(t) for t in tiles.values()}), len(PATTERNS))
                 for names, refs in ((NAMES, REFERENCE), (FLOODLINE, FLOODLINE_REFERENCE),
-                                    (ROOTBOUND, ROOTBOUND_REFERENCE)):
+                                    (ROOTBOUND, ROOTBOUND_REFERENCE), (OXIDE, OXIDE_REFERENCE)):
                     data = b''.join(bytes(tiles[name]) for name in sorted(names))
                     self.assertEqual(hashlib.sha256(data).hexdigest(), refs[seed])
 
@@ -99,7 +109,7 @@ class PatternTests(unittest.TestCase):
                     self.assertEqual(fn(x+96, y-64, 8293), tile[i])
 
     def test_seed_changes_the_art(self):
-        for name in NAMES | FLOODLINE | ROOTBOUND:
+        for name in NAMES | FLOODLINE | ROOTBOUND | OXIDE:
             with self.subTest(pattern=name):
                 variants = {bytes(t[name]) for t in self.tiles.values()}
                 self.assertEqual(len(variants), len(REFERENCE))

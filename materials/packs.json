@@ -132,6 +132,21 @@
         "Dark":   {"pattern": "taproot",  "color": "#465449", "repeat": 2, "contrast": 8},
         "Moss":   {"pattern": "spores",   "color": "#78AD44", "repeat": 2, "contrast": 8}
       }
+    },
+    {
+      "id": "oxide",
+      "name": "Oxide",
+      "materials": {
+        "Rock":   {"pattern": "bulkhead", "color": "#566677", "repeat": 2, "contrast": 8},
+        "Tile":   {"pattern": "dockplate","color": "#667580", "repeat": 2, "contrast": 8},
+        "Brass":  {"pattern": "flange",   "color": "#AF683E", "repeat": 2, "contrast": 8},
+        "Rib":    {"pattern": "girder",   "color": "#496B76", "repeat": 2, "contrast": 8},
+        "Copper": {"pattern": "condenser","color": "#B45634", "repeat": 2, "contrast": 8},
+        "Glass":  {"pattern": "sluice",   "color": "#459DAD", "repeat": 2, "contrast": 8},
+        "Path":   {"pattern": "catwalk",  "color": "#8E9DA3", "repeat": 2, "contrast": 8},
+        "Dark":   {"pattern": "bitumen",  "color": "#3A4C56", "repeat": 2, "contrast": 8},
+        "Moss":   {"pattern": "algae",    "color": "#50924E", "repeat": 2, "contrast": 8}
+      }
     }
   ]
 }

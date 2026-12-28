@@ -2,6 +2,7 @@
 #include "grow.h"
 #include "annex.h"
 #include "well.h"
+#include "salvage.h"
 
 namespace atlas {
 // Boat builders mark circulation with brass corners, paired green chevrons
@@ -83,6 +84,7 @@ inline void fittings(Trim& d,int fx){
       }
     }
     growDetail(d);
+    salvage::works(d);
     if(fx&2)for(int k=0;k<(d.active?8:4);k++){
       const float y=k+5.f,z=15.96f+2*k;
       for(int i=0;i<(d.detail?10:4);i++){

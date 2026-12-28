@@ -362,7 +362,7 @@ inline void annexDetail(Trim& d){
     rail(x,13,10,x,14,2);
     rail(x,13,17,x,31,6);
     // Open gussets under the suspended inspection walk.
-    for(int z:{20,25,30})for(float y:{4,8,12}){
+    for(int z:{20,25,30})for(float y:{4.f,8.f,12.f}){
       float X=x+side*3.f;
       if(!d.near({x,y,float(z)},23))continue;
       float edge=x+side*(y==8?1.f:0.f);
@@ -445,7 +445,7 @@ inline void annexDetail(Trim& d){
     auto h=d.w.triggers[i];
     if(h.kind!=Lift||!d.near(h.pos,18))continue;
     float x=h.pos.x,y=h.pos.y,z=h.pos.z;
-    float railX=x+(x<16?-.49f:.49f);
+    const float railX=x+.49f*std::copysign(1.f,x-16.f);
     for(float s:{-1.f,1.f}){
       float Z=z+s*.43f;
       d.line({railX,y,Z},{railX,y+6.35f,Z},Gold,9);

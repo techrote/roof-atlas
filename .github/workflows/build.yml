@@ -68,6 +68,7 @@ jobs:
           python -m playwright install --with-deps chromium
           python tests/browser.py
           python tests/tideworks_browser.py
+          python tests/choir_browser.py
       - uses: actions/upload-artifact@v6
         with:
           name: roof-atlas-browser

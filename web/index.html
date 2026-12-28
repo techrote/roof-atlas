@@ -348,7 +348,7 @@ button:disabled{opacity:.5;cursor:default}
    document.querySelectorAll('[data-style]').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.style===state(1))));
    $('prompt').textContent=state(17)?(city?'Freight logs · Tap to return.':state(30)<0?'Choose a district to read its journal.':'Atlas opens all eight journals. Travel moves your checkpoint to this district.'):
     state(3)?'Survey map · Tap to return.':state(4)?'Menu · Select an entry in the view.':state(5)?'Paused.':state(15)?'Tap or press Space to reverse.':
-    city?(state(11)===8?core.UTF8ToString(core._hatchName())+' · Tap or press Space.':wing&&state(11)===2?['','Prime irrigation','Equalise pressure','Start the test'][wing]+' · Tap or press Space.':state(38)?'Roof lift locked · Restart the pumps below.':state(11)===6?'Freight lift · Tap or press Space to ride.':state(11)===2?'Flood pumps · Tap or press Space to start.':state(11)===3?'South gate · Tap or press Space to return.':core.UTF8ToString(core._clue())):
+    city?(state(11)===8?'Hatch to '+core.UTF8ToString(core._hatchName())+' · Tap or press Space.':wing&&state(11)===2?['','Prime irrigation','Equalise pressure','Start the test'][wing]+' · Tap or press Space.':state(38)?'Roof lift locked · Restart the pumps below.':state(11)===6?'Freight lift · Tap or press Space to ride.':state(11)===2?'Flood pumps · Tap or press Space to start.':state(11)===3?'South gate · Tap or press Space to return.':core.UTF8ToString(core._clue())):
     ['', 'Ladder · Tap or press Space to climb.', 'Mechanism · Tap or press Space to restore power.', 'Portal · Tap or press Space to travel.',
      '', '', 'Lift · Tap or press Space to change floors.', state(18)===8?'Tap or press Space to conduct the eight moons.':'Wake all eight moons to conduct the Orrery.'][state(11)]||core.UTF8ToString(core._clue());
  }
@@ -372,7 +372,8 @@ button:disabled{opacity:.5;cursor:default}
  masks.forEach(el=>el.onchange=()=>command(16,masks.reduce((v,c)=>c.checked?v|Number(c.value):v,0)));
  $('city').onclick=()=>{save();command(13);canvas.focus({preventScroll:true})};
  addEventListener('hashchange',()=>{
-   if(location.hash==='#tideworks'&&!state(34)&&!state(28))command(13);
+   if(location.hash==='#salt-choir'&&!state(34)&&!state(28))command(14);
+   else if(location.hash==='#tideworks'&&!state(34)&&!state(28))command(13);
    else if(location.hash==='#orrery'&&!state(28)&&!state(34)){save();visit(8)}
    else if(location.hash!=='#orrery'&&state(28))visit(0);
  });

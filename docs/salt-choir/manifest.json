@@ -7,11 +7,11 @@
     "z": "4.3",
     "yaw": "0",
     "pitch": "0.19",
-    "faces": "2714",
-    "segments": "639",
+    "faces": "2735",
+    "segments": "540",
     "divisor": "1",
     "contacts": "0",
-    "title": "Eight steps to the lily pool",
+    "title": "Runoff below the fractured footbridge",
     "wing": 1,
     "powered": true,
     "style": 2,
@@ -32,7 +32,7 @@
       0.19,
       "--powered"
     ],
-    "sha256": "cbae69339a26755583e35f76a97aeddf0f5c35cc5e825b78186d3a1ab4d3d02d"
+    "sha256": "75815c66c6d3b3593f414498e77c941f7167f8848ca85ccdd88ae6d16cddeca5"
   },
   {
     "file": "roots.png",
@@ -42,7 +42,7 @@
     "z": "19.5",
     "yaw": "0.27",
     "pitch": "0.03",
-    "faces": "2709",
+    "faces": "2730",
     "segments": "378",
     "divisor": "1",
     "contacts": "0",
@@ -66,7 +66,7 @@
       0.27,
       0.03
     ],
-    "sha256": "8374fc26addabd31ea07f52429f1174376bd6256f37032db6981102d689808f1"
+    "sha256": "e8cacfd6a21f249ba23d008a6db4e05077b5ea37e3ad2b082b2227441476e3bd"
   },
   {
     "file": "collapse.png",
@@ -76,8 +76,8 @@
     "z": "16",
     "yaw": "0.23",
     "pitch": "-0.01",
-    "faces": "2709",
-    "segments": "406",
+    "faces": "2730",
+    "segments": "377",
     "divisor": "1",
     "contacts": "0",
     "title": "Dry arcade beneath the greenhouse",
@@ -100,7 +100,7 @@
       0.23,
       -0.01
     ],
-    "sha256": "46ad414036aad8659b0e29f8219e2e42221034e15b5d0fbd1a4cbc0d83c662fd"
+    "sha256": "3c7e310bdd455e22510b2ac919a462ada6e14e9921a1e335588df399a2c3fd76"
   },
   {
     "file": "orchids.png",
@@ -110,8 +110,8 @@
     "z": "15",
     "yaw": "0",
     "pitch": "0.19",
-    "faces": "2714",
-    "segments": "308",
+    "faces": "2735",
+    "segments": "281",
     "divisor": "1",
     "contacts": "0",
     "title": "The vaulted orchid aisle",
@@ -135,7 +135,7 @@
       0.19,
       "--powered"
     ],
-    "sha256": "2e9fc76e2e5dc0c764f8bca3dc9c45a6f898760ed7378f9499f9d0e76c64fbdd"
+    "sha256": "8d27d9e2475ce68a0a14ef90f9360a80704e9ca5c059bba02b591794d9804b19"
   },
   {
     "file": "orchard.png",
@@ -145,8 +145,8 @@
     "z": "40",
     "yaw": "3.14",
     "pitch": "0.05",
-    "faces": "2714",
-    "segments": "475",
+    "faces": "2735",
+    "segments": "397",
     "divisor": "1",
     "contacts": "0",
     "title": "Looking back through the orchard",
@@ -170,7 +170,7 @@
       0.05,
       "--powered"
     ],
-    "sha256": "bb41c876b9291ced85bbd4a4ed97249194d7d48d1f8b0c6c0cac6505484296af"
+    "sha256": "c27410aad15b18f15e125aa5df277b4ed0da481d623599177890004c898dfac9"
   },
   {
     "file": "figs.png",
@@ -180,8 +180,8 @@
     "z": "6.5",
     "yaw": "-0.7",
     "pitch": "0.16",
-    "faces": "2709",
-    "segments": "360",
+    "faces": "2730",
+    "segments": "318",
     "divisor": "1",
     "contacts": "0",
     "title": "Under the strangler figs",
@@ -204,7 +204,7 @@
       -0.7,
       0.16
     ],
-    "sha256": "386435da7f66273aa248c75f69eb7872d4b30872b73e3e2798b162191a97ffdd"
+    "sha256": "9cd5bf0a9945e383287e870a1bc852acc278227162502b75c7216df617979ae7"
   },
   {
     "file": "gills.png",
@@ -214,11 +214,11 @@
     "z": "10.5",
     "yaw": "1.57",
     "pitch": "0.04",
-    "faces": "2709",
-    "segments": "368",
+    "faces": "2730",
+    "segments": "340",
     "divisor": "1",
     "contacts": "0",
-    "title": "Taking the freight lift below the pool",
+    "title": "Taking the freight lift below the spillway",
     "wing": 1,
     "powered": false,
     "style": 2,
@@ -238,7 +238,76 @@
       1.57,
       0.04
     ],
-    "sha256": "d1e1c1831360048f032e8cbc32b18a69d424c4c09eb4918465394626b9a7e0d4"
+    "sha256": "4425f7a30e76aad80ed52c93cdb28962bc339a93fca9ae25e4f7df158e374c5f"
+  },
+  {
+    "file": "arrival.png",
+    "tick": "100",
+    "x": "15.5",
+    "feet": "5",
+    "z": "2.5",
+    "yaw": "0",
+    "pitch": "0.12",
+    "faces": "2730",
+    "segments": "507",
+    "divisor": "1",
+    "contacts": "0",
+    "title": "At the freight hatch before priming",
+    "wing": 1,
+    "powered": false,
+    "style": 2,
+    "args": [
+      "--wing",
+      1,
+      "--pack",
+      1,
+      "--fx",
+      1,
+      "--ticks",
+      100,
+      "--pose",
+      15.5,
+      5,
+      2.5,
+      0,
+      0.12
+    ],
+    "sha256": "d1c463932810becb1d424b489e1fc71606f7a7b554c948bb08cbf8f1e9c9b8b9"
+  },
+  {
+    "file": "outfall.png",
+    "tick": "100",
+    "x": "16.86",
+    "feet": "5",
+    "z": "11.23",
+    "yaw": "0.64",
+    "pitch": "0.04",
+    "faces": "2735",
+    "segments": "569",
+    "divisor": "1",
+    "contacts": "0",
+    "title": "Looking into the broken return line",
+    "wing": 1,
+    "powered": true,
+    "style": 2,
+    "args": [
+      "--wing",
+      1,
+      "--pack",
+      1,
+      "--fx",
+      1,
+      "--ticks",
+      100,
+      "--pose",
+      16.86,
+      5,
+      11.23,
+      0.64,
+      0.04,
+      "--powered"
+    ],
+    "sha256": "a58af154136410ac6644d55961c2b42421997bd37741d33508e3789822914ccc"
   },
   {
     "file": "steps.png",
@@ -248,8 +317,8 @@
     "z": "9.5",
     "yaw": "0",
     "pitch": "0.22",
-    "faces": "2714",
-    "segments": "672",
+    "faces": "2735",
+    "segments": "595",
     "divisor": "1",
     "contacts": "0",
     "title": "New growth on the terraces",
@@ -273,7 +342,7 @@
       0.22,
       "--powered"
     ],
-    "sha256": "0e9261c5d374a366db8d837a5f748fe56d4fdc4d9367b2761bd918ef4aeeb693"
+    "sha256": "c74adc9e7b9da4b880174f3708e8622114b9e973605c6f16a6eaf03aef61ce57"
   },
   {
     "file": "sluice.png",
@@ -283,7 +352,7 @@
     "z": "21",
     "yaw": "0",
     "pitch": "0",
-    "faces": "2714",
+    "faces": "2735",
     "segments": "425",
     "divisor": "1",
     "contacts": "0",
@@ -308,7 +377,7 @@
       0,
       "--powered"
     ],
-    "sha256": "929bd0f44dd3abc68bc87e2d3dbcc461e06a9bf8d2107c9ef01fdab1ef485091"
+    "sha256": "4d677a81f878dfc7d6f6ad9ccb2b0779d7d72c8b6b443805a9925bfb448a8dd8"
   },
   {
     "file": "underpass.png",
@@ -318,8 +387,8 @@
     "z": "8",
     "yaw": "0.24",
     "pitch": "0.31",
-    "faces": "2709",
-    "segments": "644",
+    "faces": "2730",
+    "segments": "598",
     "divisor": "1",
     "contacts": "0",
     "title": "The fractured west feed",
@@ -342,7 +411,7 @@
       0.24,
       0.31
     ],
-    "sha256": "07d79f3be7cefab17b9e1a1648255b61efb3a993d9248e5e889b6bdb7bd7443e"
+    "sha256": "d81ea8aa093cb067add27ecb2824f491545cebd27cd1531592e37e4a4095581d"
   },
   {
     "file": "rupture.png",
@@ -352,8 +421,8 @@
     "z": "17",
     "yaw": "0.16",
     "pitch": "0.14",
-    "faces": "2709",
-    "segments": "448",
+    "faces": "2730",
+    "segments": "375",
     "divisor": "1",
     "contacts": "0",
     "title": "Curled plating under the dry arcade",
@@ -376,7 +445,7 @@
       0.16,
       0.14
     ],
-    "sha256": "3a9485b47e81bb9c46f6f7e375a5c23efff86ded27b11acb2e4beaa17ad5de2a"
+    "sha256": "1ade5b8213c588a9c78f5ef02926f28c42ab1bfc7e1985b0fefe5158df00e028"
   },
   {
     "file": "riser.png",
@@ -386,8 +455,8 @@
     "z": "10",
     "yaw": "-0.41",
     "pitch": "0.25",
-    "faces": "2714",
-    "segments": "539",
+    "faces": "2735",
+    "segments": "452",
     "divisor": "1",
     "contacts": "0",
     "title": "A leak in the pressurised main",
@@ -411,7 +480,7 @@
       0.25,
       "--powered"
     ],
-    "sha256": "6f0a53b62da0f962d4212ced763f4d9af67bfdded59aa9fd31b7c02e3a6a5c35"
+    "sha256": "156a4ce749462f1ca43010c0d5226638fbde57250017b3e272b4cf97c1031650"
   },
   {
     "file": "rotor.png",
@@ -421,8 +490,8 @@
     "z": "23",
     "yaw": "0.6",
     "pitch": "0.5",
-    "faces": "2714",
-    "segments": "318",
+    "faces": "2735",
+    "segments": "236",
     "divisor": "1",
     "contacts": "0",
     "title": "Looking up from the cress beds",
@@ -446,7 +515,7 @@
       0.5,
       "--powered"
     ],
-    "sha256": "296e0d1c54ed69030275760e73233ee732a8319ed3313f2c508492f6ddc79495"
+    "sha256": "36f850b9eb73321f0c98dec63902ce432cafb4c60522e6c42146012e637fab4c"
   },
   {
     "file": "containment.png",

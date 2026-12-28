@@ -6,16 +6,17 @@ These 320 × 240 stills come from the native C++ renderer. Each camera stands on
 
 ## Grow Ladder · Terraces
 
-| Eight steps to the lily pool | In this wing |
+| Runoff below the fractured footbridge | In this wing |
 |---|---|
-| ![Eight steps to the lily pool](cascade.png) | The root valve feeds the upper four steps of the cascade. It also lifts the shutter behind the hanging fruit, opening a passage to the Instrument Wells. |
+| ![Runoff below the fractured footbridge](cascade.png) | The root valve feeds the upper four steps of the cascade. It also lifts the shutter behind the hanging fruit, opening a passage to the Instrument Wells. |
 
 | At rest | Running |
 |---|---|
 | ![Valve among the mushroom beds](roots.png)<br>Valve among the mushroom beds | ![The vaulted orchid aisle](orchids.png)<br>The vaulted orchid aisle |
 | ![Dry arcade beneath the greenhouse](collapse.png)<br>Dry arcade beneath the greenhouse | ![Looking back through the orchard](orchard.png)<br>Looking back through the orchard |
-| ![Under the strangler figs](figs.png)<br>Under the strangler figs | ![New growth on the terraces](steps.png)<br>New growth on the terraces |
-| ![Taking the freight lift below the pool](gills.png)<br>Taking the freight lift below the pool | ![Pressure returns to the root beds](sluice.png)<br>Pressure returns to the root beds |
+| ![Under the strangler figs](figs.png)<br>Under the strangler figs | ![Looking into the broken return line](outfall.png)<br>Looking into the broken return line |
+| ![Taking the freight lift below the spillway](gills.png)<br>Taking the freight lift below the spillway | ![New growth on the terraces](steps.png)<br>New growth on the terraces |
+| ![At the freight hatch before priming](arrival.png)<br>At the freight hatch before priming | ![Pressure returns to the root beds](sluice.png)<br>Pressure returns to the root beds |
 | ![The fractured west feed](underpass.png)<br>The fractured west feed | ![A leak in the pressurised main](riser.png)<br>A leak in the pressurised main |
 | ![Curled plating under the dry arcade](rupture.png)<br>Curled plating under the dry arcade | ![Looking up from the cress beds](rotor.png)<br>Looking up from the cress beds |
 

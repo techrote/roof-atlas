@@ -2,9 +2,9 @@
 
 ## 010 · Salt Choir · Development branch
 
-Board Salt Choir from the north end of Tideworks. In the Oxide build, tree roots split a steel service bridge and a broken extractor hangs above the spillway. Follow water through Grow Ladder, release the pressure lock beneath Greenglass and start the spindle in the Instrument Wells.
+Board Salt Choir from the north end of Tideworks. At the Grow Ladder hatch, a single work lamp hangs over a split landing. Water from a broken return line runs under the grating toward the west lift. Follow water through Grow Ladder, release the pressure lock beneath Greenglass and start the spindle in the Instrument Wells.
 
-[**Download the portable browser evaluator**](https://github.com/techrote/roof-atlas/raw/refs/heads/feature/salt-choir-010/evaluation/ab0f344/Salt-Choir-010-web.zip) · [Chapter guide](docs/salt-choir.md) · [Gallery](docs/salt-choir/README.md) · [Integration walk](docs/salt-choir/walk.mp4) · [Save and reopen](docs/salt-choir/reopen.mp4) · [CYD measurements](docs/salt-choir/hardware.md)
+[**Download the portable browser evaluator**](https://github.com/techrote/roof-atlas/raw/refs/heads/feature/salt-choir-010/evaluation/f23aec0/Salt-Choir-010-web.zip) · [Chapter guide](docs/salt-choir.md) · [Gallery](docs/salt-choir/README.md) · [Integration walk](docs/salt-choir/walk.mp4) · [Save and reopen](docs/salt-choir/reopen.mp4) · [CYD measurements](docs/salt-choir/hardware.md)
 
 Extract the ZIP and open **index.html**. Select **Board Salt Choir** or walk north from Flood Street. Open a view below for a short film of the machinery in use.
 
@@ -12,7 +12,7 @@ Extract the ZIP and open **index.html**. Select **Board Salt Choir** or walk nor
 |---|---|---|
 | [![Cascade](docs/salt-choir/cascade.png)](docs/salt-choir/grow-ladder.mp4) | [![Containment](docs/salt-choir/containment.png)](docs/salt-choir/greenglass.mp4) | [![Prototype](docs/salt-choir/spindle.png)](docs/salt-choir/instrument-wells.mp4) |
 
-[Experimental 010 CYD packages](evaluation/ab0f344/) · [Install and recover](docs/CYD-010.md). [Rootbound snapshot](https://github.com/techrote/roof-atlas/tree/snapshot/rootbound-010) · [Rootbound browser ZIP](https://github.com/techrote/roof-atlas/raw/refs/heads/snapshot/rootbound-010/evaluation/0686194/Salt-Choir-010-web.zip). The earlier editions remain available below.
+[Breach · experimental 010 CYD packages](evaluation/f23aec0/) · [Install and recover](docs/CYD-010.md). [Rootbound snapshot](https://github.com/techrote/roof-atlas/tree/snapshot/rootbound-010) · [Rootbound browser ZIP](https://github.com/techrote/roof-atlas/raw/refs/heads/snapshot/rootbound-010/evaluation/0686194/Salt-Choir-010-web.zip). [Previous Oxide evaluator and firmware](evaluation/ab0f344/).
 
 **CYD 009.1 experimental** · [Firmware downloads](https://github.com/techrote/roof-atlas/releases/tag/roof-atlas-cyd-009.1) · [Install and roll back](docs/CYD-009.1.md) · [Touch walk, save check and performance](docs/COM9-009.1.md)
 

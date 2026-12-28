@@ -1,6 +1,30 @@
 # Salt Choir on the classic CYD · 28 December 2026
 
-**Oxide is experimental.** All three moving Tideworks views cleared 15 FPS on COM19. The new garden is the limiting case at 9.42 FPS on entry. The owner tested Rootbound and the earlier gardens on COM9. Oxide on COM19 has scripted evidence only.
+**Breach is the current experimental build.** COM19 now runs [f23aec0](https://github.com/techrote/roof-atlas/commit/f23aec01e3659882d5eec53d8145b32d34ee4efb). The broken landing costs 8.1 ms more per arrival frame than the earlier Oxide landing on the same board. Tideworks retains the speedup. The garden is still well short of 15 FPS.
+
+[Breach downloads and checksums](../../evaluation/f23aec0/) · [Install and recover](../CYD-010.md) · [COM19 measurements](breach.json) · [Arrival](arrival.png) · [After irrigation](cascade.png)
+
+## Broken landing on COM19
+
+The board ran the 748,784-byte Hybrid application at 0x10000. The previous application matched Oxide. The boot chain, selector and remaining flash ranges were checked, and the full revision, checkpoint and DMA policy were confirmed at startup. The installation preserved the original expedition. The timed run used seed 1, 320 × 240 Hybrid, Auto quality, district materials and Auto lighting, the same 24-frame motion fixtures and no intervening polls. The arrival is the second 12 frames of the hatch route. The arch walk is the first 12 of its route.
+
+| Same board and route | Oxide ab0f344 | Breach f23aec0 |
+|---|---:|---:|
+| Tideworks arch walk / turn FPS | 15.64 / 20.22 | 15.66 / 20.15 |
+| Grow Ladder entry FPS, band / small strip | 9.42 / 8.02 | 8.76 / 7.49 |
+| First garden frame, band / strip ms | 147.24 / 165.80 | 153.88 / 173.37 |
+| Entry setup / faces ms | 18.72 / 50.51 | 21.14 / 51.40 |
+| Entry sky and FX / lines / bloom / submit ms | 15.31 / 3.64 / 5.42 / 12.20 | 22.53 / 3.12 / 4.12 / 11.49 |
+| Visibility / shading / fittings within faces ms | 20.66 / 16.96 / 12.89 | 21.53 / 16.95 / 12.93 |
+| Longest touch sampling gap on band arrival, ms | 9.65 | 9.27 |
+
+All 72 scripted frames finished without dropped steps, input losses, contacts or overflows. The old slow-frame pose at the foot of the sluice gave 24 frames between samples over about six seconds with the forced 2,560-pixel buffer. Native draws sampled at 262.43 and 262.36 ms compared with 243.99 ms after restoring the 23,040-pixel band buffer. Heap low-water mark was 100,388 bytes. Reported stack margin was 10,924 bytes. The rig returned to the expedition and reboarded with Auto DMA. There were no save writes. This run measures scripted motion and sampling gaps. The earlier COM9 touch result remains the latest measured touch-age distribution.
+
+The host compared 40 poses at Native and Half, including the approach to the wheel and five views with irrigation off and on. Each render matched its cold redraw and reference path. Peak visible fittings increased from 738 to 963 of 1,280 at Native and 692 to 858 at Half. Neither build needed overflow replay in these samples.
+
+The largest new cost is lighting. Next, test sharing the roof shadow calculation across adjacent samples on the same surface, with a fresh evaluation at depth edges and close to the work lamp. Keep the grating, dark canopy and spilling water in the comparison views.
+
+## Earlier Oxide comparison
 
 [Oxide source](https://github.com/techrote/roof-atlas/commit/ab0f3446c32e03e0632573222a68f55ed9b14add) · [Downloads and checksums](../../evaluation/ab0f344/) · [Install and recover](../CYD-010.md) · [Oxide measurements](oxide.json) · [Rootbound and touch](rootbound.md) · [Control, parallel lanes and phase timings](boards.md)
 
@@ -32,10 +56,10 @@ Mode 4 rejects hidden deck faces and back faces early, reuses the two crossing e
 - **Headroom.** All 192 scripted Oxide motion frames completed with zero discarded simulation steps, input losses, contacts or geometry overflows. Free heap low-water mark was 103,340 bytes and reported stack margin was 11,100 bytes by the final garden check. The longer 180 s and 90 s COM19 observations were on earlier candidates.
 - **Touch and saves.** The [Rootbound report](rootbound.md) covers the earlier four-step incident, the assisted approach to the wheel, real touch and the separate save. COM9 recorded 91 touch batches in Rootbound with the p95 bin ending at 208 ms. This is slower than the historical 162 ms in a different 009.1 walk. The original expedition had no persisted slot on COM9. The owner operated the valve after serial positioning in the hollow. One chapter write survived reset and the Rootbound update without a campaign write. The [browser sequence](reopen.mp4) checks an existing expedition, including all 128 imported bytes.
 
-The next target is the 20.66 ms visibility pass in the first garden view. Reject closed keeper bays behind the intact parts of the hull before projecting their interior detail. Keep the openings, truss gaps and leaf silhouettes in the parity cases.
+Visibility also needs work. Keeper bays behind solid hull panels could be rejected earlier. The openings, truss gaps and leaf silhouettes must remain visible.
 
 ## Rig history and limits
 
 Board identity was checked by USB path and chip MAC in private receipts. The two older builds were identified from flash contents and the strip transfer path from matching source. All used 4 MiB flash, compatible boot chain and active app0 at 0x10000. The original COM9 007 and COM19 008 images were read and checked privately. The COM14 bulk read was unreliable. A shorter digest check verified its boot chain, selector and exact 009.1 Hybrid app. COM14 stayed untouched with its existing area 5, sequence 8 checkpoint.
 
-COM9 now has Rootbound with irrigation saved. COM19 now has Oxide. Writes were Hybrid applications only, with identity and prior application checks, post-write digests, unchanged flash ranges outside the written sectors and startup revision checks. No clean full install, physical rollback or Stone/Neon startup was attempted. All three profiles passed package verification and 18 invalid-image rejection checks each.
+COM9 now has Rootbound with irrigation saved. COM19 now has Breach. Writes were Hybrid applications only, with identity and prior application checks, post-write digests, unchanged flash ranges outside the written sectors and startup revision checks. No clean full install, physical rollback or Stone/Neon startup was attempted. All three profiles passed package verification and 18 invalid-image rejection checks each.

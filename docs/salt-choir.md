@@ -8,13 +8,19 @@ Board the ship from Tideworks. Walk north along Flood Street and use the middle 
 | Greenglass Annex | Follow the stranded pressure sphere to the right side of the octagonal window | Equalise pressure on the lower deck to open the central bulkhead and quay shortcut. |
 | Instrument Wells | Look between the divided bridge ends and descend to the copper presses | Ignition spins the suspended prototype and connects the inspection bridge. |
 
+### The broken landing
+
+At the hatch, look for the single amber work lamp on the loose cable. The eastern fig has caught the upper cable. Below it the return pipe sits crooked on two solid footings. A torn screen hangs inside the mouth. Water runs across the plate seams and beneath a mangled grille. The marked service crossing goes west to the cyan lift.
+
+The [breach](../include/breach.h) ties the bends in the spillway, split screen, runoff and spray to the same banks. Turn on irrigation to widen the pipe discharge and wet the upper reaches. The darker entrance uses the Oxide finish, with warm light under roof openings and a cool pool of light around the lift. At the same pose, toggle service fixtures to isolate the shadows and lamp, or toggle mist to isolate spray and haze.
+
 ### Finding the water wheel
 
-From the first hatch, follow the floor chevrons forward, then left just before the pool. Tap **DOWN TO ROOTS** at the cyan lift. At the bottom, turn left and stay on the grated run. The arrows turn right under the roots and then left toward the orange wheel. When **PRIME IRRIGATION** appears, tap once. The wheel and lights change colour and the arrows disappear. Return to the falls and ride up to the orchard to see what opened. The deck map also marks the dry pipe.
+From the first hatch, follow the floor chevrons forward, then left just before the torn floor grille. Tap **DOWN TO ROOTS** at the cyan lift. At the bottom, turn left and stay on the grated run. The arrows turn right under the roots and then left toward the orange wheel. When **PRIME IRRIGATION** appears, tap once. The wheel and lights change colour and the arrows disappear. Return to the falls and ride up to the orchard to see what opened. The deck map also marks the dry pipe.
 
-Look up between the two broken trusses. Once the wheel is open the fractured west pipe leaks, four more steps run with water and a missing vane goes round in the salt extractor. The [pipework and wreckage](../include/salvage.h) use clipped polygon sections. The two ends of the truss are scenery over the pool. The continuous walkways, stepped spillway, supporting piers and the two solid heaps below the orchid house belong to the collision volume.
+Look up between the two broken trusses. Once the wheel is open the fractured west pipe leaks, four more steps run with water and a missing vane goes round in the salt extractor. The [pipework and wreckage](../include/salvage.h) use clipped polygon sections. The two ends of the truss are scenery over the broken sluice. The continuous walkways, stepped spillway, supporting piers and the two solid heaps below the orchid house belong to the collision volume.
 
-The large fig crowns, hanging roots, orchids, heliconia and bracket fungi are assembled from [canopy](../include/canopy.h) and [root](../include/roots.h) parts. The stepped water and the brass artery share the same structure as the original ship. For a short touch check, send `board` at the expedition and `wheel` once aboard. This parks the player within reach of the valve. The command does not operate it or write a save. Send `pool` instead to inspect the water at the foot of the terraces.
+The large fig crowns, hanging roots, orchids, heliconia and bracket fungi are assembled from [canopy](../include/canopy.h) and [root](../include/roots.h) parts. The stepped water and the brass artery share the same structure as the original ship. For a short touch check, send `board` at the expedition and `wheel` once aboard. This parks the player within reach of the valve. The command does not operate it or write a save. Send `pool` instead to inspect the water at the foot of the terraces at the original timing pose.
 
 The three systems persist separately per seed. The expedition record remains 128 bytes. Position on the ship, map fog, power and logs in Tideworks last only for this visit or session. Reopening restores the expedition checkpoint. In the browser, 010 reads prior saves and writes only its own keys. On the CYD the watch record is separate from the existing two-slot expedition journal.
 
@@ -22,15 +28,15 @@ Build the standalone evaluator using an activated Emscripten SDK and `python too
 
 ## Watch the district
 
-[Grow Ladder](salt-choir/grow-ladder.mp4) · [Greenglass Annex](salt-choir/greenglass.mp4) · [Instrument Wells](salt-choir/instrument-wells.mp4) · [23 stills and camera settings](salt-choir/README.md)
+[Grow Ladder](salt-choir/grow-ladder.mp4) · [Greenglass Annex](salt-choir/greenglass.mp4) · [Instrument Wells](salt-choir/instrument-wells.mp4) · [25 stills and camera settings](salt-choir/README.md)
 
 The three short films cut between real walking views and the action that changes each wing. The [continuous walk](salt-choir/walk.mp4) follows a single player for 27,732 simulation ticks with 14 lift rides and eight crossings. It starts on Flood Street and ends at the original expedition. Travel plays at 8× and turns and lifts at 4×, with short holds at interactions. These are native renders. None is a camera recording of a CYD.
 
 ## Evaluate this build
 
-The [portable ZIP and experimental device packages](../evaluation/ab0f344/) use [ab0f344](https://github.com/techrote/roof-atlas/commit/ab0f3446c32e03e0632573222a68f55ed9b14add). Check [SHA-256 digests](../evaluation/ab0f344/SHA256SUMS.txt) after downloading.
+The Breach [portable ZIP and experimental device packages](../evaluation/f23aec0/) use [f23aec0](https://github.com/techrote/roof-atlas/commit/f23aec01e3659882d5eec53d8145b32d34ee4efb). Check [SHA-256 digests](../evaluation/f23aec0/SHA256SUMS.txt) after downloading.
 
-[Board report](salt-choir/hardware.md) · [Save and reopen](salt-choir/reopen.mp4)
+[Earlier Oxide landing and firmware](../evaluation/ab0f344/) · [Board report](salt-choir/hardware.md) · [Save and reopen](salt-choir/reopen.mp4)
 
 The save film holds five actual browser frames for three seconds each. Start with a 009 expedition, use the wheel, check the new watch state, reload the ship and return to the original saved expedition. Set `CHOIR_WITNESS` to an output directory before running `python tests/choir_browser.py` to capture the five screens.
 

@@ -2,11 +2,11 @@
 
 ## Handheld · Grow Ladder
 
-**Measured on COM19** · [7e565d0 Hybrid](7e565d0/roof-atlas-cyd-010-dev-hybrid.zip) · [SHA-256](7e565d0/SHA256SUMS.txt) · [Side-by-side timings](../docs/salt-choir/lighting.md). **fc018d9 is a comparison build.** It improved entry but slowed down in four frames of the dense walk.
+**COM19 Hybrid · [32d9f9b](https://github.com/techrote/roof-atlas/commit/32d9f9b64a9778b8be44d9cb601ae4c4d9409e5d)** · [Side-by-side timings and image checks](../docs/salt-choir/lighting.md). This update targets classic 4 MiB ESP32-2432S028R boards. Choose an experimental ZIP by starting renderer. Each contains all three styles, the application, a full image, source revision, installation guide and checksums.
 
-[Parallel lighting and strip lookahead](https://github.com/techrote/roof-atlas/commit/fc018d9287a545ba626bcc2ff4276fc14860194f) for classic 4 MiB ESP32-2432S028R. Choose an experimental ZIP by starting renderer. Each includes all three styles, the application, a full image, source revision, installation guide and checksums.
+[**Hybrid**](32d9f9b/roof-atlas-cyd-010-dev-hybrid.zip) · [Stone](32d9f9b/roof-atlas-cyd-010-dev-stone.zip) · [Neon](32d9f9b/roof-atlas-cyd-010-dev-neon.zip) · [SHA-256](32d9f9b/SHA256SUMS.txt)
 
-[**Hybrid**](fc018d9/roof-atlas-cyd-010-dev-hybrid.zip) · [Stone](fc018d9/roof-atlas-cyd-010-dev-stone.zip) · [Neon](fc018d9/roof-atlas-cyd-010-dev-neon.zip) · [SHA-256](fc018d9/SHA256SUMS.txt) · [COM19 comparison](../docs/salt-choir/lighting.md)
+[fc018d9](fc018d9/) is retained for comparison. It slows down on four consecutive frames under the foliage when using band DMA.
 
 Read [install and recovery](../docs/CYD-010.md) first. Keep downloads from different folders separate because the archive names repeat. **Full images erase saves.** The previous [parallel lighting pass](7e565d0/) and the [Breach control](f23aec0/) retain their application images for compatible boards. Neither a clean install nor physical rollback is qualified here.
 

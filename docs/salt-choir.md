@@ -43,7 +43,7 @@ The three short films cut between real walking views and the action that changes
 
 ## Evaluate this build
 
-**Handheld** · [COM19 test build 7e565d0](../evaluation/7e565d0/) · [fc018d9 device candidate](../evaluation/fc018d9/) · [Checksums](../evaluation/fc018d9/SHA256SUMS.txt) · [Install and recover](CYD-010.md) · [Lighting, timing and visual comparison](salt-choir/lighting.md). Start with Hybrid for the same lighting as the COM19 run. Auto still uses Half for walking, Third for turns and Native at rest. A second core can prepare the next strip while the main core draws lines, processes bloom and feeds the panel.
+**Handheld** · [COM19 Hybrid 32d9f9b](../evaluation/32d9f9b/roof-atlas-cyd-010-dev-hybrid.zip) · [All profiles](../evaluation/README.md) · [Checksums](../evaluation/32d9f9b/SHA256SUMS.txt) · [Install and recover](CYD-010.md) · [Lighting, timing and visual comparison](salt-choir/lighting.md). Start with Hybrid for the same lighting as the COM19 run. Auto still uses Half for walking, Third for turns and Native at rest. A second core can prepare the next strip while the main core draws lines, processes bloom and feeds the panel.
 
 **Browser** · The portable evaluator keeps the original Breach art and build.
 

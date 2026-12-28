@@ -14,6 +14,8 @@ These 320 × 240 stills come from the native C++ renderer. Each camera stands on
 |---|---|
 | ![Valve among the mushroom beds](roots.png)<br>Valve among the mushroom beds | ![The vaulted orchid aisle](orchids.png)<br>The vaulted orchid aisle |
 | ![Dry arcade beneath the greenhouse](collapse.png)<br>Dry arcade beneath the greenhouse | ![Looking back through the orchard](orchard.png)<br>Looking back through the orchard |
+| ![Under the strangler figs](figs.png)<br>Under the strangler figs | ![New growth on the terraces](steps.png)<br>New growth on the terraces |
+| ![Taking the freight lift below the pool](gills.png)<br>Taking the freight lift below the pool | ![Pressure returns to the root beds](sluice.png)<br>Pressure returns to the root beds |
 
 ## Greenglass Annex · Containment Decks
 

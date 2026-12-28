@@ -26,7 +26,7 @@ The three short films cut between real walking views and the action that changes
 
 ## Evaluate this build
 
-The [portable ZIP and experimental device packages](../evaluation/edd0c05/) use [edd0c05](https://github.com/techrote/roof-atlas/commit/edd0c055be3513284e9326aeb4f32ffcd3120c65). Check [SHA-256 digests](../evaluation/edd0c05/SHA256SUMS.txt) after downloading. The compiler and browser checks run separately. One early branch build encountered an Xtensa optimizer error in a railing and a missing header in the archived comparison harness. The carriage offset uses a signed magnitude now. The archive harness supplies the inactive chapter fields without substituting the legacy world.
+The [portable ZIP and experimental device packages](../evaluation/78426cb/) use [78426cb](https://github.com/techrote/roof-atlas/commit/78426cb633df3cd7f9d9b5a5d5344582eb976be6). Check [SHA-256 digests](../evaluation/78426cb/SHA256SUMS.txt) after downloading. The compiler and browser checks run separately. One early branch build encountered an Xtensa optimizer error in a railing and a missing header in the archived comparison harness. The carriage offset uses a signed magnitude now. The archive harness supplies the inactive chapter fields without substituting the legacy world.
 
 ### Scene construction
 

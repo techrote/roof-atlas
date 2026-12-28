@@ -2,13 +2,13 @@
   {
     "file": "cascade.png",
     "tick": "100",
-    "x": "12.6",
+    "x": "15.5",
     "feet": "5",
-    "z": "9.5",
-    "yaw": "0.31",
-    "pitch": "0.2",
+    "z": "4.3",
+    "yaw": "0",
+    "pitch": "0.19",
     "faces": "2827",
-    "segments": "465",
+    "segments": "510",
     "divisor": "1",
     "contacts": "0",
     "title": "Eight steps to the lily pool",
@@ -25,14 +25,14 @@
       "--ticks",
       100,
       "--pose",
-      12.6,
+      15.5,
       5,
-      9.5,
-      0.31,
-      0.2,
+      4.3,
+      0,
+      0.19,
       "--powered"
     ],
-    "sha256": "0b33125417f4ae7832550743c82fef518ff4ba9b6af3349b76bbfc27376d3663"
+    "sha256": "0e09ee74eebc79a0fb6d281b56af63c7804252b5cbbcb3cfe2991b8cc37276bb"
   },
   {
     "file": "roots.png",
@@ -43,7 +43,7 @@
     "yaw": "0.27",
     "pitch": "0.03",
     "faces": "2822",
-    "segments": "280",
+    "segments": "378",
     "divisor": "1",
     "contacts": "0",
     "title": "Valve among the mushroom beds",
@@ -66,7 +66,7 @@
       0.27,
       0.03
     ],
-    "sha256": "7334dfe3facd784dc98b21fdf1af2b6d619df0c45fb5ffceaa6d31fc56a9da13"
+    "sha256": "b0b6962a3fadd55ed672f97b3dfef9e5f669f618e232152eb6694ffc65859114"
   },
   {
     "file": "collapse.png",
@@ -77,7 +77,7 @@
     "yaw": "0.23",
     "pitch": "-0.01",
     "faces": "2822",
-    "segments": "229",
+    "segments": "273",
     "divisor": "1",
     "contacts": "0",
     "title": "Dry arcade beneath the greenhouse",
@@ -100,7 +100,7 @@
       0.23,
       -0.01
     ],
-    "sha256": "6902dc45b0461d2669f766f9e952c404d178544c378ca1124afff1ce6b5a2b7c"
+    "sha256": "a12c5eee6fe215d7126d4eccb244911198ab9cd97ffbc005872024c9d12ab231"
   },
   {
     "file": "orchids.png",
@@ -111,7 +111,7 @@
     "yaw": "0",
     "pitch": "0.19",
     "faces": "2827",
-    "segments": "243",
+    "segments": "248",
     "divisor": "1",
     "contacts": "0",
     "title": "The vaulted orchid aisle",
@@ -135,7 +135,7 @@
       0.19,
       "--powered"
     ],
-    "sha256": "1eca3f132e3d71c7b9ea4c361782ae7972b49dc53bad2da84fea5a0ebf01b4dd"
+    "sha256": "23c13b905392e28efbdfa3aec2add4793f2baf43f59d81d974d8440b497fbf69"
   },
   {
     "file": "orchard.png",
@@ -146,7 +146,7 @@
     "yaw": "3.14",
     "pitch": "0.05",
     "faces": "2827",
-    "segments": "436",
+    "segments": "503",
     "divisor": "1",
     "contacts": "0",
     "title": "Looking back through the orchard",
@@ -170,7 +170,145 @@
       0.05,
       "--powered"
     ],
-    "sha256": "bb889ce06e13e6d15c0d5423acf338ee6426763e1952fd480a8c92ca305d8d9e"
+    "sha256": "699b20a40a370a6e0dc1309c53d1aa55406082387fc5cde213202145c70603fe"
+  },
+  {
+    "file": "figs.png",
+    "tick": "100",
+    "x": "15.5",
+    "feet": "5",
+    "z": "6.5",
+    "yaw": "-0.7",
+    "pitch": "0.16",
+    "faces": "2822",
+    "segments": "411",
+    "divisor": "1",
+    "contacts": "0",
+    "title": "Under the strangler figs",
+    "wing": 1,
+    "powered": false,
+    "style": 2,
+    "args": [
+      "--wing",
+      1,
+      "--pack",
+      1,
+      "--fx",
+      1,
+      "--ticks",
+      100,
+      "--pose",
+      15.5,
+      5,
+      6.5,
+      -0.7,
+      0.16
+    ],
+    "sha256": "cfb7c9553b1da5504128435d2d67aa21d37aec0cd631c29c58309fd2969c0bf7"
+  },
+  {
+    "file": "gills.png",
+    "tick": "100",
+    "x": "6.5",
+    "feet": "1",
+    "z": "10.5",
+    "yaw": "1.57",
+    "pitch": "0.04",
+    "faces": "2822",
+    "segments": "368",
+    "divisor": "1",
+    "contacts": "0",
+    "title": "Taking the freight lift below the pool",
+    "wing": 1,
+    "powered": false,
+    "style": 2,
+    "args": [
+      "--wing",
+      1,
+      "--pack",
+      1,
+      "--fx",
+      1,
+      "--ticks",
+      100,
+      "--pose",
+      6.5,
+      1,
+      10.5,
+      1.57,
+      0.04
+    ],
+    "sha256": "67d6431d451128f0dcf9571bcd6c025bd9f9fdbe2ebe4c9ef73cbc7051d6baf0"
+  },
+  {
+    "file": "steps.png",
+    "tick": "100",
+    "x": "15.5",
+    "feet": "5",
+    "z": "9.5",
+    "yaw": "0",
+    "pitch": "0.22",
+    "faces": "2827",
+    "segments": "495",
+    "divisor": "1",
+    "contacts": "0",
+    "title": "New growth on the terraces",
+    "wing": 1,
+    "powered": true,
+    "style": 2,
+    "args": [
+      "--wing",
+      1,
+      "--pack",
+      1,
+      "--fx",
+      1,
+      "--ticks",
+      100,
+      "--pose",
+      15.5,
+      5,
+      9.5,
+      0,
+      0.22,
+      "--powered"
+    ],
+    "sha256": "5746d6b37bf3a5d83b312dccddb08989c813fe8c8c242e2d14320d246bc7334f"
+  },
+  {
+    "file": "sluice.png",
+    "tick": "100",
+    "x": "15.5",
+    "feet": "1",
+    "z": "21",
+    "yaw": "0",
+    "pitch": "0",
+    "faces": "2827",
+    "segments": "425",
+    "divisor": "1",
+    "contacts": "0",
+    "title": "Pressure returns to the root beds",
+    "wing": 1,
+    "powered": true,
+    "style": 2,
+    "args": [
+      "--wing",
+      1,
+      "--pack",
+      1,
+      "--fx",
+      1,
+      "--ticks",
+      100,
+      "--pose",
+      15.5,
+      1,
+      21,
+      0,
+      0,
+      "--powered"
+    ],
+    "sha256": "ec1315707d3ab3af7e6e3d698685cc0b29dd942da7e522f1c4004d42ac846793"
   },
   {
     "file": "containment.png",
@@ -205,7 +343,7 @@
       -0.33,
       "--powered"
     ],
-    "sha256": "5c95082dfb4ba0d4f744155a5708a61d4671c48bbdd3399dec553990105ff6b3"
+    "sha256": "3497d319193730aa44189ffea2061da1b98cc159ed9f60f0634f9675000ca78b"
   },
   {
     "file": "sphere.png",
@@ -239,7 +377,7 @@
       0.04,
       0.12
     ],
-    "sha256": "aba16fda40bbfb1dd36af3e68a25552c4aeb46f7c90577789cdad514ac9a0d33"
+    "sha256": "02c6defbb27e83a689ee2ababb67e2807358a06eed0f16a7060cda436f0b608c"
   },
   {
     "file": "bench.png",
@@ -308,7 +446,7 @@
       0.21,
       "--powered"
     ],
-    "sha256": "6d2468ff035eade7e5b84bf80d361bfa838a9c0700afdd8cf95e1ca275977f40"
+    "sha256": "77a1dff7244a147c4d61ba4c4d7040efc1e4a75410e0ce959ac76a521c2fea1e"
   },
   {
     "file": "catwalk.png",

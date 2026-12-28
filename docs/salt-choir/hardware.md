@@ -1,6 +1,6 @@
 # Salt Choir on the classic CYD · 28 December 2026
 
-**Breach is the current experimental build.** COM19 now runs [f23aec0](https://github.com/techrote/roof-atlas/commit/f23aec01e3659882d5eec53d8145b32d34ee4efb). The broken landing costs 8.1 ms more per arrival frame than the earlier Oxide landing on the same board. Tideworks retains the speedup. The garden is still well short of 15 FPS.
+**Breach is the current experimental build.** COM19 now runs [f23aec0](https://github.com/techrote/roof-atlas/commit/f23aec01e3659882d5eec53d8145b32d34ee4efb). The broken landing costs 8.02 ms more per arrival frame than the earlier Oxide landing on the same board. Tideworks retains the speedup. The garden is still well short of 15 FPS.
 
 [Breach downloads and checksums](../../evaluation/f23aec0/) · [Install and recover](../CYD-010.md) · [COM19 measurements](breach.json) · [Arrival](arrival.png) · [After irrigation](cascade.png)
 

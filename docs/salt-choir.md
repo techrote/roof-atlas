@@ -14,6 +14,15 @@ At the hatch, look for the single amber work lamp on the loose cable. The easter
 
 The [breach](../include/breach.h) ties the bends in the spillway, split screen, runoff and spray to the same banks. Turn on irrigation to widen the pipe discharge and wet the upper reaches. The darker entrance uses the Oxide finish, with warm light under roof openings and a cool pool of light around the lift. At the same pose, toggle service fixtures to isolate the shadows and lamp, or toggle mist to isolate spray and haze.
 
+#### Same camera, different landing
+
+Both columns use Hybrid, native sampling, automatic effects and tick 100. The upper pair looks up the spillway with irrigation running. The lower pair faces the west lift before the wheel turns. [Original camera settings](https://github.com/techrote/roof-atlas/blob/ccdf253e88113cac60fdedaf507bd8e4cda5b213/docs/salt-choir/manifest.json) · [Current settings](salt-choir/manifest.json)
+
+| Oxide · ab0f344 | Breach · f23aec0 |
+|---|---|
+| ![Former lily pond](salt-choir/before/cascade.png) | ![Ruptured return line and broken grille](salt-choir/cascade.png) |
+| ![West lift under the former canopy](salt-choir/before/figs.png) | ![West lift below the broken fig](salt-choir/figs.png) |
+
 ### Finding the water wheel
 
 From the first hatch, follow the floor chevrons forward, then left just before the torn floor grille. Tap **DOWN TO ROOTS** at the cyan lift. At the bottom, turn left and stay on the grated run. The arrows turn right under the roots and then left toward the orange wheel. When **PRIME IRRIGATION** appears, tap once. The wheel and lights change colour and the arrows disappear. Return to the falls and ride up to the orchard to see what opened. The deck map also marks the dry pipe.

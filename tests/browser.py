@@ -232,13 +232,23 @@ with sync_playwright() as pw:
     roof[20:28]=bytes([3]*8)
     struct.pack_into('<5f',roof,28,16.5,9,13.5,0,.21)
     struct.pack_into('<I',roof,124,zlib.crc32(roof[:124]))
-    player=browser.new_page(has_touch=True,viewport={'width':390,'height':844})
-    player.add_init_script("window.incoming010=localStorage.getItem('roof-atlas.010.1');"
-                           "if (!localStorage.getItem('roof-atlas.008.1')) "
-                           f"localStorage.setItem('roof-atlas.008.1','{json.dumps(list(roof))}');"
-                           "if (!localStorage.getItem('roof-atlas.009.1')) localStorage.setItem('roof-atlas.009.1','{bad');")
+    touch=browser.new_context(has_touch=True,viewport={'width':390,'height':844})
+    # Keep a reader on this same document through the reload. The preview
+    # doesn't save, so only the player can produce or update the 010 record.
+    reader=touch.new_page()
+    reader.goto(base+'/index.html#orrery')
+    reader.wait_for_function("document.querySelector('#status').hidden")
+    assert reader.evaluate('localStorage.length')==0
+    # Seed the import once. No navigation script can re-create a lost record.
+    reader.evaluate("""roof=>{
+        localStorage.setItem('roof-atlas.008.1',JSON.stringify(roof));
+        localStorage.setItem('roof-atlas.009.1','{bad');
+    }""",list(roof))
+    player=touch.new_page()
+    player.add_init_script("window.incoming010=localStorage.getItem('roof-atlas.010.1')")
     player.goto(base+'/index.html')
     player.wait_for_function("document.querySelector('#score').textContent==='8 / 8 moons'")
+    assert player.evaluate('window.incoming010') is None
     assert player.locator('#visit').is_hidden()
     player.locator('canvas').tap()
     player.wait_for_function("JSON.parse(localStorage.getItem('roof-atlas.010.1'))[48]===1")
@@ -246,21 +256,26 @@ with sync_playwright() as pw:
     aligned=player.evaluate("JSON.parse(localStorage.getItem('roof-atlas.010.1'))")
     assert len(aligned)==128 and aligned[48]==1
     assert zlib.crc32(bytes(aligned[:124]))==int.from_bytes(bytes(aligned[124:]),'little')
-    # Verify the result has appeared on the handheld layout before navigating.
+    # A rendered frame only confirms the local result. Wait for the exact
+    # same record to reach the other tab before replacing the writer.
     assert player.locator('#score').text_content()=='Orrery aligned'
-    player.locator('canvas').screenshot()
+    reader.wait_for_function("s=>localStorage.getItem('roof-atlas.010.1')===s",
+                             arg=json.dumps(aligned,separators=(',',':')),polling=25)
     player.reload()
     # Startup restores the player and synchronously updates the display
     # before hiding the loading panel. Check both the data and the result.
     player.wait_for_function("document.querySelector('#status').hidden",polling=50)
-    incoming=player.evaluate("JSON.parse(window.incoming010)")
-    assert incoming==aligned, 'Stored checkpoint changed before engine startup'
-    reopened=player.evaluate("JSON.parse(localStorage.getItem('roof-atlas.010.1'))")
-    assert reopened==aligned, [i for i in range(128) if reopened[i]!=aligned[i]]
+    def verify_checkpoint(stage, record):
+        assert record is not None, f'Missing checkpoint {stage}'
+        assert len(record)==128, f'Checkpoint length {len(record)} {stage}'
+        changed=[i for i in range(128) if record[i]!=aligned[i]]
+        assert not changed, f'Changed checkpoint offsets {stage}: {changed}'
+    verify_checkpoint('before engine startup', player.evaluate("JSON.parse(window.incoming010)"))
+    verify_checkpoint('after engine startup', player.evaluate("JSON.parse(localStorage.getItem('roof-atlas.010.1'))"))
     score=player.locator('#score').text_content()
     assert score=='Orrery aligned', score
     assert player.locator('h1').inner_text()=='The Orrery'
-    player.close()
+    touch.close()
     choose('a[href="concept.html"]')
     assert page.url.endswith('concept.html')
     combinations=set()

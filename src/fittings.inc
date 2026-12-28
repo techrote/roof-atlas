@@ -15,6 +15,7 @@
     int allocated=0;
 #if defined(ATLAS_HANDHELD)
     uint8_t* masks=nullptr;
+    NextStrip* ahead=nullptr;
 #endif
     bool extend(){
       if(allocated>=Pages)return false;
@@ -28,6 +29,7 @@
       while(allocated)delete[] page[--allocated];
 #if defined(ATLAS_HANDHELD)
       delete[] masks;masks=nullptr;
+      delete ahead;ahead=nullptr;
 #endif
     }
   };
@@ -38,6 +40,55 @@
   int effects()const{return !a.fx?0:a.fxMask;}
 #if defined(ATLAS_HANDHELD)
   uint8_t* behindTrim=nullptr;
+  // Half and Third leave a gap between the colour strip and the four
+  // carried bloom rows at its far end. Index only the cached stamp prefix.
+  // Each list holds a count followed by stamp IDs in original draw order.
+  static constexpr int ListWords=600;
+  static_assert(5*ListWords+121<=Band*Span-36*160);
+  static_assert(6*ListWords+161<=Band*Span-36*120);
+  static_assert(4*ListWords+81<=Band*Span-32*107);
+  static_assert(5*ListWords+108<=Band*Span-32*80);
+  static_assert(Pages*PerPage*48<65536);
+  int facetStep()const{return div==2?28:24;}
+  uint16_t* const facetRows=earlyGarden&&div>1&&a.faceMode>=6?
+    m.color+(facetStep()+4)*width:nullptr;
+  uint16_t* facetList(int band)const{return facetRows+height+1+band*ListWords;}
+  void indexFacet(int lo,int hi,int span){
+    // A row has a fixed edge cost and a smaller per-pixel term. Use
+    // unsigned differences so even 1280 full-width plates fit in a row.
+    const int cost=8+(span>>2);
+    facetRows[lo]+=cost;
+    facetRows[hi]-=cost;
+    // Row b*step+2 begins band b. The preceding four rows are already
+    // in the guard cache. [lo,hi) never includes row hi.
+    const int begin=(lo-2)/facetStep(),last=(hi-3)/facetStep();
+    for(int band=begin;band<=last;band++){
+      auto* list=facetList(band);
+      if(list[0]<ListWords-1)list[++list[0]]=uint16_t(used-1);
+    }
+  }
+  void balanceFacets(){
+    // Replace the differences with row costs and find the nearest half
+    // of the work. Leave small jobs (under 96 narrow rows) on one core.
+    int weight=0;
+    for(int start=0;start<height;){
+      const int stop=std::min(height,(start?start:2)+facetStep());
+      int sum=0;
+      for(int y=start;y<stop;y++){
+        weight=uint16_t(weight+facetRows[y]);
+        facetRows[y]=uint16_t(weight);
+        sum+=weight;
+      }
+      int cut=start;
+      if(sum>=768){
+        int remaining=sum;
+        while(cut<stop&&remaining>facetRows[cut])
+          remaining-=2*facetRows[cut++];
+      }
+      facetRows[start]=uint16_t(cut);
+      start=stop;
+    }
+  }
 #endif
   template<bool beforeShade=false> void facet(const Stamp& s){
     int start=first;
@@ -158,6 +209,10 @@
     }
     Stamp local;
     Stamp& out=replay?local:stamps[used++];
+#if defined(ATLAS_HANDHELD)
+    if(facetRows&&!replay)
+      indexFacet(lo,hi,int(std::min(right,float(width))-std::max(left,0.f)));
+#endif
     out.n=uint8_t(n);out.shift=uint8_t(shift);
     out.low=int16_t(lo);out.high=int16_t(hi);
     for(int i=0;i<n;i++){
@@ -187,9 +242,17 @@
   }
   void rig(bool again){
     replay=again;submitted=0;
-
+#if defined(ATLAS_HANDHELD)
+    if(facetRows&&!again){
+      std::fill_n(facetRows,height+1,uint16_t(0));
+      for(int y=0;y<height;y+=facetStep())facetList(y/facetStep())[0]=0;
+    }
+#endif
     Trim d{w,w.shipActive(),2-(div-1),this,again?nullptr:emit,submitTrim,sphere};
     fittings(d,effects());
+#if defined(ATLAS_HANDHELD)
+    if(facetRows&&!again)balanceFacets();
+#endif
   }
   // Light masks are evaluated at the first visible surface, inside finite
   // volumes. No transparent full-screen post effect or light behind walls.

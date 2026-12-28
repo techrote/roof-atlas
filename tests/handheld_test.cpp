@@ -54,7 +54,7 @@ void flushed(){
 bool pressAfterBand(){++polls;return flushes>0;}
 
 void bandPreemption(Frame& live,Frame& reference){
-  App a;a.init(Hybrid);a.pack=1;a.faceMode=5;
+  App a;a.init(Hybrid);a.pack=1;a.faceMode=6;
   assert(a.world.cityTrip());
   panel=&live;
   auto full=[&](Quality quality,int rows){
@@ -116,7 +116,7 @@ void motionRoutes(Frame& reference){
   // Keep the handheld renderer warm for a complete route. Alternating
   // players after each draw would invalidate its visibility history.
   std::vector<Frame> captured(24);
-  for(uint8_t mode=0;mode<=5;mode++)for(int route=0;route<3;++route){
+  for(uint8_t mode=0;mode<=6;mode++)for(int route=0;route<3;++route){
     App fast,base;
     for(App* a:{&fast,&base}){
       const bool optimized=a==&fast;
@@ -148,7 +148,7 @@ void motionRoutes(Frame& reference){
 
 void transitions(Frame& reference){
   std::vector<Frame> captured(24);
-  for(int route:{3,4,5})for(int mode:{2,3,4,5}){
+  for(int route:{3,4,5})for(int mode:{2,3,4,5,6}){
     App fast,base;
     for(App* a:{&fast,&base}){
       const bool optimized=a==&fast;
@@ -173,7 +173,8 @@ void transitions(Frame& reference){
         }
         Frame& frame=optimized?captured[i]:reference;
         frame.draw(*a,optimized);
-        assert(a->assisted==(optimized&&mode==5&&w.wing==1));
+        assert(a->assisted==(optimized&&mode>=5&&w.wing==1));
+        assert(a->stagedHull==(optimized&&mode>=6&&w.wing==1&&a->stats.divisor>1));
         if(route==5)assert(a->stats.divisor==(i<12?2:3));
         if(!optimized)assert(frame.pixels==captured[i].pixels);
       }
@@ -185,7 +186,7 @@ void transitions(Frame& reference){
 }
 
 int main(){
-  App a;a.init();a.service=sample;a.faceMode=5;
+  App a;a.init();a.service=sample;a.faceMode=6;
   static Frame reference,live;
   unsigned compared=0;
   auto compare=[&](){
@@ -279,5 +280,5 @@ int main(){
   transitions(reference);
   bandPreemption(live,reference);
   std::printf("%u handheld frame groups identical, %zu workspace bytes\n",compared,rendererBytes());
-  std::puts("72 motion frames identical in modes 0 to 5, 72 lift/hatch/garden frames in modes 2 to 5");
+  std::puts("72 motion frames identical in modes 0 to 6, 72 lift/hatch/garden frames in modes 2 to 6");
 }

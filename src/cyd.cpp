@@ -346,19 +346,19 @@ struct Benchmark {
   struct Part {
     atlas::HandheldTiming total;
     uint32_t gap;
-    int divisor,assisted;
+    int divisor,assisted,staged;
     void record(const atlas::App& a) {
       const auto& t=a.timing;
       total.setup+=t.setup; total.faces+=t.faces; total.sky+=t.sky;
       total.lines+=t.lines; total.glow+=t.glow; total.submit+=t.submit;
       total.visibility+=t.visibility;total.shade+=t.shade;total.arches+=t.arches;
-      gap=profileGap;assisted+=a.assisted;
+      gap=profileGap;assisted+=a.assisted;staged+=a.stagedHull;
       if (!divisor) divisor=a.stats.divisor;
       else if (divisor!=a.stats.divisor) divisor=-1;
     }
     void report() const {
-      Serial.printf("{\"div\":%d,\"worker_frames\":%d,\"gap_us\":%u,\"timing_us\":[%u,%u,%u,%u,%u,%u],\"face_us\":[%u,%u,%u]}",
-                    divisor,assisted,gap,total.setup,total.faces,total.sky,total.lines,total.glow,total.submit,
+      Serial.printf("{\"div\":%d,\"worker_frames\":%d,\"prefetch_frames\":%d,\"gap_us\":%u,\"timing_us\":[%u,%u,%u,%u,%u,%u],\"face_us\":[%u,%u,%u]}",
+                    divisor,assisted,staged,gap,total.setup,total.faces,total.sky,total.lines,total.glow,total.submit,
                     total.visibility,total.shade,total.arches);
     }
   } parts[2]{};
@@ -546,7 +546,7 @@ void command(const char* cmd) {
   // Commands 10/11 start inside Grow Ladder, past the costly first rebuild.
   const bool doubleDigit=n>=9 && cmd[7]=='1' && (cmd[8]=='0'||cmd[8]=='1');
   const size_t stop=doubleDigit?9:8;
-  if ((n==stop || (n==stop+2 && cmd[stop]==' ' && arg>=0 && arg<=5)) &&
+  if ((n==stop || (n==stop+2 && cmd[stop]==' ' && arg>=0 && arg<=6)) &&
       !strncmp(cmd,"motion ",7) && cmd[7]>='0' && cmd[7]<='9') {
     if (visit.player || journal.pending || app->world.climbing || app->held ||
         last.down || count || app->menu || app->journal || app->map || app->paused)

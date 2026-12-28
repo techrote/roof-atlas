@@ -87,8 +87,8 @@ using Sink=void(*)(void*,int y,int rows,const uint16_t* pixels); // host-endian 
 struct App {
 #if defined(ATLAS_HANDHELD)
   bool handheld=true;
-  uint8_t faceMode=5; // 0 reference through 4 Breach, 5 parallel garden strips
-  bool assisted=false; // actual path on the last draw
+  uint8_t faceMode=6; // 4 serial, 5 parallel, 6 indexed strips + hull lookahead
+  bool assisted=false,stagedHull=false; // actual path on the last draw
   HandheldTiming timing{};
   bool (*service)()=nullptr; // queue samples only, return true if input is waiting
   void (*flushBand)()=nullptr; // completed band may transfer during the next draw

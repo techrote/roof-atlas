@@ -1,0 +1,3 @@
+daec5ee0c3c77a34fc7e17c29dce645a9e1431a71c1d8a7f2c695a57ea3ddf35  roof-atlas-cyd-010-dev-hybrid.zip
+bcc333dbded90deae900ec4ee0b47b5edcf30a5dbe92fde298b7558ed52eac56  roof-atlas-cyd-010-dev-neon.zip
+0e5c7d70d35fa5790815d10a39e2d338a9e558d744ff1e17d286f3b8dda69104  roof-atlas-cyd-010-dev-stone.zip

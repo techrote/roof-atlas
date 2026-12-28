@@ -1,6 +1,7 @@
 // Classic CYD board adapter. Pinout and touch calibration follow CYD-WANDERER
 // b46048e, platform/esp32/board.hpp. Third-party credits in docs/notices.
 #include "atlas.h"
+#include "atlas_firmware_id.h"
 #include "city_motion.h"
 #include "preview.h"
 #include "textures.h"
@@ -17,6 +18,7 @@ SET_LOOP_TASK_STACK_SIZE(16384);
 
 namespace {
 constexpr int ClockHz = 40000000;
+constexpr char firmware[]="atlas-fw:" ATLAS_FW_VERSION ":" ATLAS_FW_REVISION;
 constexpr int DmaPixels = 320 * 8;
 constexpr int BandPixels = 320 * 72; // largest Auto band, 24 rows expanded 3x
 static_assert(ATLAS_MODE >= 0 && ATLAS_MODE <= 2, "Invalid renderer");
@@ -56,6 +58,8 @@ SPIClass touchBus(VSPI);
 XPT2046_Touchscreen touch(33);
 uint16_t* dma;
 int dmaCapacity=DmaPixels,staged=0;
+bool forcedSmall=false,usedBand=false;
+int transfers=0,peak=0,lastTransfers=0,lastPeak=0;
 uint32_t replyUs=0;
 atlas::App* app;
 atlas::RoofVisit visit;
@@ -218,6 +222,8 @@ void dispatch() {
 // that transfer runs, the renderer uses only its separate RGB/depth strips.
 void sendBand() {
   if (!staged) return;
+  ++transfers;
+  if (peak<staged) peak=staged;
   lcd.writePixelsDMA(reinterpret_cast<const lgfx::swap565_t*>(dma),staged);
   staged=0;
 }
@@ -237,6 +243,7 @@ bool sampleDuringDraw() {
 bool sampleOnly() { acquire(); return false; }
 void present(bool allowYield=false) {
   const uint32_t start=micros();
+  transfers=peak=0;
   const uint32_t frames=app->stats.frames;
   app->service=allowYield?sampleDuringDraw:sampleOnly;
   app->flushBand=app->handheld && app->world.city && !app->menu && !app->map &&
@@ -253,6 +260,9 @@ void present(bool allowYield=false) {
   lcd.waitDMA();
   lcd.endWrite();
   if (app->stats.frames==frames) return; // interrupted idle refresh
+  usedBand=app->flushBand!=nullptr;
+  lastTransfers=transfers;
+  lastPeak=peak;
   app->timing.submit+=micros()-finish;
   lastRenderUs=micros()-start;
   if (lastRenderUs>worstRenderUs) worstRenderUs=lastRenderUs;
@@ -396,6 +406,8 @@ void status() {
   auto& w=app->world;
   auto& s=app->stats;
   Serial.printf("{\"type\":\"status\",\"build\":\"%s\",\"edition\":9,\"pack\":%u,\"seed\":%u,\"overlay\":%d,"
+                "\"firmware\":\"%s\",\"revision\":\"%s\",\"dma_path\":\"%s\",\"dma_policy\":\"%s\","
+                "\"dma_transfers\":%d,\"dma_peak_pixels\":%d,"
                 "\"handheld\":%d,\"idle_yields\":%u,\"dma_pixels\":%d,\"previous_reply_us\":%u,"
                 "\"city\":%d,\"pumps\":%d,\"logs\":%u,\"level\":%d,"
                 "\"x100\":%d,\"z100\":%d,\"yaw100\":%d,\"feet100\":%d,\"climbing\":%d,"
@@ -408,6 +420,9 @@ void status() {
                 "\"workspace\":%u,\"nvs\":%d,\"restored\":%d,\"pending\":%d,"
                 "\"writes\":%u,\"save_errors\":%u,\"batches\":%u,\"input_p95_ms\":%u}\n",
                 identity,unsigned(app->pack),w.seed,app->menu||app->map||app->journal,
+                ATLAS_FW_VERSION,firmware+sizeof("atlas-fw:" ATLAS_FW_VERSION ":")-1,
+                usedBand?"band":"strip",forcedSmall?"forced-small":dmaCapacity==BandPixels?"auto":"fallback",
+                lastTransfers,lastPeak,
                 app->handheld,app->idleYields,dmaCapacity,replyUs,
                 w.city,w.cityPower,unsigned(w.cityNotes),int(w.feet),
                 int(w.x*100),int(w.z*100),int(w.yaw*100),int(w.feet*100),w.climbing,

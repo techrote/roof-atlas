@@ -1,6 +1,8 @@
 // Classic CYD board adapter. Pinout and touch calibration follow CYD-WANDERER
 // b46048e, platform/esp32/board.hpp. Third-party credits in docs/notices.
 #include "atlas.h"
+#include "atlas_firmware_id.h"
+#include "city_motion.h"
 #include "preview.h"
 #include "textures.h"
 #include <Arduino.h>
@@ -16,7 +18,9 @@ SET_LOOP_TASK_STACK_SIZE(16384);
 
 namespace {
 constexpr int ClockHz = 40000000;
+constexpr char firmware[]="atlas-fw:" ATLAS_FW_VERSION ":" ATLAS_FW_REVISION;
 constexpr int DmaPixels = 320 * 8;
+constexpr int BandPixels = 320 * 72; // largest Auto band, 24 rows expanded 3x
 static_assert(ATLAS_MODE >= 0 && ATLAS_MODE <= 2, "Invalid renderer");
 constexpr auto identity = ATLAS_MODE == 0 ? "roof-atlas/stone" :
                           ATLAS_MODE == 1 ? "roof-atlas/neon" : "roof-atlas/hybrid";
@@ -53,6 +57,10 @@ public:
 SPIClass touchBus(VSPI);
 XPT2046_Touchscreen touch(33);
 uint16_t* dma;
+int dmaCapacity=DmaPixels,staged=0;
+bool forcedSmall=false,usedBand=false;
+int transfers=0,peak=0,lastTransfers=0,lastPeak=0;
+uint32_t replyUs=0;
 atlas::App* app;
 atlas::RoofVisit visit;
 bool ready, landscape = true, touchReady;
@@ -126,9 +134,30 @@ public:
       pending=true;
     }
     if (!pending || w.climbing || now-changed<2000 || now-attempted<5000) return;
-    Record data{}, copy{};
+    Record data{};
     w.save(data.data);
     if (std::memcmp(last, data.data, sizeof last)==0) { pending=false; return; }
+    commit(data,now);
+  }
+  uint32_t sequence() const { return seq; }
+  uint32_t checkpointId() const {
+    uint32_t id;
+    std::memcpy(&id,last+atlas::SaveSize-sizeof id,sizeof id);
+    return id;
+  }
+  // Re-save the existing payload into the other journal slot. Refuse to
+  // replace a live checkpoint or use a stale or unverified source record.
+  bool duplicate(const atlas::World& w) {
+    if(!mounted || !restored || pending || w.revision!=revision || w.city || w.climbing) return false;
+    Record data{}, prior{};
+    w.save(data.data);
+    if (std::memcmp(data.data,last,sizeof last) || !read(nvs,active,prior) ||
+        prior.seq!=seq || std::memcmp(prior.data,last,sizeof last)) return false;
+    return commit(data,millis());
+  }
+private:
+  bool commit(Record& data,uint32_t now) {
+    Record copy{};
     data.seq=seq+1;
     data.checksum=data.crc();
     const int dst=active^1;
@@ -136,13 +165,14 @@ public:
     if (nvs.putBytes(key(dst), &data, sizeof data)!=sizeof data ||
         !read(nvs,dst,copy) || std::memcmp(&data, &copy, sizeof data)!=0) {
       ++errors;
-      return;
+      return false;
     }
     std::memcpy(last, data.data, sizeof last);
     active=dst;
     seq=data.seq;
     pending=false;
     ++writes;
+    return true;
   }
 } journal;
 
@@ -154,6 +184,7 @@ int count;
 bool fenced;
 uint32_t lastRead;
 uint32_t oldestSample, inputAge[256], batches;
+uint32_t profileGap;
 uint32_t age95() {
   uint32_t rank=batches-batches/20u;
   for(int i=0;i<255;++i) {
@@ -168,6 +199,7 @@ void acquire() {
   const uint32_t now=micros(), elapsed=now-lastRead;
   if (!touchReady || elapsed<4500) return;
   if (elapsed>maxTouchGapUs) maxTouchGapUs=elapsed;
+  if (elapsed>profileGap) profileGap=elapsed;
   lastRead=now;
   Contact point=last;
   point.atUs=now;
@@ -208,19 +240,53 @@ void dispatch() {
   count=0;
 }
 
-void strip(void*, int, int rows, const uint16_t* p) {
-  int remain=app->width()*rows;
-  while (remain>0) {
-    const int n=remain>DmaPixels?DmaPixels:remain;
-    acquire();
-    lcd.waitDMA();
-    for(int i=0; i<n; ++i) dma[i]=__builtin_bswap16(*p++);
-    lcd.writePixelsDMA(reinterpret_cast<const lgfx::swap565_t*>(dma), n);
-    remain-=n;
+bool selectBuffer(bool small) {
+  const auto caps=MALLOC_CAP_DMA|MALLOC_CAP_INTERNAL;
+  if (dma && forcedSmall==small && (small || dmaCapacity==BandPixels)) return true;
+  uint16_t* next=nullptr;
+  int capacity=BandPixels;
+  if (!small) next=static_cast<uint16_t*>(heap_caps_malloc(BandPixels*2,caps));
+  if (!next) {
+    capacity=DmaPixels;
+    if (dma && dmaCapacity==capacity) { forcedSmall=small; return true; }
+    next=static_cast<uint16_t*>(heap_caps_malloc(DmaPixels*2,caps));
   }
+  if (!next) return false;
+  // Called at boot or between frames after the previous DMA has drained.
+  if (dma) heap_caps_free(dma);
+  dma=next;dmaCapacity=capacity;forcedSmall=small;
+  return true;
 }
-void present() {
+// Finish the transfer before the first write into its source buffer. While
+// that transfer runs, the renderer uses only its separate RGB/depth strips.
+void sendBand() {
+  if (!staged) return;
+  ++transfers;
+  if (peak<staged) peak=staged;
+  lcd.writePixelsDMA(reinterpret_cast<const lgfx::swap565_t*>(dma),staged);
+  staged=0;
+}
+void strip(void*, int, int rows, const uint16_t* p) {
+  const int n=app->width()*rows; // sink contract, at most eight rows
+  acquire();
+  if (staged+n>dmaCapacity) sendBand();
+  if (!staged) lcd.waitDMA();
+  for(int i=0; i<n; ++i) dma[staged+i]=__builtin_bswap16(p[i]);
+  staged+=n;
+  if (!app->flushBand) sendBand();
+}
+bool sampleDuringDraw() {
+  acquire();
+  return count && !fenced;
+}
+bool sampleOnly() { acquire(); return false; }
+void present(bool allowYield=false) {
   const uint32_t start=micros();
+  transfers=peak=0;
+  const uint32_t frames=app->stats.frames;
+  app->service=allowYield?sampleDuringDraw:sampleOnly;
+  app->flushBand=app->handheld && app->world.city && !app->menu && !app->map &&
+                 !app->journal && dmaCapacity>=BandPixels ? sendBand : nullptr;
   if (landscape!=app->landscape) {
     landscape=app->landscape;
     lcd.setRotation(landscape?5:4);
@@ -228,8 +294,15 @@ void present() {
   lcd.startWrite();
   lcd.setAddrWindow(0,0,app->width(),app->height());
   app->render(strip,nullptr);
+  const uint32_t finish=micros();
+  sendBand();
   lcd.waitDMA();
   lcd.endWrite();
+  if (app->stats.frames==frames) return; // interrupted idle refresh
+  usedBand=app->flushBand!=nullptr;
+  lastTransfers=transfers;
+  lastPeak=peak;
+  app->timing.submit+=micros()-finish;
   lastRenderUs=micros()-start;
   if (lastRenderUs>worstRenderUs) worstRenderUs=lastRenderUs;
   overflows+=app->stats.overflow;
@@ -242,28 +315,77 @@ struct Benchmark {
   uint32_t time[70]{}, worst=0;
   int frame=0;
   uint32_t drops=0, overflow=0;
-  void start() {
+  int probe=-1;
+  struct Part {
+    atlas::HandheldTiming total;
+    uint32_t gap;
+    int divisor;
+    void record(const atlas::App& a) {
+      const auto& t=a.timing;
+      total.setup+=t.setup; total.faces+=t.faces; total.sky+=t.sky;
+      total.lines+=t.lines; total.glow+=t.glow; total.submit+=t.submit;
+      gap=profileGap;
+      if (!divisor) divisor=a.stats.divisor;
+      else if (divisor!=a.stats.divisor) divisor=-1;
+    }
+    void report() const {
+      Serial.printf("{\"div\":%d,\"gap_us\":%u,\"timing_us\":[%u,%u,%u,%u,%u,%u]}",
+                    divisor,gap,total.setup,total.faces,total.sky,total.lines,total.glow,total.submit);
+    }
+  } parts[2]{};
+  uint32_t lowHeap=0;
+  void start(int choice=-1,int faceMode=-1) {
     auto* test=new(std::nothrow) atlas::App;
     if (!test) { Serial.println("ERR memory"); return; }
+    probe=choice;
+    if (probe>=0) {
+      test->init(atlas::Hybrid);
+      test->pack=1;
+      test->handheld=(probe&1)!=0;
+      if (faceMode>=0) test->faceMode=uint8_t(faceMode);
+      if (!atlas::motionStart(*test,probe/2)) {
+        delete test;
+        Serial.println("ERR route");
+        return;
+      }
+      parts[0]=parts[1]=Part{};
+      lowHeap=UINT32_MAX;
+    } else {
+      test->init(app->style, app->world.seed);
+      test->quality=app->quality;
+      test->pack=app->pack;
+      test->landscape=app->landscape;
+      if (app->world.area) test->world.jump(app->world.area);
+    }
     fence();
-    test->init(app->style, app->world.seed);
-    test->quality=app->quality;
-    test->pack=app->pack;
-    test->landscape=app->landscape;
-    if (app->world.area) test->world.jump(app->world.area);
     test->world.geometry=app->world.geometry+1;
     player=app;
     app=test;
     drops=inputDrops;
     overflow=0;
-    frame=0;
+    frame=probe>=0?-1:0;
     worst=0;
     Serial.println("BENCH START");
     Serial.flush();
   }
   void end(bool complete) {
     if (!player) return;
-    if (complete) {
+    if (complete && probe>=0) {
+      const auto& w=app->world;
+      Serial.printf("{\"type\":\"motion\",\"route\":%d,\"fast\":%d,\"frames\":24,\"ticks\":%u,"
+                    "\"revision\":\"%s\",\"face_mode\":%d,\"dma_path\":\"%s\",\"dma_pixels\":%d,"
+                    "\"contacts\":%u,\"dropped\":%u,\"input_drops\":%u,\"overflows\":%u,"
+                    "\"min_heap\":%u,\"end\":[%d,%d,%d,%d],\"parts\":[",
+                    probe/2,probe&1,w.tick,ATLAS_FW_REVISION,int(app->faceMode),usedBand?"band":"strip",
+                    dmaCapacity,unsigned(w.contacts),app->stats.dropped,
+                    inputDrops-drops,overflow,lowHeap,int(w.x*100),int(w.feet*100),int(w.z*100),int(w.yaw*100));
+      parts[0].report();
+      Serial.print(',');
+      parts[1].report();
+      Serial.print("],\"render_us\":[");
+      for(int i=0;i<24;++i) Serial.printf("%s%u",i?",":"",time[i]);
+      Serial.println("]}");
+    } else if (complete) {
       uint32_t sum=0;
       for (auto t:time) sum+=t;
       Serial.printf("{\"type\":\"benchmark\",\"edition\":9,\"pack\":%u,\"seed\":%u,\"overflows\":%u,"
@@ -282,6 +404,24 @@ struct Benchmark {
     lastUs=micros();
   }
   void run() {
+    if (probe>=0) {
+      if (frame<0) {
+        present(); // Rebuild the mesh once before timing either path.
+        ++frame;
+        return;
+      }
+      if (!(frame%12)) profileGap=0;
+      atlas::motionFrame(*app,probe/2,frame);
+      present();
+      overflow+=app->stats.overflow;
+      parts[frame/12].record(*app);
+      const uint32_t heap=ESP.getFreeHeap();
+      if (heap<lowHeap) lowHeap=heap;
+      time[frame++]=lastRenderUs;
+      if (last.down || count || !digitalRead(0)) end(false);
+      else if (frame==24) end(true);
+      return;
+    }
     atlas::Input input;
     if (frame>=8 && frame<22) input.drive=1;
     else if (frame>=22 && frame<31) input.turn=.72f;
@@ -304,9 +444,13 @@ struct Benchmark {
 } bench;
 
 void status() {
+  const uint32_t start=micros();
   auto& w=app->world;
   auto& s=app->stats;
   Serial.printf("{\"type\":\"status\",\"build\":\"%s\",\"edition\":9,\"pack\":%u,\"seed\":%u,\"overlay\":%d,"
+                "\"firmware\":\"%s\",\"revision\":\"%s\",\"dma_path\":\"%s\",\"dma_policy\":\"%s\","
+                "\"dma_transfers\":%d,\"dma_peak_pixels\":%d,\"face_mode\":%d,"
+                "\"handheld\":%d,\"idle_yields\":%u,\"dma_pixels\":%d,\"previous_reply_us\":%u,"
                 "\"city\":%d,\"pumps\":%d,\"logs\":%u,\"level\":%d,"
                 "\"x100\":%d,\"z100\":%d,\"yaw100\":%d,\"feet100\":%d,\"climbing\":%d,"
                 "\"preview\":%d,\"roof\":%d,\"can_conduct\":%d,\"largest_8bit\":%u,"
@@ -316,8 +460,13 @@ void status() {
                 "\"touch_ready\":%d,\"segments\":%u,\"faces\":%u,\"overflows\":%u,"
                 "\"free_heap\":%u,\"min_heap\":%u,\"largest_dma\":%u,\"stack_margin\":%u,"
                 "\"workspace\":%u,\"nvs\":%d,\"restored\":%d,\"pending\":%d,"
+                "\"save_seq\":%u,\"checkpoint\":\"%08x\","
                 "\"writes\":%u,\"save_errors\":%u,\"batches\":%u,\"input_p95_ms\":%u}\n",
                 identity,unsigned(app->pack),w.seed,app->menu||app->map||app->journal,
+                ATLAS_FW_VERSION,firmware+sizeof("atlas-fw:" ATLAS_FW_VERSION ":")-1,
+                usedBand?"band":"strip",forcedSmall?"forced-small":dmaCapacity==BandPixels?"auto":"fallback",
+                lastTransfers,lastPeak,int(app->faceMode),
+                app->handheld,app->idleYields,dmaCapacity,replyUs,
                 w.city,w.cityPower,unsigned(w.cityNotes),int(w.feet),
                 int(w.x*100),int(w.z*100),int(w.yaw*100),int(w.feet*100),w.climbing,
                 visit.stage,!w.city&&w.feet==9,w.nearby()==atlas::Conduct&&w.harmonies()==atlas::Areas,
@@ -327,14 +476,28 @@ void status() {
                 inputDrops,maxTouchGapUs,touchReady,s.segments,s.faces,overflows,
                 ESP.getFreeHeap(),ESP.getMinFreeHeap(),heap_caps_get_largest_free_block(MALLOC_CAP_DMA),
                 unsigned(uxTaskGetStackHighWaterMark(nullptr)),unsigned(atlas::rendererBytes()),
-                journal.mounted,journal.restored,journal.pending,journal.writes,journal.errors,
+                journal.mounted,journal.restored,journal.pending,journal.sequence(),journal.checkpointId(),
+                journal.writes,journal.errors,
                 batches,batches?age95():0u);
+  replyUs=micros()-start;
 }
 
 void command(const char* cmd) {
   if (!strcmp(cmd,"cancel")) { bench.end(false); return; }
   if (bench.player) return;
   if (!strcmp(cmd,"status")) { status(); return; }
+  if (!strcmp(cmd,"dma small") || !strcmp(cmd,"dma auto") || !strcmp(cmd,"save-copy")) {
+    if (visit.player || journal.pending || app->world.climbing || app->held || last.down ||
+        count || app->menu || app->journal || app->map || app->paused || staged) {
+      Serial.println("ERR finish interaction");return;
+    }
+    if (cmd[0]=='s') {
+      Serial.println(journal.duplicate(app->world)?"OK":"ERR checkpoint mismatch");
+    } else {
+      Serial.println(selectBuffer(cmd[4]=='s')?"OK":"ERR memory");
+    }
+    return;
+  }
   if (!strcmp(cmd,"bench")) {
     if(visit.player||app->world.city)Serial.println("ERR exit preview first");
     else bench.start();
@@ -342,6 +505,14 @@ void command(const char* cmd) {
   }
   const size_t n=std::strlen(cmd);
   const int arg=n?cmd[n-1]-'0':-1;
+  if ((n==8 || (n==10 && cmd[8]==' ' && arg>=0 && arg<=2)) &&
+      !strncmp(cmd,"motion ",7) && cmd[7]>='0' && cmd[7]<='5') {
+    if (visit.player || journal.pending || app->world.climbing || app->held ||
+        last.down || count || app->menu || app->journal || app->map || app->paused)
+      Serial.println("ERR finish interaction");
+    else bench.start(cmd[7]-'0',n==10?arg:-1);
+    return;
+  }
   if (!strcmp(cmd,"tideworks")||(!strcmp(cmd,"return")&&app->world.city)) {
     if(journal.pending||(!strcmp(cmd,"tideworks")&&(visit.player||app->world.city))||!app->world.cityTrip()){
       Serial.println("ERR trip unavailable");return;
@@ -389,6 +560,9 @@ void receive() {
 }
 
 void setup() {
+  // A status reply exceeds the UART FIFO. Queue it without blocking a
+  // walking frame while the UART shifts the rest out at 115200 baud.
+  Serial.setTxBufferSize(2048);
   Serial.begin(115200);
   pinMode(0,INPUT_PULLUP);
   pinMode(21,OUTPUT);
@@ -405,9 +579,8 @@ void setup() {
   touchBus.begin(25,39,32,33);
   touchReady=touch.begin(touchBus);
   touch.setRotation(0);
-  dma=static_cast<uint16_t*>(heap_caps_malloc(DmaPixels*2,MALLOC_CAP_DMA|MALLOC_CAP_INTERNAL));
   app=new(std::nothrow) atlas::App;
-  if (!dma || !app) { Serial.println("ERR startup memory"); return; }
+  if (!app || !selectBuffer(false)) { Serial.println("ERR startup memory"); return; }
   app->init(atlas::Style(ATLAS_MODE));
   app->pack=1;
   journal.begin(app->world);
@@ -433,7 +606,9 @@ void loop() {
     uint32_t now=micros();
     app->advance(now-lastUs);
     lastUs=now;
-    present();
+    // A dispatch already in progress must reach a complete frame before
+    // its age is recorded. Only unmeasured idle refreshes may yield.
+    present(!measure);
     if (measure) {
       uint32_t bin=(micros()-start)/2000;
       ++inputAge[bin>255?255:bin];

@@ -1,0 +1,207 @@
+#include "atlas.h"
+#include "city_motion.h"
+#include <algorithm>
+#include <array>
+#include <cassert>
+#include <cmath>
+#include <cstdio>
+#include <vector>
+
+using namespace atlas;
+namespace {
+unsigned polls=0;
+bool sample(){++polls;return false;}
+bool waiting(){return true;}
+
+struct Frame {
+  std::array<uint16_t,320*240> pixels{};
+  int width,row;
+  unsigned first;
+  static void put(void* context,int y,int n,const uint16_t* src){
+    auto& f=*static_cast<Frame*>(context);
+    assert(f.row==y && n>0 && n<=8 && (y+n)*f.width<=int(f.pixels.size()));
+    if(!y)f.first=polls;
+    std::copy_n(src,n*f.width,f.pixels.data()+y*f.width);
+    f.row+=n;
+  }
+  void draw(App& app,bool optimized){
+    polls=0;row=0;width=app.width();
+    app.handheld=optimized;
+    app.timing={~0u,~0u,~0u,~0u,~0u,~0u};
+    app.render(put,this);
+    assert(row==app.height() && app.stats.overflow==0);
+    if(optimized && app.world.city && !app.menu)
+      assert(first>=(app.stats.faces+127)/128 && polls>first);
+    else assert(!polls);
+    auto t=app.timing;
+    assert(t.setup!=~0u && t.faces!=~0u && t.sky!=~0u &&
+           t.lines!=~0u && t.glow!=~0u && t.submit!=~0u);
+  }
+};
+
+// flushBand has no context argument on the device. Track exactly how many
+// rows the sink received when each completed band is handed to the panel.
+Frame* panel=nullptr;
+int flushes=0,bandRows=0;
+void flushed(){
+  const int height=int(panel->pixels.size())/panel->width;
+  assert(flushes*bandRows<height);
+  ++flushes;
+  assert(panel->row==std::min(flushes*bandRows,height));
+}
+bool pressAfterBand(){++polls;return flushes>0;}
+
+void bandPreemption(Frame& live,Frame& reference){
+  App a;a.init(Hybrid);a.pack=1;a.faceMode=2;
+  assert(a.world.cityTrip());
+  panel=&live;
+  auto full=[&](Quality quality,int rows){
+    a.quality=quality;bandRows=rows;flushes=0;
+    auto before=a.stats.frames;
+    live.draw(a,true);
+    assert(a.stats.frames==before+1);
+    assert(flushes==(a.height()+rows-1)/rows);
+  };
+  for(bool landscape:{true,false}){
+    a.landscape=landscape;
+    a.flushBand=flushed;
+    a.service=sample;
+    full(Native,24);
+    full(Half,56);
+    full(Third,72);
+    full(Auto,24);
+
+    // Only a repeated native Auto refresh may yield. A new style or
+    // material pack must finish even with a press waiting after row 24.
+    a.service=pressAfterBand;
+    a.style=landscape?Stone:Hybrid;
+    full(Auto,24);
+    a.pack=landscape?0:1;
+    full(Auto,24);
+    const auto before=a.stats.frames,yields=a.idleYields;
+    a.artTime+=11;
+    flushes=live.row=0;
+    a.render(Frame::put,&live);
+    assert(flushes==1&&live.row==24);
+    assert(a.stats.frames==before&&a.idleYields==yields+1);
+
+    // Once input has been serviced the next refresh starts at row zero.
+    a.service=sample;
+    a.artTime+=7;
+    full(Auto,24);
+    assert(a.idleYields==yields+1);
+    a.flushBand=nullptr;
+    reference.draw(a,false);
+    assert(live.pixels==reference.pixels);
+  }
+  panel=nullptr;
+}
+
+struct View {float x,y,z,yaw,pitch;};
+constexpr View views[]={
+  {15.5f,5,4.5f,0,.13f}, {13,5,17,.19f,.31f}, {16,5,20.95f,.71f,.75f},
+  {15.4f,1,28.4f,.17f,.04f}, {15.5f,9,23.5f,.36f,.22f},
+  {16.5f,13,35.5f,3.141f,.06f}, {16.5f,13,35.5f,-1.83f,-.75f}
+};
+
+void motionRoutes(Frame& reference){
+  constexpr View ends[]={
+    {16.236f,5,21.094f,.594f,.13f},    // through the street arch
+    {15.495f,9,20.999f,2.957f,-.10f},  // viaduct looking south
+    {22.361f,13,35.662f,-1.569f,-.10f} // rooftop facing the gantry
+  };
+  // Keep the handheld renderer warm for a complete route. Alternating
+  // players after each draw would invalidate its visibility history.
+  std::vector<Frame> captured(24);
+  for(uint8_t mode=0;mode<=2;mode++)for(int route=0;route<3;++route){
+    App fast,base;
+    for(App* a:{&fast,&base}){
+      const bool optimized=a==&fast;
+      a->init(Hybrid);a->pack=1;a->service=sample;a->handheld=optimized;a->faceMode=mode;
+      assert(motionStart(*a,route));
+      const World& w=a->world;
+      assert(a->handheld==optimized&&w.city&&w.cityPower==(route!=0));
+      assert(w.stand(w.x,w.feet,w.z));
+      for(int i=0;i<24;++i){
+        const float x=w.x,z=w.z,yaw=w.yaw;
+        motionFrame(*a,route,i);
+        assert(w.tick==unsigned(6*(i+1))&&a->artTime==w.tick&&!a->stats.dropped);
+        assert(!w.contacts&&!w.climbing&&w.stand(w.x,w.feet,w.z));
+        assert(std::hypot(w.x-x,w.z-z)>.03f&&(w.yaw==yaw)==(i<12));
+        Frame& frame=optimized?captured[i]:reference;
+        frame.draw(*a,optimized);
+        assert(a->quality==Auto&&a->stats.divisor==(i<12?2:3));
+        if(!optimized)assert(frame.pixels==captured[i].pixels);
+      }
+    }
+    const auto& a=fast.world;
+    const auto& b=base.world;
+    assert(a.x==b.x&&a.feet==b.feet&&a.z==b.z&&a.yaw==b.yaw&&a.pitch==b.pitch);
+    const auto& end=ends[route];
+    assert(std::abs(a.x-end.x)<.01f&&std::abs(a.z-end.z)<.01f&&a.feet==end.y);
+    assert(std::abs(a.yaw-end.yaw)<.01f&&a.pitch==end.pitch);
+  }
+}
+}
+
+int main(){
+  App a;a.init();a.service=sample;a.faceMode=2;
+  static Frame reference,live;
+  unsigned compared=0;
+  auto compare=[&](){
+    // Optimized first, including the transition from the previous pose.
+    // A stationary repeat must work with only the prior depth winners.
+    live.draw(a,true);
+    reference.draw(a,true);
+    assert(live.pixels==reference.pixels);
+    reference.draw(a,false);
+    assert(live.pixels==reference.pixels);
+    live.draw(a,true);
+    assert(live.pixels==reference.pixels);
+    ++compared;
+  };
+  auto& w=a.world;
+  compare();
+  assert(w.cityTrip());
+  for(bool power:{false,true}){
+    w.cityPower=power;w.rebuild();
+    for(const auto& v:views){
+      assert(w.stand(v.x,v.y,v.z));
+      w.x=v.x;w.z=v.z;w.feet=v.y;w.yaw=v.yaw;w.pitch=v.pitch;
+      for(bool landscape:{true,false})for(Style style:{Stone,Neon,Hybrid})
+        for(Quality q:{Auto,Third,Half,Native}){
+          a.style=style;a.landscape=landscape;a.quality=q;
+          a.pack=q==Auto?0:1;
+          a.artTime+=117;
+          compare();
+        }
+    }
+  }
+  a.quality=Half;a.landscape=true;
+  for(unsigned pack=0;pack<=7;pack++){a.pack=uint8_t(pack);compare();}
+  a.menu=true;compare();
+  assert(!a.timing.setup && !a.timing.faces && !a.timing.sky && !a.timing.lines && !a.timing.glow);
+  a.menu=false;
+  // First draw after an overlay must finish. Only the repeated native
+  // Auto refresh may hand control back with a touch waiting.
+  a.quality=Auto;
+  a.service=waiting;
+  auto before=a.stats.frames;
+  live.row=0;
+  a.render(Frame::put,&live);
+  assert(a.stats.frames==before+1 && live.row==240 && !a.idleYields);
+  live.row=0;
+  a.render(Frame::put,&live);
+  assert(a.stats.frames==before+1 && live.row==0 && a.idleYields==1);
+  a.quality=Native;
+  a.render(Frame::put,&live);
+  assert(a.stats.frames==before+2 && live.row==240 && a.idleYields==1);
+  a.service=sample;
+  compare();
+  assert(w.cityTrip());
+  compare();
+  motionRoutes(reference);
+  bandPreemption(live,reference);
+  std::printf("%u handheld frame groups identical, %zu workspace bytes\n",compared,rendererBytes());
+  std::puts("All 72 motion frames and three endpoints identical in face modes 0, 1 and 2");
+}

@@ -54,7 +54,7 @@ The classic 4 MiB ESP32 received the CI Hybrid full image from artifact 18007892
 
 The board entered Flood Street after reset using the serial command. At the entrance, landscape Hybrid Auto settled to native resolution. Two status replies **20.211 seconds** apart showed frames 9 → 76 and ticks 114 → 1,327. That is **3.32 live FPS** at this stationary camera. Both samples reported 2,184 faces, 453 projected segments, 208,620 free heap bytes, a 90,100-byte largest DMA block and a 97,584-byte renderer workspace. Lost steps, lost inputs, overflows, touch batches and saves stayed at zero.
 
-This short observation covers the first cut with stepped supports. The curved steel plates and browser floor indicator came later. The city has no endurance or moving-camera hardware qualification. The 007 and 008 comparison used a different scene and different boards.
+This short observation covers the first cut with stepped supports. The curved steel plates and browser floor indicator came later. See the separate [009 release walk and moving camera measurements](COM9-009.md). The 007 and 008 comparison used a different scene and different boards.
 
 ## Build
 

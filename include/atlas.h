@@ -71,10 +71,21 @@ using LineFn=void(*)(void*,Vec,Vec,Ink,uint8_t energy,uint8_t width);
 void drawArt(const World&,int detail,Style mode,LineFn,void*);
 
 struct Stats { uint32_t faces=0,segments=0,overflow=0,dropped=0,frames=0; int divisor=0; };
+#if defined(ATLAS_HANDHELD)
+struct HandheldTiming {uint32_t setup,faces,sky,lines,glow,submit;};
+#endif
 bool initRenderer();
 size_t rendererBytes();
 using Sink=void(*)(void*,int y,int rows,const uint16_t* pixels); // host-endian RGB565, full-width, synchronous
 struct App {
+#if defined(ATLAS_HANDHELD)
+  bool handheld=true;
+  uint8_t faceMode=2; // handheld fast path, 0 baseline, 1 corner cache, 2 tuned
+  HandheldTiming timing{};
+  bool (*service)()=nullptr; // queue samples only, return true if input is waiting
+  void (*flushBand)()=nullptr; // completed band may transfer during the next draw
+  uint32_t idleYields=0;
+#endif
   World world;
   Style style=Hybrid;
   Quality quality=Auto;

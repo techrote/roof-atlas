@@ -1,6 +1,6 @@
 # Renderer 008 · Work per visible strip
 
-The host comparison matched every RGB565 pixel in 768 original views and 1,056 expanded views. On the expanded sweep the optimized renderer spent **26.3% less time** drawing warm frames and **29.9% less time** drawing frames with a forced geometry rebuild. These results describe a Windows desktop run. Test physical frame timing and touch response separately on the CYD.
+The host comparison matched every RGB565 pixel in 768 original views and 1,056 expanded views. On the expanded sweep the optimized renderer spent **26.3% less time** drawing warm frames and **29.9% less time** drawing frames with a forced geometry rebuild. These results describe a Windows desktop run. See the [paired physical run](COM19-008.md) for LCD transfer, hardware timing and endurance. Interactive touch latency still needs measurement.
 
 ## How the renderer saves work
 
@@ -41,4 +41,4 @@ Measured with Clang 21.1.8 targeting x86_64 Windows, `-O2 -ffp-contract=off`. Tw
 | Expanded, warm combined | 1,840.46 | 1,356.91 | 26.3% |
 | Expanded, rebuild combined | 2,346.50 | 1,644.44 | 29.9% |
 
-Renderer workspace stayed at 97,848 bytes on this host and 97,840 bytes in the Xtensa objects. An isolated ESP32 GCC 8.4 build of each renderer with `-O2 -mlongcalls -fno-fast-math -ffp-contract=off -fno-exceptions -fstack-usage` reported 8,555 → 10,095 bytes of object text and 528 → 544 bytes for the local stack frame of `App::render`. These are object-level costs. The [board run](hardware.md) needs its own heap and stack measurements, including library calls and DMA buffers.
+Renderer workspace stayed at 97,848 bytes on this host and 97,840 bytes in the Xtensa objects. An isolated ESP32 GCC 8.4 build of each renderer with `-O2 -mlongcalls -fno-fast-math -ffp-contract=off -fno-exceptions -fstack-usage` reported 8,555 → 10,095 bytes of object text and 528 → 544 bytes for the local stack frame of `App::render`. These are object-level costs. The [measured heap and task stack margins](COM19-008.md#memory-and-counters-in-the-hall) include library calls and DMA buffers.

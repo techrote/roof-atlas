@@ -36,7 +36,7 @@ Each district wakes a moon when you find both archives and restore power. Finish
 
 **Try the ending now.** [Open the roof preview](https://techrote.github.io/roof-atlas/#orrery) and tap the view or press **Space** to conduct. Compare one, four and eight moons, walk the perimeter, then choose **Return to walk**. The preview has its own temporary state. Ordinary play imports compatible 007 checkpoints and keeps subsequent progress separate.
 
-**Development build.** The browser runs the same C++ engine compiled to WebAssembly. The images are native host renders. The [renderer comparison](docs/renderer-008.md) matched all 768 original frames and 1,056 expanded frames pixel for pixel. The expanded host sweep took 26.3% less time with cached geometry and 29.9% less with forced rebuilds. Physical 008 timing, touch and endurance tests are pending.
+**Development build.** The browser runs the same C++ engine compiled to WebAssembly. The images are native host renders. The [renderer comparison](docs/renderer-008.md) matched all 768 original frames and 1,056 expanded frames pixel for pixel. The expanded host sweep took 26.3% less time with cached geometry and 29.9% less with forced rebuilds. The [paired CYD trial](docs/COM19-008.md) compares render times, memory and live endurance. Interactive touch response remains open.
 
 ## First walk
 
@@ -58,6 +58,18 @@ Start in **Resonance Hall**. Go around the plinth to the pink archive on the far
 | Resume from a checkpoint | Recover | Menu → Recover |
 
 Use **Next area** in the menu or pick a destination in the browser atlas for a direct jump. The portals near each entrance also connect all eight areas on foot. In the browser each seed keeps separate progress in local storage. On the CYD, checkpoints use two verified records in a dedicated namespace.
+
+### 008 on the classic CYD
+
+On the same 70-frame Auto route, [008 on COM19](docs/COM19-008.md) gained **21–24% in landscape** and **30–34% in portrait** over 007 on COM14. These rates include display transfer and the opening mesh build. Both boards ran all three renderers in their Hybrid application.
+
+| Landscape Auto | 007 | 008 |
+|---|---:|---:|
+| Stone | 7.86 FPS | 9.65 FPS |
+| Neon | 9.40 FPS | 11.65 FPS |
+| Hybrid | 7.08 FPS | 8.60 FPS |
+
+The [hardware report](docs/COM19-008.md#live-endurance) separates the controlled route from live rendering at a stationary camera. The [Orrery visit](docs/COM19-008.md#the-aligned-orrery-on-com19) exercises the three rooftop stages, returning to the original player between visits.
 
 ### Classic CYD · 007 baseline
 

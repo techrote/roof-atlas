@@ -36,6 +36,9 @@ jobs:
           python tests/test_patterns.py
           python tests/test_texture_pack.py
           python tests/test_sweep.py
+          python tests/test_endurance.py
+          python tests/test_orrery.py
+          python tools/report_pair.py
           python tools/report_com14.py
           python tools/renderer_008.py --verify-only --original
           python tools/renderer_008.py --verify-only

@@ -40,6 +40,7 @@ struct Memory {
   Vec previous{};
   float yaw=0,pitch=0;
   int width=0,divisor=0;
+  uint8_t style=0,pack=0;
   bool resident=false;
 #endif
 };
@@ -398,7 +399,9 @@ struct Renderer {
     if(!fast||!m.complete||!stride||used+bytes>sizeof m.faces){m.resident=false;return;}
     bins=reinterpret_cast<uint8_t*>(&m.faces)+used;
     cached=m.resident && m.previous.x==eye.x && m.previous.y==eye.y && m.previous.z==eye.z
-      && m.yaw==w.yaw && m.pitch==w.pitch && m.width==width && m.divisor==div;
+      && m.yaw==w.yaw && m.pitch==w.pitch && m.width==width && m.divisor==div
+      && m.style==a.style && m.pack==a.pack;
+    m.style=a.style;m.pack=a.pack;
     m.previous=eye;m.yaw=w.yaw;m.pitch=w.pitch;m.width=width;m.divisor=div;
     if(!cached)std::memset(bins,0,bytes);
     m.resident=true;
@@ -743,6 +746,7 @@ struct Renderer {
         sink(context,y,rows,m.out);
       }
 #if defined(ATLAS_HANDHELD)
+      if(fast && a.flushBand)a.flushBand();
       elapsed(a.timing.submit);
 #endif
     }

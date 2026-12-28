@@ -18,6 +18,7 @@ SET_LOOP_TASK_STACK_SIZE(16384);
 namespace {
 constexpr int ClockHz = 40000000;
 constexpr int DmaPixels = 320 * 8;
+constexpr int BandPixels = 320 * 72; // largest Auto band, 24 rows expanded 3x
 static_assert(ATLAS_MODE >= 0 && ATLAS_MODE <= 2, "Invalid renderer");
 constexpr auto identity = ATLAS_MODE == 0 ? "roof-atlas/stone" :
                           ATLAS_MODE == 1 ? "roof-atlas/neon" : "roof-atlas/hybrid";
@@ -54,6 +55,8 @@ public:
 SPIClass touchBus(VSPI);
 XPT2046_Touchscreen touch(33);
 uint16_t* dma;
+int dmaCapacity=DmaPixels,staged=0;
+uint32_t replyUs=0;
 atlas::App* app;
 atlas::RoofVisit visit;
 bool ready, landscape = true, touchReady;
@@ -211,24 +214,33 @@ void dispatch() {
   count=0;
 }
 
+// Finish the transfer before the first write into its source buffer. While
+// that transfer runs, the renderer uses only its separate RGB/depth strips.
+void sendBand() {
+  if (!staged) return;
+  lcd.writePixelsDMA(reinterpret_cast<const lgfx::swap565_t*>(dma),staged);
+  staged=0;
+}
 void strip(void*, int, int rows, const uint16_t* p) {
-  int remain=app->width()*rows;
-  while (remain>0) {
-    const int n=remain>DmaPixels?DmaPixels:remain;
-    acquire();
-    lcd.waitDMA();
-    for(int i=0; i<n; ++i) dma[i]=__builtin_bswap16(*p++);
-    lcd.writePixelsDMA(reinterpret_cast<const lgfx::swap565_t*>(dma), n);
-    remain-=n;
-  }
+  const int n=app->width()*rows; // sink contract, at most eight rows
+  acquire();
+  if (staged+n>dmaCapacity) sendBand();
+  if (!staged) lcd.waitDMA();
+  for(int i=0; i<n; ++i) dma[staged+i]=__builtin_bswap16(p[i]);
+  staged+=n;
+  if (!app->flushBand) sendBand();
 }
 bool sampleDuringDraw() {
   acquire();
   return count && !fenced;
 }
-void present() {
+bool sampleOnly() { acquire(); return false; }
+void present(bool allowYield=false) {
   const uint32_t start=micros();
-  app->service=sampleDuringDraw;
+  const uint32_t frames=app->stats.frames;
+  app->service=allowYield?sampleDuringDraw:sampleOnly;
+  app->flushBand=app->handheld && app->world.city && !app->menu && !app->map &&
+                 !app->journal && dmaCapacity>=BandPixels ? sendBand : nullptr;
   if (landscape!=app->landscape) {
     landscape=app->landscape;
     lcd.setRotation(landscape?5:4);
@@ -236,8 +248,12 @@ void present() {
   lcd.startWrite();
   lcd.setAddrWindow(0,0,app->width(),app->height());
   app->render(strip,nullptr);
+  const uint32_t finish=micros();
+  sendBand();
   lcd.waitDMA();
   lcd.endWrite();
+  if (app->stats.frames==frames) return; // interrupted idle refresh
+  app->timing.submit+=micros()-finish;
   lastRenderUs=micros()-start;
   if (lastRenderUs>worstRenderUs) worstRenderUs=lastRenderUs;
   overflows+=app->stats.overflow;
@@ -376,10 +392,12 @@ struct Benchmark {
 } bench;
 
 void status() {
+  const uint32_t start=micros();
   auto& w=app->world;
   auto& s=app->stats;
   Serial.printf("{\"type\":\"status\",\"build\":\"%s\",\"edition\":9,\"pack\":%u,\"seed\":%u,\"overlay\":%d,"
-                "\"handheld\":%d,\"idle_yields\":%u,\"city\":%d,\"pumps\":%d,\"logs\":%u,\"level\":%d,"
+                "\"handheld\":%d,\"idle_yields\":%u,\"dma_pixels\":%d,\"previous_reply_us\":%u,"
+                "\"city\":%d,\"pumps\":%d,\"logs\":%u,\"level\":%d,"
                 "\"x100\":%d,\"z100\":%d,\"yaw100\":%d,\"feet100\":%d,\"climbing\":%d,"
                 "\"preview\":%d,\"roof\":%d,\"can_conduct\":%d,\"largest_8bit\":%u,"
                 "\"moons\":%d,\"aligned\":%d,\"area\":%u,\"style\":%u,\"quality\":%u,"
@@ -390,7 +408,8 @@ void status() {
                 "\"workspace\":%u,\"nvs\":%d,\"restored\":%d,\"pending\":%d,"
                 "\"writes\":%u,\"save_errors\":%u,\"batches\":%u,\"input_p95_ms\":%u}\n",
                 identity,unsigned(app->pack),w.seed,app->menu||app->map||app->journal,
-                app->handheld,app->idleYields,w.city,w.cityPower,unsigned(w.cityNotes),int(w.feet),
+                app->handheld,app->idleYields,dmaCapacity,replyUs,
+                w.city,w.cityPower,unsigned(w.cityNotes),int(w.feet),
                 int(w.x*100),int(w.z*100),int(w.yaw*100),int(w.feet*100),w.climbing,
                 visit.stage,!w.city&&w.feet==9,w.nearby()==atlas::Conduct&&w.harmonies()==atlas::Areas,
                 heap_caps_get_largest_free_block(MALLOC_CAP_8BIT|MALLOC_CAP_INTERNAL),w.harmonies(),w.finale,
@@ -401,6 +420,7 @@ void status() {
                 unsigned(uxTaskGetStackHighWaterMark(nullptr)),unsigned(atlas::rendererBytes()),
                 journal.mounted,journal.restored,journal.pending,journal.writes,journal.errors,
                 batches,batches?age95():0u);
+  replyUs=micros()-start;
 }
 
 void command(const char* cmd) {
@@ -468,6 +488,9 @@ void receive() {
 }
 
 void setup() {
+  // A status reply exceeds the UART FIFO. Queue it without blocking a
+  // walking frame while the UART shifts the rest out at 115200 baud.
+  Serial.setTxBufferSize(2048);
   Serial.begin(115200);
   pinMode(0,INPUT_PULLUP);
   pinMode(21,OUTPUT);
@@ -484,8 +507,10 @@ void setup() {
   touchBus.begin(25,39,32,33);
   touchReady=touch.begin(touchBus);
   touch.setRotation(0);
-  dma=static_cast<uint16_t*>(heap_caps_malloc(DmaPixels*2,MALLOC_CAP_DMA|MALLOC_CAP_INTERNAL));
   app=new(std::nothrow) atlas::App;
+  dma=static_cast<uint16_t*>(heap_caps_malloc(BandPixels*2,MALLOC_CAP_DMA|MALLOC_CAP_INTERNAL));
+  if (dma) dmaCapacity=BandPixels;
+  else dma=static_cast<uint16_t*>(heap_caps_malloc(DmaPixels*2,MALLOC_CAP_DMA|MALLOC_CAP_INTERNAL));
   if (!dma || !app) { Serial.println("ERR startup memory"); return; }
   app->init(atlas::Style(ATLAS_MODE));
   app->pack=1;
@@ -512,7 +537,9 @@ void loop() {
     uint32_t now=micros();
     app->advance(now-lastUs);
     lastUs=now;
-    present();
+    // A dispatch already in progress must reach a complete frame before
+    // its age is recorded. Only unmeasured idle refreshes may yield.
+    present(!measure);
     if (measure) {
       uint32_t bin=(micros()-start)/2000;
       ++inputAge[bin>255?255:bin];

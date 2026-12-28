@@ -82,6 +82,7 @@ struct App {
   bool handheld=true;
   HandheldTiming timing{};
   bool (*service)()=nullptr; // queue samples only, return true if input is waiting
+  void (*flushBand)()=nullptr; // completed band may transfer during the next draw
   uint32_t idleYields=0;
 #endif
   World world;

@@ -38,6 +38,65 @@ struct Frame {
            t.lines!=~0u && t.glow!=~0u && t.submit!=~0u);
   }
 };
+
+// flushBand has no context argument on the device. Track exactly how many
+// rows the sink received when each completed band is handed to the panel.
+Frame* panel=nullptr;
+int flushes=0,bandRows=0;
+void flushed(){
+  const int height=int(panel->pixels.size())/panel->width;
+  assert(flushes*bandRows<height);
+  ++flushes;
+  assert(panel->row==std::min(flushes*bandRows,height));
+}
+bool pressAfterBand(){++polls;return flushes>0;}
+
+void bandPreemption(Frame& live,Frame& reference){
+  App a;a.init(Hybrid);a.pack=1;
+  assert(a.world.cityTrip());
+  panel=&live;
+  auto full=[&](Quality quality,int rows){
+    a.quality=quality;bandRows=rows;flushes=0;
+    auto before=a.stats.frames;
+    live.draw(a,true);
+    assert(a.stats.frames==before+1);
+    assert(flushes==(a.height()+rows-1)/rows);
+  };
+  for(bool landscape:{true,false}){
+    a.landscape=landscape;
+    a.flushBand=flushed;
+    a.service=sample;
+    full(Native,24);
+    full(Half,56);
+    full(Third,72);
+    full(Auto,24);
+
+    // Only a repeated native Auto refresh may yield. A new style or
+    // material pack must finish even with a press waiting after row 24.
+    a.service=pressAfterBand;
+    a.style=landscape?Stone:Hybrid;
+    full(Auto,24);
+    a.pack=landscape?0:1;
+    full(Auto,24);
+    const auto before=a.stats.frames,yields=a.idleYields;
+    a.artTime+=11;
+    flushes=live.row=0;
+    a.render(Frame::put,&live);
+    assert(flushes==1&&live.row==24);
+    assert(a.stats.frames==before&&a.idleYields==yields+1);
+
+    // Once input has been serviced the next refresh starts at row zero.
+    a.service=sample;
+    a.artTime+=7;
+    full(Auto,24);
+    assert(a.idleYields==yields+1);
+    a.flushBand=nullptr;
+    reference.draw(a,false);
+    assert(live.pixels==reference.pixels);
+  }
+  panel=nullptr;
+}
+
 struct View {float x,y,z,yaw,pitch;};
 constexpr View views[]={
   {15.5f,5,4.5f,0,.13f}, {13,5,17,.19f,.31f}, {16,5,20.95f,.71f,.75f},
@@ -142,6 +201,7 @@ int main(){
   assert(w.cityTrip());
   compare();
   motionRoutes(reference);
+  bandPreemption(live,reference);
   std::printf("%u handheld frame groups identical, %zu workspace bytes\n",compared,rendererBytes());
   std::puts("All 72 Tideworks motion frames and three endpoints identical");
 }

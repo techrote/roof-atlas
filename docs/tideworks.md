@@ -2,13 +2,15 @@
 
 [Play the city](https://techrote.github.io/roof-atlas/tideworks/#tideworks) · [30 views](tideworks/README.md) · [Floodline](finishes/tiles.png) · [COM9 first build](#first-hardware-build)
 
-A branch of Roof Atlas 009. A storm gate sealed the old road below ground. Maintenance crews laid a new one across the pump hall, suspended a transit line above it and built homes into the supports. The east hoist still feeds the rooftop gantry, as long as the pumps are running.
+A storm gate sealed the old road below ground. Maintenance crews laid a new one across the pump hall, suspended a transit line above it and built homes into the supports. The east hoist still feeds the rooftop gantry, as long as the pumps are running.
 
 | At street level | Under the viaduct | Over the rooftops |
 |---|---|---|
 | ![The flood road and crossing](tideworks/street.png) | ![Steel plates from below](tideworks/concourse.png) | ![Waterfront at dusk](tideworks/crane.png) |
 
 ## Find the district
+
+[Download the browser edition](https://github.com/techrote/roof-atlas/releases/tag/roof-atlas-009) and extract the HTML files together, or play online. [Experimental CYD installation and rollback](009-device.md) are separate from the browser release.
 
 Choose **Visit Tideworks** in the browser or open the explorer with `#tideworks`. On the CYD, open **Menu → Atlas → Visit Tideworks**. Choose **By district** for the new Floodline pack. Classic, Stone, Neon and Hybrid are all available.
 

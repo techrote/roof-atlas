@@ -6,7 +6,7 @@ Use a C++17 compiler and CMake 3.16 or newer. Native tests do not require a boar
 
 ## Native host
 
-For the [009 materials preview](materials.md), the generated header ships with the source. Choose `--pack 1` for automatic district finishes. The default `--pack 0` preserves the Classic reference views. Changes to [packs.json](../materials/packs.json) require `python tools/texture_pack.py` before rebuilding.
+For the [009 materials release](materials.md), the generated header ships with the source. Choose `--pack 1` for automatic district finishes. The default `--pack 0` preserves the Classic reference views. Changes to [packs.json](../materials/packs.json) require `python tools/texture_pack.py` before rebuilding.
 
 ~~~sh
 cmake -S . -B build/native -DCMAKE_BUILD_TYPE=Release
@@ -74,11 +74,12 @@ Windows PowerShell can use `../emsdk/emsdk.bat` for install and activate, follow
 python -m pip install playwright==1.56.0
 python -m playwright install chromium
 python tests/browser.py
-python tests/browser.py http://localhost:8000/
+python tests/tideworks_browser.py
+python tests/tideworks_browser.py https://techrote.github.io/roof-atlas/tideworks/
 ~~~
 
 To use an existing Chrome install set the environment variable `CHROME_CHANNEL=chrome`. Each test starts in a new browser context. It visits all eight areas, checks preview isolation, the eight-moon action, journal navigation, 007 and 008 save migration, tile inspection and comparison, rotation, persistence, renderer switching and widths down to 320 pixels. It also walks every control combination of the original study and returns to the playable page.
 
 ### Publishing
 
-The public source is [techrote/roof-atlas](https://github.com/techrote/roof-atlas). The live pages are a reviewed static copy under [techrote.github.io/roof-atlas](https://github.com/techrote/techrote.github.io/tree/main/roof-atlas). Use the URL form of the preview test only against a matching 009 deployment. The public site currently serves 008. Run the local test first. Copy only dist/web/index.html and dist/web/concept.html into that directory in a clean checkout of the hosting repository. Keep the archived 007.html intact. Update the hosting README source revision and SHA-256 list, review the diff and deploy via the normal Pages workflow. Run the URL form of the browser test and compare the downloaded bytes to the build. The source CI has read-only repository permissions and cannot change the live site.
+The public source is [techrote/roof-atlas](https://github.com/techrote/roof-atlas). The live pages are a reviewed static copy under [techrote.github.io/roof-atlas](https://github.com/techrote/techrote.github.io/tree/main/roof-atlas). Use the URL form of the test against the matching 009 deployment. The public site currently serves 008. Run the local test first. For 009 copy dist/web/index.html and dist/web/concept.html into the tideworks/ subdirectory. Preserve the original index.html, concept.html and 007.html at the parent level. Update the hosting README source revision and SHA-256 list, review the diff and deploy via the normal Pages workflow. Run the URL form of the browser test and compare the downloaded bytes to the build. The source CI has read-only repository permissions and cannot change the live site.

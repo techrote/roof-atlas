@@ -64,6 +64,7 @@ jobs:
           python -m pip install playwright==1.56.0
           python -m playwright install --with-deps chromium
           python tests/browser.py
+          python tests/tideworks_browser.py
       - uses: actions/upload-artifact@v6
         with:
           name: roof-atlas-browser
@@ -91,7 +92,7 @@ jobs:
           python tools/pack_firmware.py --env ${{ matrix.mode }}
           python tools/pack_firmware.py --verify --env ${{ matrix.mode }}
           python tools/test_firmware.py --env ${{ matrix.mode }}
-          cp docs/hardware.md dist/
+          cp docs/009-device.md dist/INSTALL.md
           cp -r docs/notices dist/
       - uses: actions/upload-artifact@v6
         with:

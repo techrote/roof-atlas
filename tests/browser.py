@@ -26,8 +26,12 @@ with sync_playwright() as pw:
         return canvas.evaluate('''c=>new Promise(resolve=>requestAnimationFrame(
             ()=>requestAnimationFrame(()=>resolve(c.toDataURL()))))''')
     def fits():
+        # The canvas is sized by ResizeObserver. After a viewport change
+        # wait for a layout and a paint before inspecting the new bounds.
+        page.evaluate('() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))')
         assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
-        assert canvas.evaluate('c=>c.getBoundingClientRect().right<=innerWidth')
+        bounds=canvas.evaluate('c=>{const r=c.getBoundingClientRect();return [r.left,r.right,innerWidth]}')
+        assert 0<=bounds[0]<bounds[1]<=bounds[2],bounds
     def choose(selector):
         page.locator(selector).click()
         page.wait_for_timeout(100)

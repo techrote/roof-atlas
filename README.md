@@ -1,10 +1,10 @@
 # Roof Atlas
 
-## Tideworks · An optional city expedition
+## 009 · Tideworks
 
-Explore the drowned road, bring the east hoist back online and cross the roof gantry. [Walk the freight line](docs/tideworks.md) in the 009 development build. **Visit Tideworks** holds your main expedition in memory. Use **Leave Tideworks** to return.
+Explore the drowned road, bring the east hoist back online and cross the roof gantry. [Walk the freight line](docs/tideworks.md) in the 009 browser edition. **Visit Tideworks** holds your main expedition in memory. Use **Leave Tideworks** to return.
 
-[**Play Tideworks**](https://techrote.github.io/roof-atlas/tideworks/#tideworks) · [30 views](docs/tideworks/README.md) · [First COM9 check](docs/tideworks.md#first-hardware-build)
+[**Download 009**](https://github.com/techrote/roof-atlas/releases/tag/roof-atlas-009) · [**Play Tideworks**](https://techrote.github.io/roof-atlas/tideworks/#tideworks) · [30 views](docs/tideworks/README.md) · [First COM9 check](docs/tideworks.md#first-hardware-build)
 
 | Flood Street | The transit arches | The east roof |
 |---|---|---|
@@ -12,15 +12,15 @@ Explore the drowned road, bring the east hoist back online and cross the roof ga
 
 ## 009 · Material studies
 
-**Development preview** · [Try the packs](docs/materials.md) · [36 comparison renders](docs/finishes/README.md) · [All 45 surfaces](docs/finishes/tiles.png) · [Author a finish](docs/materials.md#make-a-pack-for-a-new-world)
+**Browser edition** · [Try the packs](docs/materials.md) · [37 comparison renders](docs/finishes/README.md) · [All 54 surfaces](docs/finishes/tiles.png) · [Author a finish](docs/materials.md#make-a-pack-for-a-new-world)
 
-Choose **By district** to travel from the brass galleries to the woven halls and the Midnight Dial. In the [009 browser build](docs/materials.md#try-the-finishes), freeze the art and press **B** to compare the same view with Classic. The five finishes share 24 procedural patterns. Physical testing on the CYD is still open for 009.
+Choose **By district** to travel from the brass galleries to the woven halls and the Midnight Dial. In the [009 browser build](docs/materials.md#try-the-finishes), freeze the art and press **B** to compare the same view with Classic. Six finishes share 33 procedural patterns. [CYD packages](docs/009-device.md) are experimental. The first COM9 check predates the curved arches.
 
 | Sunken Brass | Arc Light | Verdigris |
 |---|---|---|
 | ![Hall](docs/finishes/00-hybrid.png) | ![Metropolis](docs/finishes/02-hybrid.png) | ![Garden](docs/finishes/04-hybrid.png) |
 
-## 008 · The public expedition
+## 008 · The original expedition
 
 [**Play the expedition**](https://techrote.github.io/roof-atlas/) · [**Visit the Orrery**](https://techrote.github.io/roof-atlas/#orrery) · [Original presentation](https://techrote.github.io/roof-atlas/concept.html) · [Gallery](docs/gallery/README.md) · [Builds and CI](https://github.com/techrote/roof-atlas/actions/workflows/build.yml)
 

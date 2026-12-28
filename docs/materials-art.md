@@ -1,10 +1,10 @@
-# A field guide to the five finishes
+# A field guide to the six finishes
 
 [Walk the districts](worlds.md) · [Pattern library](patterns.md) · [Pack definitions](../materials/packs.json)
 
 Choose **Stone** for a close look at the surfaces or **Hybrid** to see
 the sculptures light up against them. Tap **Pack** at the top of the menu
-to cycle through Classic, Auto and the five finishes. **Classic** keeps
+to cycle through Classic, Auto and the six finishes. **Classic** keeps
 the original 008 palette. **Neon** keeps its wireframe treatment under
 every selection.
 
@@ -19,6 +19,7 @@ A fixed pack lets you carry a favourite finish through the whole expedition.
 | `--pack 4` | **Verdigris** | Topology Gardens, Resonant Garden | Follow the yellow-green lichen through the roots. Look up at the scales on the columns and the leaves along the high walk. |
 | `--pack 5` | **Silk Engine** | The Loom, The Convergence | The weave runs broad across plum walls and tightens on the rose ribs. Cyan conduits lead across veined marble. Look for ripples beneath the bloom. |
 | `--pack 6` | **Midnight Dial** | The Orrery | Before conducting, look down at the brass sundials around the well. Ivory inlays cross a field of blue stars. After conducting, crystal facets fill the opening. |
+| `--pack 7` | **Floodline** | Tideworks | Look for rust on the elevated mains, repaired asphalt and warm panels in the inhabited piers. |
 
 ## Compare one view
 
@@ -50,6 +51,6 @@ the eight districts in guide order, then the roof.
   should remain visible when distant pattern details fade.
 
 Run `python tools/texture_pack.py`, verify with
-`python tools/texture_pack.py --check`, then rebuild the host. All five
-finishes share the same 24 patterns. Changing a colour or reusing a
+`python tools/texture_pack.py --check`, then rebuild the host. All six
+finishes share the same 33 patterns. Changing a colour or reusing a
 pattern costs no extra tile storage.

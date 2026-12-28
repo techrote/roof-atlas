@@ -1,27 +1,27 @@
 # Roof Atlas 009 · Material studies
 
-This branch extends the original five finishes with [Tideworks and Floodline](tideworks.md). The [updated gallery](finishes/README.md) adds a sixth bridge comparison. The original five-pack sizes and host figures below are for [the material prototype](https://github.com/techrote/roof-atlas/tree/3c8496c4bacaaa472a554224997a0cdf15194d5b).
+009 extends the original five finishes with [Tideworks and Floodline](tideworks.md). The [updated gallery](finishes/README.md) adds a sixth bridge comparison. The original five-pack host timings below are for [the material prototype](https://github.com/techrote/roof-atlas/tree/3c8496c4bacaaa472a554224997a0cdf15194d5b).
 
-[Compare 36 rendered views](finishes/README.md) · [Field guide](materials-art.md) · [Pattern library](patterns.md) · [Editable packs](../materials/packs.json)
+[Compare 37 rendered views](finishes/README.md) · [Field guide](materials-art.md) · [Pattern library](patterns.md) · [Editable packs](../materials/packs.json)
 
-Choose **Hybrid** in the 009 browser preview and walk toward the ring in Resonance Hall. **Freeze art**, then press **B** to switch between the original surface treatment and Sunken Brass. Watch the joints pass beneath your feet as you move. Switch to **Silk Engine** to see the same stonework turn into rose-coloured weave.
+Choose **Hybrid** in the 009 browser edition and walk toward the ring in Resonance Hall. **Freeze art**, then press **B** to switch between the original surface treatment and Sunken Brass. Watch the joints pass beneath your feet as you move. Switch to **Silk Engine** to see the same stonework turn into rose-coloured weave.
 
 | Classic | Sunken Brass | Silk Engine |
 |---|---|---|
 | ![Classic bridge](finishes/bridge-0.png) | ![Brass bridge](finishes/bridge-1.png) | ![Woven bridge](finishes/bridge-4.png) |
 
-**Development preview.** The five packs run on the native host and in the browser. All three ESP32 starting styles build and pass the offline image checks. Physical testing of 009 is still open. The [public expedition](https://techrote.github.io/roof-atlas/) and the paired board measurements cover 008.
+The six packs run on the native host and in the browser. All three ESP32 starting styles build and pass the offline image checks. Physical testing of 009 is still open. The [public expedition](https://techrote.github.io/roof-atlas/) and the paired board measurements cover 008.
 
 ## Try the finishes
 
-Download the **roof-atlas-browser** artifact from a successful [branch build](https://github.com/techrote/roof-atlas/actions/workflows/build.yml?query=branch%3Afeature%2F009-materials) or [build it locally](building.md#browser-edition). Extract the two HTML files together and open **index.html**. The original presentation is still available through **Original concept**.
+Download the standalone browser ZIP from [the 009 release](https://github.com/techrote/roof-atlas/releases/tag/roof-atlas-009) or [build it locally](building.md#browser-edition). Extract the two HTML files together and open **index.html**. The original presentation is still available through **Original concept**.
 
 - **By district** follows the current location. In the Hall, ride the lift to switch from Sunken Brass to Midnight Dial. The roof preview works too. **Return to walk** restores the original player and pack.
 - Pick a named finish to keep it as you travel. Press **B** or use the comparison button to toggle Classic and return to your selection. Neon keeps its own wireframe colours.
 - Open **Inspect the tiles**. Pick any of the nine editable surfaces and switch resolution to see the actual packed samples repeated under even light. Distant or oblique surfaces in the game use coarser detail.
-- In the game menu, tap the **Pack** strip. Its 13-pixel visible band has a 30-pixel tap target. Selection lasts for the session. On a 009 CYD, `pack 0` through `pack 6` also select finishes over serial. Check the numeric `pack` in `status` or `bench`.
+- In the game menu, tap the **Pack** strip. Its 13-pixel visible band has a 30-pixel tap target. Selection lasts for the session. On a 009 CYD, `pack 0` through `pack 7` also select finishes over serial. Check the numeric `pack` in `status` or `bench`.
 
-![All 45 materials, grouped by finish and surface](finishes/tiles.png)
+![All 54 materials, grouped by finish and surface](finishes/tiles.png)
 
 | Selection | Host flag | Districts in automatic mode |
 |---|---|---|
@@ -65,11 +65,11 @@ Use `build/native/Release/atlas_host.exe` with Visual Studio. The [compiler](../
 
 ## How it fits
 
-The compiler deduplicates patterns by key. Each 32 × 32 tile stores two four-bit light samples per byte. It derives 16 × 16, 8 × 8 and 4 × 4 levels from the full image using integer box averages. The levels occupy 512 + 128 + 32 + 8 = **680 bytes** per motif. The 24 motifs use **16,320 bytes** of read-only samples out of a 32 KiB tile budget. Colours, names, lookup tables and code are separate. The local Hybrid application image measured 497,568 bytes, including the rest of the engine.
+The compiler deduplicates patterns by key. Each 32 × 32 tile stores two four-bit light samples per byte. It derives 16 × 16, 8 × 8 and 4 × 4 levels from the full image using integer box averages. The levels occupy 512 + 128 + 32 + 8 = **680 bytes** per motif. The 33 motifs use **22,440 bytes** of read-only samples out of a 32 KiB tile budget. Colours, names, lookup tables and code are separate.
 
 The [renderer](../src/render.cpp) derives world coordinates from each projected face. Neighbouring cells keep the same grid when faces merge. The [sampler](../include/textures.h) estimates the footprint from forward depth, sampling tier, repeat distance and viewing angle. It blends adjacent resolutions and fades distant detail to the base shade. Textures affect colour only. Occlusion, outlines, gameplay and save bytes retain their existing meaning. Air, Dormant and Power stay under engine control.
 
-The [native tests](../tests/texture_test.cpp) check the sampler against a scalar calculation, wraparound, movement of the art clock, menu taps, cue colours, occlusion, camera rotation, geometry counts, pack overrides and unchanged checkpoint bytes. The Classic renderer also runs the two [pixel comparison suites](renderer-008.md). The existing strip workspace still measures 97,848 bytes on the Windows host.
+The [native tests](../tests/texture_test.cpp) check the sampler against a scalar calculation, wraparound, movement of the art clock, menu taps, cue colours, occlusion, camera rotation, geometry counts, pack overrides and unchanged checkpoint bytes. The Classic renderer also runs the two [pixel comparison suites](renderer-008.md). The current strip workspace measures 97,592 bytes on the Windows host.
 
 ### Cost and open checks
 

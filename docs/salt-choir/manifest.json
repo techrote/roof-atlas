@@ -7,8 +7,8 @@
     "z": "4.3",
     "yaw": "0",
     "pitch": "0.19",
-    "faces": "2827",
-    "segments": "510",
+    "faces": "2714",
+    "segments": "489",
     "divisor": "1",
     "contacts": "0",
     "title": "Eight steps to the lily pool",
@@ -32,7 +32,7 @@
       0.19,
       "--powered"
     ],
-    "sha256": "0e09ee74eebc79a0fb6d281b56af63c7804252b5cbbcb3cfe2991b8cc37276bb"
+    "sha256": "0aa20d0297098d0f23772aaf0c20fb12201c1204a6b45e74608c4d6d34d9475a"
   },
   {
     "file": "roots.png",
@@ -42,7 +42,7 @@
     "z": "19.5",
     "yaw": "0.27",
     "pitch": "0.03",
-    "faces": "2822",
+    "faces": "2709",
     "segments": "378",
     "divisor": "1",
     "contacts": "0",
@@ -66,7 +66,7 @@
       0.27,
       0.03
     ],
-    "sha256": "b0b6962a3fadd55ed672f97b3dfef9e5f669f618e232152eb6694ffc65859114"
+    "sha256": "8e3c548ef590207de9807cc06e1fa9a159202155eb78a0a8e48b8511ccb265c9"
   },
   {
     "file": "collapse.png",
@@ -76,8 +76,8 @@
     "z": "16",
     "yaw": "0.23",
     "pitch": "-0.01",
-    "faces": "2822",
-    "segments": "273",
+    "faces": "2709",
+    "segments": "272",
     "divisor": "1",
     "contacts": "0",
     "title": "Dry arcade beneath the greenhouse",
@@ -100,7 +100,7 @@
       0.23,
       -0.01
     ],
-    "sha256": "a12c5eee6fe215d7126d4eccb244911198ab9cd97ffbc005872024c9d12ab231"
+    "sha256": "388e7d17e33c134ca6f81cd83315ec8ac1902913db5ce42b50d37249d7396d17"
   },
   {
     "file": "orchids.png",
@@ -110,8 +110,8 @@
     "z": "15",
     "yaw": "0",
     "pitch": "0.19",
-    "faces": "2827",
-    "segments": "248",
+    "faces": "2714",
+    "segments": "229",
     "divisor": "1",
     "contacts": "0",
     "title": "The vaulted orchid aisle",
@@ -135,7 +135,7 @@
       0.19,
       "--powered"
     ],
-    "sha256": "23c13b905392e28efbdfa3aec2add4793f2baf43f59d81d974d8440b497fbf69"
+    "sha256": "ff4c877414c8b5d46399f512334c6d4183444cd0459abe7c7af7b30d9c45e43b"
   },
   {
     "file": "orchard.png",
@@ -145,8 +145,8 @@
     "z": "40",
     "yaw": "3.14",
     "pitch": "0.05",
-    "faces": "2827",
-    "segments": "503",
+    "faces": "2714",
+    "segments": "487",
     "divisor": "1",
     "contacts": "0",
     "title": "Looking back through the orchard",
@@ -170,7 +170,7 @@
       0.05,
       "--powered"
     ],
-    "sha256": "699b20a40a370a6e0dc1309c53d1aa55406082387fc5cde213202145c70603fe"
+    "sha256": "afc3bbda91e843def9e03e938206932088bd9570ad97a12f1e505b3979164497"
   },
   {
     "file": "figs.png",
@@ -180,8 +180,8 @@
     "z": "6.5",
     "yaw": "-0.7",
     "pitch": "0.16",
-    "faces": "2822",
-    "segments": "411",
+    "faces": "2709",
+    "segments": "292",
     "divisor": "1",
     "contacts": "0",
     "title": "Under the strangler figs",
@@ -204,7 +204,7 @@
       -0.7,
       0.16
     ],
-    "sha256": "cfb7c9553b1da5504128435d2d67aa21d37aec0cd631c29c58309fd2969c0bf7"
+    "sha256": "32a5d4f83d9da4e206fe58b9b7b24c74992ff830fa3509bcd25cbb2d88b390de"
   },
   {
     "file": "gills.png",
@@ -214,7 +214,7 @@
     "z": "10.5",
     "yaw": "1.57",
     "pitch": "0.04",
-    "faces": "2822",
+    "faces": "2709",
     "segments": "368",
     "divisor": "1",
     "contacts": "0",
@@ -238,7 +238,7 @@
       1.57,
       0.04
     ],
-    "sha256": "67d6431d451128f0dcf9571bcd6c025bd9f9fdbe2ebe4c9ef73cbc7051d6baf0"
+    "sha256": "39b280bf4d7ff26f148a37e4cc7382e26a6efb3d625b2ee162d73f9f147cbdfb"
   },
   {
     "file": "steps.png",
@@ -248,8 +248,8 @@
     "z": "9.5",
     "yaw": "0",
     "pitch": "0.22",
-    "faces": "2827",
-    "segments": "495",
+    "faces": "2714",
+    "segments": "391",
     "divisor": "1",
     "contacts": "0",
     "title": "New growth on the terraces",
@@ -273,7 +273,7 @@
       0.22,
       "--powered"
     ],
-    "sha256": "5746d6b37bf3a5d83b312dccddb08989c813fe8c8c242e2d14320d246bc7334f"
+    "sha256": "94dbd984a457fd0f25a328548c19b9352c5aeb37a140b06f5892cbee756f747e"
   },
   {
     "file": "sluice.png",
@@ -283,7 +283,7 @@
     "z": "21",
     "yaw": "0",
     "pitch": "0",
-    "faces": "2827",
+    "faces": "2714",
     "segments": "425",
     "divisor": "1",
     "contacts": "0",
@@ -308,7 +308,7 @@
       0,
       "--powered"
     ],
-    "sha256": "ec1315707d3ab3af7e6e3d698685cc0b29dd942da7e522f1c4004d42ac846793"
+    "sha256": "4755d583883e5d54cba8797678b82621b5df7ab55e13280d4a09f3845af83709"
   },
   {
     "file": "containment.png",

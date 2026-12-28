@@ -26,7 +26,7 @@ The three short films cut between real walking views and the action that changes
 
 ## Evaluate this build
 
-The [portable ZIP and experimental device packages](../evaluation/78426cb/) use [78426cb](https://github.com/techrote/roof-atlas/commit/78426cb633df3cd7f9d9b5a5d5344582eb976be6). Check [SHA-256 digests](../evaluation/78426cb/SHA256SUMS.txt) after downloading.
+The [portable ZIP and experimental device packages](../evaluation/0686194/) use [0686194](https://github.com/techrote/roof-atlas/commit/06861941b5bc5632587c7bc4ae096f574cc0b6e7). Check [SHA-256 digests](../evaluation/0686194/SHA256SUMS.txt) after downloading.
 
 ### Scene construction
 

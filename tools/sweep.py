@@ -44,23 +44,24 @@ class Board:
 
     def request(self,cmd,kind='OK'):
         self.serial.write((cmd+'\n').encode('ascii'))
-        deadline=time.monotonic()+(90 if cmd=='bench' else 6)
+        timed=cmd=='bench' or cmd.startswith('motion ')
+        deadline=time.monotonic()+(90 if timed else 6)
         cancelling=False
         while time.monotonic()<deadline:
-            if cmd=='bench' and self.stop.is_set() and not cancelling:
+            if timed and self.stop.is_set() and not cancelling:
                 self.serial.write(b'cancel\n')
                 cancelling=True
                 deadline=min(deadline,time.monotonic()+6)
             line=self.serial.readline().decode('ascii',errors='replace').strip()
             if not line:continue
             if line.startswith('ERR'):raise RuntimeError('Board rejected '+cmd)
-            if cmd=='bench' and line.startswith('BENCH CANCELLED'):
+            if timed and line.startswith('BENCH CANCELLED'):
                 raise RuntimeError('BENCH CANCELLED')
             if line=='OK' and kind=='OK':return None
             if line.startswith('{'):
                 record=json.loads(line)
                 if record.get('type')==kind:return record
-        if cmd=='bench' and not cancelling:self.serial.write(b'cancel\n')
+        if timed and not cancelling:self.serial.write(b'cancel\n')
         raise TimeoutError(cmd)
 
     def status(self):

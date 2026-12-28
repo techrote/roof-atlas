@@ -1,6 +1,7 @@
 // Classic CYD board adapter. Pinout and touch calibration follow CYD-WANDERER
 // b46048e, platform/esp32/board.hpp. Third-party credits in docs/notices.
 #include "atlas.h"
+#include "city_motion.h"
 #include "preview.h"
 #include "textures.h"
 #include <Arduino.h>
@@ -154,6 +155,7 @@ int count;
 bool fenced;
 uint32_t lastRead;
 uint32_t oldestSample, inputAge[256], batches;
+uint32_t profileGap;
 uint32_t age95() {
   uint32_t rank=batches-batches/20u;
   for(int i=0;i<255;++i) {
@@ -168,6 +170,7 @@ void acquire() {
   const uint32_t now=micros(), elapsed=now-lastRead;
   if (!touchReady || elapsed<4500) return;
   if (elapsed>maxTouchGapUs) maxTouchGapUs=elapsed;
+  if (elapsed>profileGap) profileGap=elapsed;
   lastRead=now;
   Contact point=last;
   point.atUs=now;
@@ -219,8 +222,13 @@ void strip(void*, int, int rows, const uint16_t* p) {
     remain-=n;
   }
 }
+bool sampleDuringDraw() {
+  acquire();
+  return count && !fenced;
+}
 void present() {
   const uint32_t start=micros();
+  app->service=sampleDuringDraw;
   if (landscape!=app->landscape) {
     landscape=app->landscape;
     lcd.setRotation(landscape?5:4);
@@ -242,28 +250,74 @@ struct Benchmark {
   uint32_t time[70]{}, worst=0;
   int frame=0;
   uint32_t drops=0, overflow=0;
-  void start() {
+  int probe=-1;
+  struct Part {
+    atlas::HandheldTiming total;
+    uint32_t gap;
+    int divisor;
+    void record(const atlas::App& a) {
+      const auto& t=a.timing;
+      total.setup+=t.setup; total.faces+=t.faces; total.sky+=t.sky;
+      total.lines+=t.lines; total.glow+=t.glow; total.submit+=t.submit;
+      gap=profileGap;
+      if (!divisor) divisor=a.stats.divisor;
+      else if (divisor!=a.stats.divisor) divisor=-1;
+    }
+    void report() const {
+      Serial.printf("{\"div\":%d,\"gap_us\":%u,\"timing_us\":[%u,%u,%u,%u,%u,%u]}",
+                    divisor,gap,total.setup,total.faces,total.sky,total.lines,total.glow,total.submit);
+    }
+  } parts[2]{};
+  uint32_t lowHeap=0;
+  void start(int choice=-1) {
     auto* test=new(std::nothrow) atlas::App;
     if (!test) { Serial.println("ERR memory"); return; }
+    probe=choice;
+    if (probe>=0) {
+      test->init(atlas::Hybrid);
+      test->pack=1;
+      test->handheld=(probe&1)!=0;
+      if (!atlas::motionStart(*test,probe/2)) {
+        delete test;
+        Serial.println("ERR route");
+        return;
+      }
+      parts[0]=parts[1]=Part{};
+      lowHeap=UINT32_MAX;
+    } else {
+      test->init(app->style, app->world.seed);
+      test->quality=app->quality;
+      test->pack=app->pack;
+      test->landscape=app->landscape;
+      if (app->world.area) test->world.jump(app->world.area);
+    }
     fence();
-    test->init(app->style, app->world.seed);
-    test->quality=app->quality;
-    test->pack=app->pack;
-    test->landscape=app->landscape;
-    if (app->world.area) test->world.jump(app->world.area);
     test->world.geometry=app->world.geometry+1;
     player=app;
     app=test;
     drops=inputDrops;
     overflow=0;
-    frame=0;
+    frame=probe>=0?-1:0;
     worst=0;
     Serial.println("BENCH START");
     Serial.flush();
   }
   void end(bool complete) {
     if (!player) return;
-    if (complete) {
+    if (complete && probe>=0) {
+      const auto& w=app->world;
+      Serial.printf("{\"type\":\"motion\",\"route\":%d,\"fast\":%d,\"frames\":24,\"ticks\":%u,"
+                    "\"contacts\":%u,\"dropped\":%u,\"input_drops\":%u,\"overflows\":%u,"
+                    "\"min_heap\":%u,\"end\":[%d,%d,%d,%d],\"parts\":[",
+                    probe/2,probe&1,w.tick,unsigned(w.contacts),app->stats.dropped,
+                    inputDrops-drops,overflow,lowHeap,int(w.x*100),int(w.feet*100),int(w.z*100),int(w.yaw*100));
+      parts[0].report();
+      Serial.print(',');
+      parts[1].report();
+      Serial.print("],\"render_us\":[");
+      for(int i=0;i<24;++i) Serial.printf("%s%u",i?",":"",time[i]);
+      Serial.println("]}");
+    } else if (complete) {
       uint32_t sum=0;
       for (auto t:time) sum+=t;
       Serial.printf("{\"type\":\"benchmark\",\"edition\":9,\"pack\":%u,\"seed\":%u,\"overflows\":%u,"
@@ -282,6 +336,24 @@ struct Benchmark {
     lastUs=micros();
   }
   void run() {
+    if (probe>=0) {
+      if (frame<0) {
+        present(); // Rebuild the mesh once before timing either path.
+        ++frame;
+        return;
+      }
+      if (!(frame%12)) profileGap=0;
+      atlas::motionFrame(*app,probe/2,frame);
+      present();
+      overflow+=app->stats.overflow;
+      parts[frame/12].record(*app);
+      const uint32_t heap=ESP.getFreeHeap();
+      if (heap<lowHeap) lowHeap=heap;
+      time[frame++]=lastRenderUs;
+      if (last.down || count || !digitalRead(0)) end(false);
+      else if (frame==24) end(true);
+      return;
+    }
     atlas::Input input;
     if (frame>=8 && frame<22) input.drive=1;
     else if (frame>=22 && frame<31) input.turn=.72f;
@@ -307,7 +379,7 @@ void status() {
   auto& w=app->world;
   auto& s=app->stats;
   Serial.printf("{\"type\":\"status\",\"build\":\"%s\",\"edition\":9,\"pack\":%u,\"seed\":%u,\"overlay\":%d,"
-                "\"city\":%d,\"pumps\":%d,\"logs\":%u,\"level\":%d,"
+                "\"handheld\":%d,\"idle_yields\":%u,\"city\":%d,\"pumps\":%d,\"logs\":%u,\"level\":%d,"
                 "\"x100\":%d,\"z100\":%d,\"yaw100\":%d,\"feet100\":%d,\"climbing\":%d,"
                 "\"preview\":%d,\"roof\":%d,\"can_conduct\":%d,\"largest_8bit\":%u,"
                 "\"moons\":%d,\"aligned\":%d,\"area\":%u,\"style\":%u,\"quality\":%u,"
@@ -318,7 +390,7 @@ void status() {
                 "\"workspace\":%u,\"nvs\":%d,\"restored\":%d,\"pending\":%d,"
                 "\"writes\":%u,\"save_errors\":%u,\"batches\":%u,\"input_p95_ms\":%u}\n",
                 identity,unsigned(app->pack),w.seed,app->menu||app->map||app->journal,
-                w.city,w.cityPower,unsigned(w.cityNotes),int(w.feet),
+                app->handheld,app->idleYields,w.city,w.cityPower,unsigned(w.cityNotes),int(w.feet),
                 int(w.x*100),int(w.z*100),int(w.yaw*100),int(w.feet*100),w.climbing,
                 visit.stage,!w.city&&w.feet==9,w.nearby()==atlas::Conduct&&w.harmonies()==atlas::Areas,
                 heap_caps_get_largest_free_block(MALLOC_CAP_8BIT|MALLOC_CAP_INTERNAL),w.harmonies(),w.finale,
@@ -342,6 +414,13 @@ void command(const char* cmd) {
   }
   const size_t n=std::strlen(cmd);
   const int arg=n?cmd[n-1]-'0':-1;
+  if (n==8 && !strncmp(cmd,"motion ",7) && arg>=0 && arg<=5) {
+    if (visit.player || journal.pending || app->world.climbing || app->held ||
+        last.down || count || app->menu || app->journal || app->map || app->paused)
+      Serial.println("ERR finish interaction");
+    else bench.start(arg);
+    return;
+  }
   if (!strcmp(cmd,"tideworks")||(!strcmp(cmd,"return")&&app->world.city)) {
     if(journal.pending||(!strcmp(cmd,"tideworks")&&(visit.player||app->world.city))||!app->world.cityTrip()){
       Serial.println("ERR trip unavailable");return;

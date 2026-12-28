@@ -7,6 +7,13 @@
 #include <cmath>
 #include <cstring>
 #include <new>
+#if defined(ATLAS_HANDHELD)
+#if defined(ARDUINO)
+#include <esp32-hal.h>
+#else
+#include <chrono>
+#endif
+#endif
 
 namespace atlas {
 namespace {
@@ -29,7 +36,23 @@ struct Memory {
   const World* owner=nullptr;
   uint32_t version=0; int faceCount=0;
   bool complete=false;
+#if defined(ATLAS_HANDHELD)
+  Vec previous{};
+  float yaw=0,pitch=0;
+  int width=0,divisor=0;
+  bool resident=false;
+#endif
 };
+#if defined(ATLAS_HANDHELD)
+uint32_t clockUs(){
+#if defined(ARDUINO)
+  return micros();
+#else
+  using namespace std::chrono;
+  return uint32_t(duration_cast<microseconds>(steady_clock::now().time_since_epoch()).count());
+#endif
+}
+#endif
 Memory* mem=nullptr;
 constexpr int cap(int n,int a,int b){return n<a?a:n>b?b:n;}
 constexpr uint16_t rgb(int r,int g,int b){return uint16_t((cap(r,0,255)>>3)<<11|(cap(g,0,255)>>2)<<5|(cap(b,0,255)>>3));}
@@ -53,6 +76,13 @@ struct Renderer {
   float f,cx,cy,sh,ch,sp,cp;
   Ink hot,cool;
   Vec eye;
+#if defined(ATLAS_HANDHELD)
+  const bool fast=a.handheld && w.city;
+  uint8_t* bins=nullptr;
+  int stride=0;
+  bool cached=false,pending=false,yielded=false;
+  void service(){if(fast && a.service)pending|=a.service();}
+#endif
   Renderer(App& app,int d):a(app),w(a.world),m(*mem),div(d),width((a.width()+d-1)/d),height((a.height()+d-1)/d){
     f=183.f/d;cx=width*.5f;cy=height*.5f;
     eye={w.x,w.feet+1.43f,w.z};
@@ -130,6 +160,9 @@ struct Renderer {
   }
   void mesh(){
     if(m.owner==&w&&m.version==w.geometry&&m.complete)return;
+#if defined(ATLAS_HANDHELD)
+    m.resident=false;
+#endif
     m.faceCount=0;m.owner=&w;m.version=w.geometry;m.complete=true;
     layers<0>();
     if(m.complete)layers<1>();
@@ -185,7 +218,11 @@ struct Renderer {
   }
   // Specialize the surface treatment before scan conversion. The classic
   // inner loop needs neither a branch per pixel nor any sampler registers.
+#if defined(ATLAS_HANDHELD)
+  template<bool textured,bool depthOnly=false>
+#else
   template<bool textured>
+#endif
   void face(Face& g,int band,int step,const skin::MaterialDef* def){
     int axis=g.planeAxis>>6,plane=g.planeAxis&63,u=(axis+1)%3,v=(axis+2)%3;
     const float origin[]={eye.x,eye.y,eye.z};
@@ -201,6 +238,21 @@ struct Renderer {
       p[u]=float(g.u+((i==1||i==2)?g.w:0));p[v]=float(g.v+(i>=2?g.h:0));
       b[i]=camera({p[0],p[1],p[2]});
     }
+#if defined(ATLAS_HANDHELD)
+    if constexpr(depthOnly){
+      if(!band){
+        // Whole polygon outside one plane. A one-sample margin keeps
+        // near-plane clipping and projected boundary ties conservative.
+        int outside=31;
+        for(auto s:b){
+          float X=f*s.x,Y=f*s.y,rx=(cx+1)*s.q,ry=(cy+1)*s.q;
+          outside&=(s.q<Near?1:0)|(X<-rx?2:0)|(X>rx?4:0)|(Y<-ry?8:0)|(Y>ry?16:0);
+          if(!outside)break;
+        }
+        if(outside)return;
+      }
+    }
+#endif
     for(int i=0;i<4;i++){
       Point A=b[i],B=b[(i+1)&3];
       if(A.q>=Near)poly[n++]=project(A);
@@ -219,6 +271,15 @@ struct Renderer {
       int lo=std::max(0,int(std::ceil(top))),hi=std::min(height,int(std::ceil(bottom)));
       if(lo>=hi)return;
       g.bands=uint8_t(((lo-2)/step)*16+(hi+1)/step);
+#if defined(ATLAS_HANDHELD)
+      if constexpr(depthOnly){
+        if(bins){
+          const int id=int(&g-m.faces);
+          for(int row=(lo-2)/step;row<=(hi+1)/step && row*step<height;row++)
+            bins[row*stride+(id>>3)]|=uint8_t(1u<<(id&7));
+        }
+      }
+#endif
       if(g.bands>=16)return;
     }
     int y0=std::max(first,int(std::ceil(top))),y1=std::min(end,int(std::ceil(bottom)));
@@ -257,6 +318,19 @@ struct Renderer {
       float grad=(qr-ql)/(right-left);
       int dq=int(grad*256),q=int((ql+grad*(xl-left))*256);
       int j=(y-first)*width+xl;
+#if defined(ATLAS_HANDHELD)
+      if constexpr(depthOnly){
+        const uint16_t id=uint16_t(&g-m.faces);
+        const bool horizontal=y-top<1.f||bottom-y<=1.f;
+        for(int x=xl;x<xr;x++,j++,q+=dq){
+          const int z=q>>8;
+          if(z<=m.depth[j])continue;
+          m.depth[j]=uint16_t(z);
+          m.color[j]=uint16_t(id|((horizontal||x-left<lt||right-x<=rt)?0x8000:0));
+        }
+        continue;
+      }
+#endif
       const float up=(cy-y-.5f)*invF,forward=cp-up*sp;
       const float originU=axis==0?eye.z:eye.x,originV=axis==1?eye.z:eye.y;
       const float rayU=(axis==0?ch:sh)*forward;
@@ -313,6 +387,117 @@ struct Renderer {
       }
     }
   }
+#if defined(ATLAS_HANDHELD)
+  // Store one visibility bit per strip and face in the object representation
+  // of unused face slots. A larger future mesh falls back to the band scan.
+  // A stationary view may retain only depth winners. Art, texture selection
+  // and style do not affect opaque voxel depth. Mesh rebuild invalidates it.
+  void prepare(int step){
+    stride=(m.faceCount+7)/8;
+    const size_t used=m.faceCount*sizeof(Face),bytes=stride*((height+step-1)/step);
+    if(!fast||!m.complete||!stride||used+bytes>sizeof m.faces){m.resident=false;return;}
+    bins=reinterpret_cast<uint8_t*>(&m.faces)+used;
+    cached=m.resident && m.previous.x==eye.x && m.previous.y==eye.y && m.previous.z==eye.z
+      && m.yaw==w.yaw && m.pitch==w.pitch && m.width==width && m.divisor==div;
+    m.previous=eye;m.yaw=w.yaw;m.pitch=w.pitch;m.width=width;m.divisor=div;
+    if(!cached)std::memset(bins,0,bytes);
+    m.resident=true;
+  }
+  void visibility(int band,int step){
+    if(!bins||(!band&&!cached)){
+      for(int i=0;i<m.faceCount;i++){
+        if(!(i&127))service();
+        auto& g=m.faces[i];
+        if(!band||((g.bands>>4)<=band && (g.bands&15)>=band))
+          face<false,true>(g,band,step,nullptr);
+      }
+    }else{
+      const uint8_t* mask=bins+band*stride;
+      // Ascending IDs preserve the original tie breaker at equal depths.
+      for(int j=0;j<stride;j++){
+        if(!(j&15))service();
+        unsigned bits=mask[j];
+        for(int i=8*j;bits;i++,bits>>=1)
+          if(bits&1)face<false,true>(m.faces[i],band+1,step,nullptr);
+      }
+    }
+  }
+  // The depth pass borrows the colour strip for a face ID and an edge bit.
+  // Shade contiguous runs of the nearest surface once. A shared depth in a
+  // span means the same reciprocal and mip footprint for every such sample.
+  void shade(int band){
+    uint8_t* winners=bins&&!cached?bins+band*stride:nullptr;
+    if(winners)std::memset(winners,0,stride);
+    const float invF=1.f/f,origin[]={eye.x,eye.y,eye.z};
+    for(int y=first;y<end;y++){
+      const float up=(cy-y-.5f)*invF,forward=cp-up*sp;
+      int x=0,j=(y-first)*width;
+      while(x<width){
+        if(!m.depth[j]){x++;j++;continue;}
+        const int id=m.color[j]&0x7fff;
+        if(winners)winners[id>>3]|=uint8_t(1u<<(id&7));
+        const Face& g=m.faces[id];
+        const int axis=g.planeAxis>>6,mat=g.mat&15;
+        const bool signal=mat==Power||mat==Dormant,neon=a.style==Neon&&!signal;
+        const bool outline=a.style!=Stone&&(signal||mat==Path);
+        const int energy=signal?190:84;
+        const uint16_t trim=outline?light(mat==Power||(mat==Path&&w.cityPower)?Aqua:Amber,energy):0;
+        const uint16_t* lut=m.lut[mat][axis];
+        const auto* def=surface(mat);
+        const float originU=axis==0?eye.z:eye.x,originV=axis==1?eye.z:eye.y;
+        const float rayU=(axis==0?ch:sh)*forward,rayV=axis==1?ch*forward:sp+up*cp;
+        const float stepU=(axis==0?-sh:ch)*invF,stepV=axis==1?-sh*invF:0;
+        const skin::Footprint coverage(invF,def?std::abs(origin[axis]-(g.planeAxis&63)):1.f,
+                                       def?def->repeat:1);
+        int lastZ=-1,level=0,d=0;
+        float distance=0;
+        do{
+          const int z=m.depth[j];
+          const bool edge=m.color[j]&0x8000;
+          uint16_t col;
+          if(neon){
+            col=lut[std::min(15,z>>7)];
+            if(edge)col=outline?trim:add(col,0x10a3);
+          }else{
+            if(z!=lastZ){
+              lastZ=z;distance=Scale/z;
+              d=(def?13:15)-int(distance*(signal?.32f:.39f));
+              if(def)level=skin::lod(coverage.at(distance));
+            }
+            col=lut[cap(d,0,15)];
+            if((def&&level<32)||(signal&&z>660*div)||(!def&&!signal)){
+              const float across=x+.5f-cx;
+              const int tu=int((originU+(rayU+stepU*across)*distance)*64);
+              const int tv=int((originV+(rayV+stepV*across)*distance)*64);
+              if(def){
+                const int relief=skin::biasAt(skin::tiles[def->tile],tu,tv,def->repeat,def->contrast,level);
+                col=lut[cap(d+relief,0,15)];
+              }else if(signal){
+                const int gx=tu&63,gy=tv&63;
+                const bool slot=mat==Power?gy>=29&&gy<35:(gy&15)<4;
+                if(gx<6||gx>=58||gy<7||gy>=57||slot)col=m.lut[Rib][axis][6];
+                else col=add(col,mat==Power?0x3248:0x61a0);
+              }else{
+                const unsigned hash=(unsigned(tu>>2)*2971u)^(unsigned(tv>>1)*863u);
+                const bool mortar=((tv&63)<2||((tu+(axis==1?0:((tv&64)>>1)))&63)<2);
+                col=lut[cap(d-int((hash>>3)&1u)-(((tu>>6)^(tv>>6))&1),0,15)];
+                if((g.mat&16)&&axis==1)col=uint16_t((col>>1)&0x7bef);
+                if(!edge&&mortar&&z>780)col=uint16_t(((col>>1)&0x7bef)+((col>>2)&0x39e7));
+                if(mat==Brass&&((tv&63)==5||(tv&63)==58))col=add(col,0x3141);
+                if(mat==Rock&&((hash&7u)==0))col=add(col,0x0821);
+              }
+            }
+            if(def&&(g.mat&16)&&axis==1)col=uint16_t((col>>1)&0x7bef);
+            if(edge)col=outline?add(col,trim):uint16_t(((col>>1)&0x7bef)+((col>>2)&0x39e7));
+          }
+          m.color[j]=col;
+          if(edge&&outline)m.glow[j]=uint8_t(energy);
+          ++x;++j;
+        }while(x<width && m.depth[j] && (m.color[j]&0x7fff)==id);
+      }
+    }
+  }
+#endif
   // Convex steel plates use the same near plane, reciprocal depth and
   // scanline convention as the voxel faces, including the bloom guard rows.
   // The facets are flat shaded. Their seams follow the actual arch profile.
@@ -427,6 +612,41 @@ struct Renderer {
     // diffuse fringe without a full extra copy of the framebuffer.
     uint16_t fringe[64];
     for(int i=0;i<64;i++)fringe[i]=light(cool,i*3);
+#if defined(ATLAS_HANDHELD)
+    if(fast){
+      // Most industrial walls are dark. Test a 16-column chunk at a
+      // time and run the original kernel only near nonzero sources.
+      uint32_t rows[36]{}; // 32 rows plus two implicit black rows per side
+      const int h=end-first;
+      for(int y=0;y<h;y++){
+        const uint8_t* p=m.glow+width*y;
+        for(int x=0;x<width;x+=16){
+          uint32_t bits=1;
+          if(x+16<=width){
+            uint32_t words[4];
+            std::memcpy(words,p+x,sizeof words);
+            bits=words[0]|words[1]|words[2]|words[3];
+          }
+          if(bits)rows[y+2]|=1u<<(x/16);
+        }
+      }
+      for(int y=0;y<h;y++){
+        const uint32_t current=rows[y+2];
+        unsigned active=rows[y]|rows[y+1]|current|(current<<1)|(current>>1)|rows[y+3]|rows[y+4];
+        for(int base=0;active && base<width;base+=16,active>>=1){
+          if(!(active&1))continue;
+          const int last=std::min(base+16,width-2);
+          for(int x=std::max(base,2);x<last;x++){
+            const int i=y*width+x;
+            int k=m.glow[i-1]+m.glow[i+1]+(y?m.glow[i-width]:0)+(y+1<h?m.glow[i+width]:0);
+            k+=(m.glow[i-2]+m.glow[i+2]+(y>1?m.glow[i-width*2]:0)+(y+2<h?m.glow[i+width*2]:0))/2;
+            if(k>=32)m.color[i]=add(m.color[i],fringe[k>>5]);
+          }
+        }
+      }
+      return;
+    }
+#endif
     for(int y=first;y<end;y++)for(int x=2;x<width-2;x++){
       int i=(y-first)*width+x;
       int k=m.glow[i-1]+m.glow[i+1]+(y>first?m.glow[i-width]:0)+(y+1<end?m.glow[i+width]:0);
@@ -435,6 +655,13 @@ struct Renderer {
     }
   }
   void draw(Sink sink,void* context){
+#if defined(ATLAS_HANDHELD)
+    uint32_t stamp=clockUs();
+    auto elapsed=[&](uint32_t& phase){
+      const uint32_t now=clockUs();
+      phase+=now-stamp;stamp=now;
+    };
+#endif
     a.stats.overflow=0;
     mesh();palette();
     const uint32_t saved=w.tick;w.tick=a.artTime;
@@ -443,11 +670,29 @@ struct Renderer {
     a.stats.faces=m.faceCount;a.stats.segments=count;
     // Strips overlap for bloom, and the 3x tier crops the last repeated sample.
     int step=div==3?24:div==2?28:24;
+#if defined(ATLAS_HANDHELD)
+    prepare(step);
+    elapsed(a.timing.setup);
+#endif
     for(int base=0,band=0;base<height;base+=step,++band){
       first=std::max(0,base-2);end=std::min(height,base+step+2);
       int size=width*(end-first);
       if(!w.city)std::fill_n(m.color,size,a.style==Neon?rgb(8,6,24):rgb(23,35,51));
       std::fill_n(m.depth,size,uint16_t(0));std::fill_n(m.glow,size,uint8_t(0));
+#if defined(ATLAS_HANDHELD)
+      if(fast){
+        visibility(band,step);
+        service();
+        // The panel already contains this view. At a strip boundary let a
+        // new touch interrupt only the repeated native animation refresh.
+        // Never abandon a moving view, first draw or manual quality level.
+        if(cached && pending && div==1 && a.quality==Auto){
+          yielded=true;
+          return;
+        }
+        shade(band);
+      }else
+#endif
       for(int i=0;i<m.faceCount;i++){
         Face& g=m.faces[i];
         if(band && ((g.bands>>4)>band || (g.bands&15)<band))continue;
@@ -456,10 +701,24 @@ struct Renderer {
       }
       if(w.city){
         arch(16,20,21);arch(16,26,27);
+#if defined(ATLAS_HANDHELD)
+        service();
+        elapsed(a.timing.faces);
+#endif
         backdrop();
       }
+#if defined(ATLAS_HANDHELD)
+      if(w.city)elapsed(a.timing.sky);
+      else elapsed(a.timing.faces);
+#endif
       for(int i=0;i<count;i++)segment(m.lines[i]);
+#if defined(ATLAS_HANDHELD)
+      elapsed(a.timing.lines);
+#endif
       bloom();
+#if defined(ATLAS_HANDHELD)
+      elapsed(a.timing.glow);
+#endif
       const int W=a.width(),last=std::min(a.height(),(base+step)*div);
       for(int y=base*div;y<last;y+=8){
         const int rows=std::min(8,last-y);
@@ -468,11 +727,24 @@ struct Renderer {
           uint16_t* dst=m.out+k*W;
           if(div==1)std::memcpy(dst,src,W*2);
           else if(k&&((y+k)%div))std::memcpy(dst,dst-W,W*2);
+#if defined(ATLAS_HANDHELD)
+          else if(fast && div==2){
+            for(int x=0;x<W;x+=2)dst[x]=dst[x+1]=src[x>>1];
+          }
+          else if(fast && div==3){
+            int x=0;
+            for(;x+2<W;x+=3)dst[x]=dst[x+1]=dst[x+2]=*src++;
+            for(;x<W;x++)dst[x]=*src;
+          }
+#endif
           else for(int x=0;x<W;x++)dst[x]=src[x/div];
         }
         a.overlay(y,rows,m.out);
         sink(context,y,rows,m.out);
       }
+#if defined(ATLAS_HANDHELD)
+      elapsed(a.timing.submit);
+#endif
     }
   }
 };
@@ -480,13 +752,23 @@ struct Renderer {
 bool initRenderer(){if(!mem)mem=new(std::nothrow) Memory;return mem!=nullptr;}
 size_t rendererBytes(){return sizeof(Memory);}
 void App::render(Sink sink,void* context){
+#if defined(ATLAS_HANDHELD)
+  timing={};
+#endif
   if(!sink||!initRenderer())return;
   if(menu||map||journal){
+#if defined(ATLAS_HANDHELD)
+    mem->resident=false;
+    const uint32_t start=clockUs();
+#endif
     stats.faces=stats.segments=stats.overflow=0;
     for(int y=0;y<height();y+=8){
       overlay(y,8,mem->out);
       sink(context,y,8,mem->out);
     }
+#if defined(ATLAS_HANDHELD)
+    timing.submit=clockUs()-start;
+#endif
     stats.frames++;
     return;
   }
@@ -494,6 +776,10 @@ void App::render(Sink sink,void* context){
     (turnIdle<90?3:idle<220||held?2:1);
   stats.divisor=d;
   Renderer r(*this,d);
-  r.draw(sink,context);stats.frames++;
+  r.draw(sink,context);
+#if defined(ATLAS_HANDHELD)
+  if(r.yielded){++idleYields;return;}
+#endif
+  stats.frames++;
 }
 }

@@ -37,15 +37,15 @@ def main():
         if not args.original:
             support.append("include/preview.h")
             extra.append("-DPROBE_ORRERY")
-        # 009 needs these headers even when the active renderer is Classic.
-        # Never replace the archived world or app with their newer versions.
-        for rel in ("textures.h", "generated/tiles.h", "tideworks.h", "skyline.h", "cityart.h",
-                    "ship.h", "grow.h", "annex.h", "well.h", "choir.h", "canopy.h", "roots.h", "salvage.h"):
-            if not (ROOT/"include"/rel).exists():
+        # Snapshot the transitive renderer headers too. The archived
+        # world and API below still come from --base for --original.
+        for source in (ROOT / "include").rglob("*.h"):
+            rel = source.relative_to(ROOT / "include")
+            if rel.as_posix() in ("atlas.h", "preview.h"):
                 continue
             dest = temp / rel
-            dest.parent.mkdir(exist_ok=True)
-            dest.write_bytes((ROOT / "include" / rel).read_bytes())
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(source.read_bytes())
         for rel in support:
             content = (subprocess.check_output(["git", "show", args.base + ":" + rel], cwd=ROOT)
                        if args.original else (ROOT / rel).read_bytes())

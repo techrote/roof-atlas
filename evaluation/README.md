@@ -2,7 +2,7 @@
 
 ## Handheld · Grow Ladder
 
-**Measured on COM19** · [7e565d0 Hybrid](7e565d0/roof-atlas-cyd-010-dev-hybrid.zip) · [SHA-256](7e565d0/SHA256SUMS.txt) · [Side-by-side timings](../docs/salt-choir/lighting.md). The next version below has passed host and package checks. COM19 qualification is pending.
+**Measured on COM19** · [7e565d0 Hybrid](7e565d0/roof-atlas-cyd-010-dev-hybrid.zip) · [SHA-256](7e565d0/SHA256SUMS.txt) · [Side-by-side timings](../docs/salt-choir/lighting.md). **fc018d9 is a comparison build.** It improved entry but slowed down in four frames of the dense walk.
 
 [Parallel lighting and strip lookahead](https://github.com/techrote/roof-atlas/commit/fc018d9287a545ba626bcc2ff4276fc14860194f) for classic 4 MiB ESP32-2432S028R. Choose an experimental ZIP by starting renderer. Each includes all three styles, the application, a full image, source revision, installation guide and checksums.
 

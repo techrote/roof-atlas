@@ -46,6 +46,7 @@ def walkthrough(page, url):
     expedition()
     original = saves()
     for edition in ('009', '010'):
+        assert original[f'roof-atlas.{edition}.last'] == '93'
         assert bytes(json.loads(original[f'roof-atlas.{edition}.93'])) == legacy_checkpoint()
     ship = 'roof-atlas.010.93.ship'
     assert ship not in original
@@ -74,7 +75,7 @@ def walkthrough(page, url):
     assert picture() != lit
     mist.check()
     assert picture() == lit
-    for width in (360, 1200):
+    for width in (320, 820, 1200):
         page.set_viewport_size({'width': width, 'height': 900})
         page.wait_for_function("""() => {
           const c = document.querySelector('canvas'), r = c.getBoundingClientRect();
@@ -109,8 +110,12 @@ def walkthrough(page, url):
     expedition()
     assert picture() == held and saves() == expected
 
-    # Load the deep link as a new document. Only the machinery persists.
+    # Exercise same-document hash navigation and a cold deep link.
+    # Both board at the entrance with the orchard already running.
     page.goto(url + '#salt-choir')
+    page.wait_for_function("document.querySelector('#title').textContent === 'Grow Ladder'",
+                           polling=25)
+    assert 'Deck 2' in text('#areaNo') and text('#watches .done') == 'Orchard shutters · Open'
     page.reload()
     ready()
     assert text('#title') == 'Grow Ladder' and 'Deck 2' in text('#areaNo')

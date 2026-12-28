@@ -1,0 +1,42 @@
+# Salt Choir · Three wings aboard the ship
+
+[Chapter guide](../salt-choir.md) · [Capture manifest](manifest.json)
+
+These 320 × 240 stills come from the native C++ renderer. Each camera stands on a walkable deck at normal eye height. The left column shows the machinery at rest and the right column shows it running. The opening view of each wing uses the powered state.
+
+## Grow Ladder · Terraces
+
+| Eight steps to the lily pool | In this wing |
+|---|---|
+| ![Eight steps to the lily pool](cascade.png) | The root valve feeds the upper four steps of the cascade. It also lifts the shutter behind the hanging fruit, opening a passage to the Instrument Wells. |
+
+| At rest | Running |
+|---|---|
+| ![Valve among the mushroom beds](roots.png)<br>Valve among the mushroom beds | ![The vaulted orchid aisle](orchids.png)<br>The vaulted orchid aisle |
+| ![Dry arcade beneath the greenhouse](collapse.png)<br>Dry arcade beneath the greenhouse | ![Looking back through the orchard](orchard.png)<br>Looking back through the orchard |
+
+## Greenglass Annex · Containment Decks
+
+| Across the dock from the high crossing | In this wing |
+|---|---|
+| ![Across the dock from the high crossing](containment.png) | The dry dock runs beneath the containment window. Equalise the pressure on the work floor to start the impeller and open the central service door. |
+
+| At rest | Running |
+|---|---|
+| ![Pressure sphere in its cradle](sphere.png)<br>Pressure sphere in its cradle | ![Three receivers under pressure](receivers.png)<br>Three receivers under pressure |
+| ![Sample bench in the rear laboratory](bench.png)<br>Sample bench in the rear laboratory | ![Back along the inspection walk](catwalk.png)<br>Back along the inspection walk |
+
+## R&D · Instrument Wells
+
+| Looking south from the upper gantry | In this wing |
+|---|---|
+| ![Looking south from the upper gantry](spindle.png) | The spindle hangs between two banks of instruments. Start the test from the floor to turn the vanes and extend a bridge between the sampling piers. |
+
+| At rest | Running |
+|---|---|
+| ![The prototype at rest](vanes.png)<br>The prototype at rest | ![Through the interferometer slit](slit.png)<br>Through the interferometer slit |
+| ![Ignition wheel at the bronze clamps](clamps.png)<br>Ignition wheel at the bronze clamps | ![Crossing the extended bridge](bridge.png)<br>Crossing the extended bridge |
+
+## Reproduce these views
+
+Build [the native host](../building.md), install Pillow and run `python tools/choir_gallery.py build/atlas_host` from the repository root. Adjust the executable path for your build. All views use Hybrid, native sampling, Auto materials and Auto effects at tick 100. The manifest lists the camera coordinates, host arguments and PNG checksum for each frame.

@@ -39,7 +39,8 @@ def main():
             extra.append("-DPROBE_ORRERY")
         # 009 needs these headers even when the active renderer is Classic.
         # Never replace the archived world or app with their newer versions.
-        for rel in ("textures.h", "generated/tiles.h", "tideworks.h", "skyline.h", "cityart.h"):
+        for rel in ("textures.h", "generated/tiles.h", "tideworks.h", "skyline.h", "cityart.h",
+                    "ship.h", "grow.h", "annex.h", "well.h", "choir.h"):
             if not (ROOT/"include"/rel).exists():
                 continue
             dest = temp / rel
@@ -57,6 +58,12 @@ def main():
             if rel.endswith("atlas.h") and b"bool city=" not in content:
                 content = content.replace(b"struct World {",b"struct World { bool city=false,cityPower=false;"
                                           b"int extent(int a)const{return a==1?12:32;}")
+            if rel.endswith("atlas.h") and b"shipActive()" not in content:
+                # Keep all new machinery inaccessible in the archived app.
+                content = content.replace(b"Archive, Blocked };", b"Archive, Blocked, Lift, Conduct, Hatch };")
+                content = content.replace(b"struct App {", b"struct App { uint8_t fx=0,fxMask=0;")
+                content = content.replace(b"struct World {", b"struct World { uint8_t wing=0,systems=0;"
+                                          b"bool shipActive()const{return false;}")
             (temp / Path(rel).name).write_bytes(content)
         exe = [temp / (name + ".exe") for name in ("baseline", "candidate")]
         raw = [temp / (name + ".rgb565") for name in ("baseline", "candidate")]

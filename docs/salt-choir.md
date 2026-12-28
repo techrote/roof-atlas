@@ -11,3 +11,25 @@ Board the ship from Tideworks. Walk north along Flood Street and use the middle 
 The three systems persist separately per seed. The expedition record remains 128 bytes. Position on the ship, map fog, power and logs in Tideworks last only for this visit or session. Reopening restores the expedition checkpoint. In the browser, 010 reads prior saves and writes only its own keys. On the CYD the watch record is separate from the existing two-slot expedition journal.
 
 Build the standalone evaluator using an activated Emscripten SDK and `python tools/build_web.py`. Open `dist/web/index.html#salt-choir`. See the [board guide](CYD-010.md) for installation and recovery. Firmware is experimental.
+
+## Watch the district
+
+[Grow Ladder](salt-choir/grow-ladder.mp4) · [Greenglass Annex](salt-choir/greenglass.mp4) · [Instrument Wells](salt-choir/instrument-wells.mp4) · [15 stills and camera settings](salt-choir/README.md)
+
+The three short films cut between real walking views and the action that changes each wing. The [continuous walk](salt-choir/walk.mp4) follows a single player for 27,732 simulation ticks with 14 lift rides and eight crossings. It starts on Flood Street and ends at the original expedition. Travel plays at 8× and turns and lifts at 4×, with short holds at interactions. These are native renders. None is a camera recording of a CYD.
+
+## Evaluate this build
+
+The [portable ZIP and experimental device packages](../evaluation/edd0c05/) use [edd0c05](https://github.com/techrote/roof-atlas/commit/edd0c055be3513284e9326aeb4f32ffcd3120c65). Check [SHA-256 digests](../evaluation/edd0c05/SHA256SUMS.txt) after downloading. The compiler and browser checks run separately. One early branch build encountered an Xtensa optimizer error in a railing and a missing header in the archived comparison harness. The carriage offset uses a signed magnitude now. The archive harness supplies the inactive chapter fields without substituting the legacy world.
+
+### Scene construction
+
+Each section reuses one packed 32 × 20 × 56 volume. The freight hatches join corresponding stations through pressure locks. Wells, bridges, shafts, decks, the frame of the pressure wall, plant beds and machinery bases are solid. Fine fittings, cables, leaves, the suspended spindle, glazing and water use depth-tested facets and lines. The skyline seen from Tideworks is still distant scenery. The reference images are not shipped or sampled.
+
+Edit [Grow Ladder](../include/grow.h), [Greenglass](../include/annex.h) or [the Well](../include/well.h) with the [shared builder](../include/ship.h). Keelworks uses five new motifs alongside existing metalwork in the [material library](../materials/packs.json). Run `python tools/texture_pack.py` after changing the motifs, then `python tools/material_chart.py` with Pillow installed.
+
+The browser's Ship lighting selector and the handheld FX menu cycle Off, Auto and Full. Off leaves the geometry, essential status colours and guidance intact. Auto omits the finest glints at reduced sampling. Use the four browser checkboxes or the serial command `mask 1010` to isolate service fixtures, grow mist and spray, containment lights and instrument highlights in that order. `fx 0`, `fx 1` and `fx 2` select the three levels. Freeze art and compare at a fixed pose. Fixture light uses a local colour ramp on visible depth. It does not simulate global illumination.
+
+### Reproduce
+
+Build the CMake Release targets and run CTest. The `choir_test` executable accepts `--route tour.csv`. It plans on walkable cells, executes ordinary simulation input and checks the return save. With Pillow, FFmpeg and a C++17 compiler available, use `tools/choir_gallery.py HOST`, `tools/choir_clips.py HOST` and `tools/choir_walk.py` with Python. HOST is the path to the native atlas_host executable. The Playwright test `tests/choir_browser.py` uses keyboard input in the portable browser build and reopens the saved campaign.

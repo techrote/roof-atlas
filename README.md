@@ -1,5 +1,19 @@
 # Roof Atlas
 
+## 010 · Salt Choir · Development branch
+
+The freight queue at the north end of Tideworks now boards a working ship. Follow water through Grow Ladder, release the pressure lock beneath Greenglass and start the spindle in the Instrument Wells.
+
+[**Download the portable browser evaluator**](https://github.com/techrote/roof-atlas/raw/refs/heads/feature/salt-choir-010/evaluation/edd0c05/Salt-Choir-010-web.zip) · [Chapter guide](docs/salt-choir.md) · [Gallery](docs/salt-choir/README.md) · [Integration walk](docs/salt-choir/walk.mp4)
+
+Extract the ZIP and open **index.html**. Select **Board Salt Choir** or walk north from Flood Street. Open a view below for a short film of the machinery in use.
+
+| Grow Ladder | Greenglass Annex | Instrument Wells |
+|---|---|---|
+| [![Cascade](docs/salt-choir/cascade.png)](docs/salt-choir/grow-ladder.mp4) | [![Containment](docs/salt-choir/containment.png)](docs/salt-choir/greenglass.mp4) | [![Prototype](docs/salt-choir/spindle.png)](docs/salt-choir/instrument-wells.mp4) |
+
+[Experimental 010 CYD packages](evaluation/edd0c05/) · [Install and recover](docs/CYD-010.md). The earlier editions remain available below.
+
 **CYD 009.1 experimental** · [Firmware downloads](https://github.com/techrote/roof-atlas/releases/tag/roof-atlas-cyd-009.1) · [Install and roll back](docs/CYD-009.1.md) · [Touch walk, save check and performance](docs/COM9-009.1.md)
 
 ## 009 · Tideworks

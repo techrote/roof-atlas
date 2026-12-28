@@ -3,3 +3,5 @@
 *.gif binary
 *.bin binary
 docs/notices/** text eol=lf
+*.mp4 binary
+*.zip binary

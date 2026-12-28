@@ -1,6 +1,6 @@
 # Salt Choir on the classic CYD · 28 December 2026
 
-**Breach is the current experimental build.** COM19 now runs [f23aec0](https://github.com/techrote/roof-atlas/commit/f23aec01e3659882d5eec53d8145b32d34ee4efb). The broken landing costs 8.02 ms more per arrival frame than the earlier Oxide landing on the same board. Tideworks retains the speedup. The garden is still well short of 15 FPS.
+**Grow Ladder on COM19** · [Parallel lighting and Breach comparison](lighting.md) · [Firmware and installation](../../evaluation/README.md). The first parallel build raised garden entry to 11.21 FPS. Breach remains the portable browser edition.
 
 [Breach downloads and checksums](../../evaluation/f23aec0/) · [Install and recover](../CYD-010.md) · [COM19 measurements](breach.json) · [Arrival](arrival.png) · [After irrigation](cascade.png)
 
@@ -22,7 +22,7 @@ All 72 scripted frames finished without dropped steps, input losses, contacts or
 
 The host compared 40 poses at Native and Half, including the approach to the wheel and five views with irrigation off and on. Each render matched its cold redraw and reference path. Peak visible fittings increased from 738 to 963 of 1,280 at Native and 692 to 858 at Half. Neither build needed overflow replay in these samples.
 
-The largest new cost is lighting. Next, test sharing the roof shadow calculation across adjacent samples on the same surface, with a fresh evaluation at depth edges and close to the work lamp. Keep the grating, dark canopy and spilling water in the comparison views.
+Lighting was the largest added cost on the broken landing. See [the follow-up measurements](lighting.md) for the matched Auto and Off results.
 
 ## Earlier Oxide comparison
 
@@ -62,4 +62,4 @@ Visibility also needs work. Keeper bays behind solid hull panels could be reject
 
 Board identity was checked by USB path and chip MAC in private receipts. The two older builds were identified from flash contents and the strip transfer path from matching source. All used 4 MiB flash, compatible boot chain and active app0 at 0x10000. The original COM9 007 and COM19 008 images were read and checked privately. The COM14 bulk read was unreliable. A shorter digest check verified its boot chain, selector and exact 009.1 Hybrid app. COM14 stayed untouched with its existing area 5, sequence 8 checkpoint.
 
-COM9 now has Rootbound with irrigation saved. COM19 now has Breach. Writes were Hybrid applications only, with identity and prior application checks, post-write digests, unchanged flash ranges outside the written sectors and startup revision checks. No clean full install, physical rollback or Stone/Neon startup was attempted. All three profiles passed package verification and 18 invalid-image rejection checks each.
+COM9 now has Rootbound with irrigation saved. COM19 ran Breach, then 7e565d0. Writes were Hybrid applications only, with identity and prior application checks, post-write digests, unchanged flash ranges outside the written sectors and startup revision checks. No clean full install, physical rollback or Stone/Neon startup was attempted. All three profiles passed package verification and 18 invalid-image rejection checks each.

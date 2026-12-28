@@ -1,5 +1,17 @@
 # Salt Choir development builds
 
+## Handheld · Grow Ladder
+
+**Measured on COM19** · [7e565d0 Hybrid](7e565d0/roof-atlas-cyd-010-dev-hybrid.zip) · [SHA-256](7e565d0/SHA256SUMS.txt) · [Side-by-side timings](../docs/salt-choir/lighting.md). The next version below has passed host and package checks. COM19 qualification is pending.
+
+[Parallel lighting and strip lookahead](https://github.com/techrote/roof-atlas/commit/fc018d9287a545ba626bcc2ff4276fc14860194f) for classic 4 MiB ESP32-2432S028R. Choose an experimental ZIP by starting renderer. Each includes all three styles, the application, a full image, source revision, installation guide and checksums.
+
+[**Hybrid**](fc018d9/roof-atlas-cyd-010-dev-hybrid.zip) · [Stone](fc018d9/roof-atlas-cyd-010-dev-stone.zip) · [Neon](fc018d9/roof-atlas-cyd-010-dev-neon.zip) · [SHA-256](fc018d9/SHA256SUMS.txt) · [COM19 comparison](../docs/salt-choir/lighting.md)
+
+Read [install and recovery](../docs/CYD-010.md) first. Keep downloads from different folders separate because the archive names repeat. **Full images erase saves.** The previous [parallel lighting pass](7e565d0/) and the [Breach control](f23aec0/) retain their application images for compatible boards. Neither a clean install nor physical rollback is qualified here.
+
+## Browser and reference firmware · Breach
+
 Use [f23aec0](f23aec0/) for the Breach revision, with the broken drain and shadowed landing. The [chapter guide](../docs/salt-choir.md) covers the route and lighting. [Source](https://github.com/techrote/roof-atlas/tree/f23aec01e3659882d5eec53d8145b32d34ee4efb) · [SHA-256](f23aec0/SHA256SUMS.txt)
 
 - **Browser** — Extract [Salt-Choir-010-web.zip](f23aec0/Salt-Choir-010-web.zip), open index.html and select **Board Salt Choir**. Keep concept.html beside it.

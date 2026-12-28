@@ -12,7 +12,7 @@ Extract the ZIP and open **index.html**. Select **Board Salt Choir** or walk nor
 |---|---|---|
 | [![Cascade](docs/salt-choir/cascade.png)](docs/salt-choir/grow-ladder.mp4) | [![Containment](docs/salt-choir/containment.png)](docs/salt-choir/greenglass.mp4) | [![Prototype](docs/salt-choir/spindle.png)](docs/salt-choir/instrument-wells.mp4) |
 
-[Breach · experimental 010 CYD packages](evaluation/f23aec0/) · [Install and recover](docs/CYD-010.md). [Rootbound snapshot](https://github.com/techrote/roof-atlas/tree/snapshot/rootbound-010) · [Rootbound browser ZIP](https://github.com/techrote/roof-atlas/raw/refs/heads/snapshot/rootbound-010/evaluation/0686194/Salt-Choir-010-web.zip). [Previous Oxide evaluator and firmware](evaluation/ab0f344/).
+[**010 experimental CYD firmware**](evaluation/README.md) · [Grow Ladder performance and pixel comparison](docs/salt-choir/lighting.md) · [Breach reference kits](evaluation/f23aec0/) · [Install and recover](docs/CYD-010.md). [Rootbound snapshot](https://github.com/techrote/roof-atlas/tree/snapshot/rootbound-010) · [Rootbound browser ZIP](https://github.com/techrote/roof-atlas/raw/refs/heads/snapshot/rootbound-010/evaluation/0686194/Salt-Choir-010-web.zip). [Previous Oxide evaluator and firmware](evaluation/ab0f344/).
 
 **CYD 009.1 experimental** · [Firmware downloads](https://github.com/techrote/roof-atlas/releases/tag/roof-atlas-cyd-009.1) · [Install and roll back](docs/CYD-009.1.md) · [Touch walk, save check and performance](docs/COM9-009.1.md)
 

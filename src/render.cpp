@@ -1051,7 +1051,7 @@ struct Renderer {
       std::memcpy(m.glow,m.glow+slot,n);
     }
     if(end<height){
-      if(sparse)std::copy_n(m.liveGlow+end-first-4,4,m.savedGlow);
+      if(sparse)std::copy_n(m.liveGlow+(end-first-4),4,m.savedGlow);
       const int tail=(end-first)*width-n;
       std::memcpy(m.color+slot,m.color+tail,n*sizeof(uint16_t));
       std::memcpy(m.glow+slot,m.glow+tail,n);

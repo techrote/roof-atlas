@@ -299,6 +299,21 @@ int main(){
       }
     }
   }
+  // A turned view through the torn feed fills one list of 599 facet IDs.
+  // Machinery added after the first join extends into the worker's rows.
+  // Losing the end of the list left 243 stale pixels in this pose.
+  assert(w.berth(1));
+  w.systems=7;w.rebuild();w.x=20.70739937f;w.feet=5;w.z=7.08629465f;
+  w.yaw=-.18170157f;w.pitch=.50879574f;w.tick=a.artTime=133;
+  assert(w.stand(w.x,w.feet,w.z));
+  a.landscape=true;a.quality=Third;a.fx=1;a.fxMask=63;a.style=Hybrid;a.pack=1;
+  a.faceMode=8;reference.draw(a,true);
+  const int stamps=a.cachedFacets;
+  a.faceMode=9;live.draw(a,true);
+  assert(stamps>599 && a.assisted && !a.replayed && a.cachedFacets==stamps);
+  assert(live.pixels==reference.pixels);
+  compare();releaseFittings();
+  compare();
   // A fresh touch during the stationary Half -> Native refinement must
   // reach the simulation ahead of an expensive full-detail idle frame.
   a.quality=Half;a.service=sample;live.draw(a,true);
@@ -311,5 +326,5 @@ int main(){
   transitions(reference);
   bandPreemption(live,reference);
   std::printf("%u handheld frame groups identical, %zu workspace bytes\n",compared,rendererBytes());
-  std::puts("72 motion frames identical in modes 0 to 7, 72 lift/hatch/garden frames in modes 2 to 7");
+  std::puts("72 motion frames identical in modes 0 to 9, 72 lift/hatch/garden frames in modes 2 to 9");
 }

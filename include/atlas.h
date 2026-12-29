@@ -91,13 +91,14 @@ using Sink=void(*)(void*,int y,int rows,const uint16_t* pixels); // host-endian 
 struct App {
 #if defined(ATLAS_HANDHELD)
   bool handheld=true;
-  uint8_t faceMode=9; // 7 Flowering, 8 fast inner loops, 9 shared first strip
+  uint8_t faceMode=10; // 7 Flowering, 8 fast loops, 9 shared first strip, 10 paired color
   bool assisted=false,stagedHull=false; // actual path on the last draw
   int cachedFacets=0;
   bool replayed=false;
   HandheldTiming timing{};
   bool (*service)()=nullptr; // queue samples only, return true if input is waiting
   void (*flushBand)()=nullptr; // completed band may transfer during the next draw
+  bool scaledPrompt=false; // scaled sink composites the footer itself
   void (*submitScaled)(void* context,int y,int rows,const uint16_t* src,int div)=nullptr;
   uint32_t idleYields=0;
 #endif
@@ -120,7 +121,7 @@ struct App {
   void read(int district);
   const char* hint(int district)const;
   void render(Sink,void* context);
-  void overlay(int y,int rows,uint16_t* pixels)const;
+  void overlay(int y,int rows,uint16_t* pixels,bool wirePrompt=false)const;
   void stop();
   uint32_t phase=0,idle=0,turnIdle=0,contactMs=0,artTime=0;
   bool held=false,drag=false,lookPad=false,brake=false;

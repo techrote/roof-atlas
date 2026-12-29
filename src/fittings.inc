@@ -11,9 +11,9 @@
   // and no individual contiguous 31 KiB allocation is required.
   static constexpr int Pages=20,PerPage=64;
 #if defined(ATLAS_HANDHELD)
-  // Borrow the final four existing pages for machinery. Reserve them
+  // Borrow the final six existing pages for machinery. Reserve them
   // before launching the worker, so neither core touches the other's pages.
-  static constexpr int TailStart=(Pages-4)*PerPage;
+  static constexpr int TailPages=6,TailStart=(Pages-TailPages)*PerPage;
   static constexpr int SpanBase=8*Span-(Pages*PerPage-TailStart);
   bool splitRig=false,tail=false;
   uint32_t rigTime=0;
@@ -34,10 +34,12 @@
     }
     bool reserveTail(){
       if(constrained)return false;
-      for(int i=TailStart/PerPage;i<Pages;++i){
-        if(!page[i])page[i]=new(std::nothrow) Stamp[PerPage];
-        if(!page[i]){collectTail();constrained=true;return false;}
-      }
+      // Reuse the high-water allocation from the last frame. Reserving
+      // extra copies of these pages can displace the lookahead buffer.
+      while(allocated<TailPages)if(!extend())return false;
+      allocated-=TailPages;
+      for(int i=TailPages-1;i>=0;--i)
+        std::swap(page[allocated+i],page[Pages-TailPages+i]);
       return true;
     }
 #endif
@@ -89,7 +91,7 @@
   uint16_t* facetList(int band)const{return facetRows+height+1+band*ListWords;}
   void indexFacet(int lo,int hi,int span){
     if(tail){
-      // The last 256 words of the output strip are spare during setup.
+      // The end of the output strip is spare during setup.
       m.out[SpanBase+used-1-TailStart]=uint16_t(span);
       return;
     }
@@ -135,11 +137,21 @@
     if constexpr(beforeShade)start=firstNew;
 #endif
     if(s.low>=end||s.high<=start)return;
-    constexpr float units[]={1,.5f,.25f,.125f,.0625f,.03125f,.015625f};
+    static constexpr float units[]={1,.5f,.25f,.125f,.0625f,.03125f,.015625f};
     const float inv=units[s.shift];
-    // Both bounds are clipped to positive screen coordinates. Keep the
-    // strict right edge of the reference rasterizer without libm ceilf.
-    auto edge=[](float x){const int i=int(x);return i+(x>i);};
+    // Crossings are finite signed subpixels. Round directly to the
+    // strict right edge, then clip in integers. Negative crossings
+    // round to a non-positive value and cannot add a visible column.
+    auto edge=[](float x){
+#if defined(__XTENSA__) && defined(ATLAS_HANDHELD)
+      // The classic ESP32 converts to an integer in one instruction.
+      int i;
+      asm("ceil.s %0, %1, 0" : "=a"(i) : "f"(x));
+      return i;
+#else
+      const int i=int(x);return i+(x>i);
+#endif
+    };
     for(int y=std::max(start,int(s.low));y<std::min(end,int(s.high));++y){
       const int row=y<<s.shift;
       float l=1e8f,r=-1e8f,ql=0,qr=0;
@@ -172,8 +184,7 @@
           if(x<l){l=x;ql=q;}if(x>r){r=x;qr=q;}
         }
       }
-      if(l>=width||r<=0)continue;
-      const int x0=l<=0?0:edge(l),x1=r>=width?width:edge(r);
+      const int x0=std::max(0,edge(l)),x1=std::min(width,edge(r));
       if(x0>=x1)continue;
       float dq=qr==ql?0.f:(qr-ql)/(r-l),q=ql+(x0-l)*dq;
       int i=(y-first)*width+x0;

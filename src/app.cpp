@@ -245,7 +245,7 @@ void App::advance(uint32_t us,Input keys){
     if(animation)++artTime;
   }
 }
-void App::overlay(int y,int rows,uint16_t* pixels)const{
+void App::overlay(int y,int rows,uint16_t* pixels,bool wirePrompt)const{
   const int W=width(),H=height();
   const World& w=world;
   Strip s{y,rows,W,pixels};
@@ -414,7 +414,9 @@ void App::overlay(int y,int rows,uint16_t* pixels)const{
   int scale=std::strlen(msg)>18?1:2;
   int length=std::min(W-4,6*int(std::strlen(msg))*scale+12);
   int top=H-12-7*scale;
-  s.rect((W-length)/2,top-3,length,7*scale+6,dark);
-  s.center(W/2,top,msg,scale,white);
+  // The scaled panel sink has already expanded the scene in wire order.
+  auto ink=[wirePrompt](uint16_t c){return wirePrompt?uint16_t((c<<8)|(c>>8)):c;};
+  s.rect((W-length)/2,top-3,length,7*scale+6,ink(dark));
+  s.center(W/2,top,msg,scale,ink(white));
 }
 }

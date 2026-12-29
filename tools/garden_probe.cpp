@@ -32,9 +32,18 @@ struct Screen {
     b.row+=n;
   }
 #if defined(PROBE_WIRE)
+#if defined(PROBE_PAIRED)
+  const App* paired=nullptr;
+#endif
   static void wire(void* p,int y,int n,const uint16_t* src,int div){
     uint16_t dst[320*8];
     check(n>0&&n<=8,"wire rows");
+#if defined(PROBE_PAIRED)
+    if(auto* app=static_cast<Screen*>(p)->paired){
+      directWire(dst,320,y,n,src,div);
+      if(y+n>211)app->overlay(y,n,dst,true);
+    }else
+#endif
     expandWire(dst,320,y,n,src,div);
     for(int i=0;i<n*320;++i)dst[i]=uint16_t((dst[i]>>8)|(dst[i]<<8));
     strip(p,y,n,dst);
@@ -43,6 +52,10 @@ struct Screen {
   void render(App& a,bool fast) {
 #if defined(PROBE_WIRE)
     a.submitScaled=wire;
+#if defined(PROBE_PAIRED)
+    a.scaledPrompt=a.faceMode>=10;
+    paired=a.scaledPrompt?&a:nullptr;
+#endif
 #endif
     row=0;a.handheld=fast;
     a.render(strip,this);
@@ -61,7 +74,7 @@ static void test(App& app,const std::string& label,std::ofstream& csv){
   app.faceMode=4;
 #endif
 #if defined(PROBE_WORKER)
-  check(app.faceMode>=5&&app.faceMode<=9,"unexpected worker face mode");
+  check(app.faceMode>=5&&app.faceMode<=10,"unexpected worker face mode");
 #else
   check(app.faceMode==4,"unexpected control face mode");
 #endif

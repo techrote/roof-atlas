@@ -98,6 +98,20 @@ def compile_tiles(doc):
     return tiles,zones
 
 
+def pair_tile(data):
+    # Store the fine nibble above its coarser neighbour for one-read sampling.
+    out=bytearray()
+    def nib(i):
+        return (data[i>>1]>>((i&1)*4))&15
+    for side in SIDES:
+        start=len(out)
+        for y in range(side):
+            for x in range(side):
+                parent=start+side*side+(y//2)*(side//2)+x//2
+                out.append((nib(len(out))<<4)|(8 if side==4 else nib(parent)))
+    return out
+
+
 def header(doc):
     tiles,zones=compile_tiles(doc)
     names=list(tiles)
@@ -131,7 +145,21 @@ def header(doc):
         for i in range(0,len(data),24):
             lines.append('    '+','.join(map(str,data[i:i+24]))+',')
         lines.append('  },')
-    lines.extend(['};',f'static_assert(sizeof(tiles)<={MAX_TILE_BYTES},"tile data exceeds the flash budget");','}'])
+    lines.extend(['};',f'static_assert(sizeof(tiles)<={MAX_TILE_BYTES},"tile data exceeds the flash budget");'])
+    lines.append('#if defined(ATLAS_HANDHELD)')
+    lines.append('inline constexpr uint8_t oxidePairs[][1360]={')
+    if oxide>=0:
+        for slot in SLOTS:
+            if slot in RESERVED: continue
+            mat=doc['packs'][oxide]['materials'][slot]
+            data=pair_tile(tiles[mat['pattern']])
+            lines.append('  { // '+slot)
+            for i in range(0,len(data),24):
+                lines.append('    '+','.join(map(str,data[i:i+24]))+',')
+            lines.append('  },')
+    else:
+        lines.append('  {},')
+    lines.extend(['};','#endif','}'])
     return ('\n'.join(lines)+'\n').encode('ascii')
 
 

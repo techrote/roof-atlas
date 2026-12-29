@@ -18,6 +18,7 @@ bool waiting(){return true;}
 struct Frame {
   std::array<uint16_t,320*240> pixels{};
   int width,row,scaledRows;
+  const App* paired;
   unsigned first;
   static void put(void* context,int y,int n,const uint16_t* src){
     auto& f=*static_cast<Frame*>(context);
@@ -29,9 +30,11 @@ struct Frame {
   static void scaled(void* context,int y,int n,const uint16_t* src,int div){
     auto& f=*static_cast<Frame*>(context);
     assert((div==2||div==3) && n>0 && n<=8 && y==f.scaledRows);
-    assert(y+n<=int(f.pixels.size())/f.width-29);
     uint16_t wire[320*8];
-    expandWire(wire,f.width,y,n,src,div);
+    if(f.paired){
+      directWire(wire,f.width,y,n,src,div);
+      f.paired->overlay(y,n,wire,true);
+    }else expandWire(wire,f.width,y,n,src,div);
     for(int i=0;i<n*f.width;++i)
       wire[i]=uint16_t((wire[i]>>8)|(wire[i]<<8));
     put(context,y,n,wire);
@@ -39,6 +42,8 @@ struct Frame {
   }
   void draw(App& app,bool optimized,bool direct=true){
     polls=0;scaledRows=row=0;width=app.width();
+    app.scaledPrompt=app.faceMode>=10&&direct;
+    paired=app.scaledPrompt?&app:nullptr;
     app.handheld=optimized;
     app.submitScaled=direct?scaled:nullptr;
     app.timing={~0u,~0u,~0u,~0u,~0u,~0u,~0u,~0u,~0u};
@@ -46,7 +51,7 @@ struct Frame {
     assert(row==app.height() && app.stats.overflow==0);
     const bool expect=direct&&optimized&&app.world.city&&app.faceMode>=6&&
                       app.stats.divisor>1&&!app.menu&&!app.map&&!app.journal;
-    assert(scaledRows==(expect?(app.height()-29)/8*8:0));
+    assert(scaledRows==(expect?(paired?app.height():(app.height()-29)/8*8):0));
     if(optimized && app.world.city && !app.menu)
       assert(first>=(app.stats.faces+127)/128 && polls>first);
     else assert(!polls);
@@ -70,7 +75,7 @@ void flushed(){
 bool pressAfterBand(){++polls;return flushes>0;}
 
 void bandPreemption(Frame& live,Frame& reference){
-  App a;a.init(Hybrid);a.pack=1;a.faceMode=9;
+  App a;a.init(Hybrid);a.pack=1;a.faceMode=10;
   assert(a.world.cityTrip());
   panel=&live;
   auto full=[&](Quality quality,int rows){
@@ -132,7 +137,7 @@ void motionRoutes(Frame& reference){
   // Keep the handheld renderer warm for a complete route. Alternating
   // players after each draw would invalidate its visibility history.
   std::vector<Frame> captured(24);
-  for(uint8_t mode=0;mode<=9;mode++)for(int route=0;route<3;++route){
+  for(uint8_t mode=0;mode<=10;mode++)for(int route=0;route<3;++route){
     App fast,base;
     for(App* a:{&fast,&base}){
       const bool optimized=a==&fast;
@@ -164,7 +169,7 @@ void motionRoutes(Frame& reference){
 
 void transitions(Frame& reference){
   std::vector<Frame> captured(24);
-  for(int route:{3,4,5})for(int mode:{2,3,4,5,6,7,8,9}){
+  for(int route:{3,4,5})for(int mode:{2,3,4,5,6,7,8,9,10}){
     App fast,base;
     for(App* a:{&fast,&base}){
       const bool optimized=a==&fast;
@@ -205,7 +210,7 @@ void transitions(Frame& reference){
 }
 
 int main(){
-  App a;a.init();a.service=sample;a.faceMode=9;
+  App a;a.init();a.service=sample;a.faceMode=10;
   static Frame reference,live;
   unsigned compared=0;
   auto compare=[&](){
@@ -309,7 +314,7 @@ int main(){
   a.landscape=true;a.quality=Third;a.fx=1;a.fxMask=63;a.style=Hybrid;a.pack=1;
   a.faceMode=8;reference.draw(a,true);
   const int stamps=a.cachedFacets;
-  a.faceMode=9;live.draw(a,true);
+  a.faceMode=10;live.draw(a,true);
   assert(stamps>599 && a.assisted && !a.replayed && a.cachedFacets==stamps);
   assert(live.pixels==reference.pixels);
   compare();releaseFittings();
@@ -326,5 +331,5 @@ int main(){
   transitions(reference);
   bandPreemption(live,reference);
   std::printf("%u handheld frame groups identical, %zu workspace bytes\n",compared,rendererBytes());
-  std::puts("72 motion frames identical in modes 0 to 9, 72 lift/hatch/garden frames in modes 2 to 9");
+  std::puts("72 motion frames identical in modes 0 to 10, 72 lift/hatch/garden frames in modes 2 to 10");
 }

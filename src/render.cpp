@@ -150,6 +150,23 @@ inline int nearRelief(const uint8_t* tile,int u,int v,int repeat,int contrast){
   const int value=(skin::nibble(tile,(y<<5)+x)-8)*contrast;
   return ((value+8*8+4-(value<0))>>3)-8;
 }
+// Quantized blend for the eight fractional steps of a two-mip sample.
+struct OxideBlend {
+  static constexpr int slot(int mat){return mat<5?mat-1:mat-3;}
+  static constexpr int offset[]={0,1024,1280,1344};
+  int8_t bias[8][256]{};
+  constexpr OxideBlend(){
+    if constexpr(skin::Oxide>=0){
+      for(int mix=0;mix<8;mix++)for(int pair=0;pair<256;pair++){
+        const int a=pair>>4,b=pair&15;
+        const int value=(a-8)*8+mix*(b-a);
+        bias[mix][pair]=int8_t(((value+68-(value<0))>>3)-8);
+      }
+    }
+  }
+};
+constexpr OxideBlend blend;
+
 uint32_t clockUs(){
 #if defined(ARDUINO)
   return micros();
@@ -923,6 +940,7 @@ struct Renderer {
   // Shade contiguous runs of the nearest surface once. A shared depth in a
   // span means the same reciprocal and mip footprint for every such sample.
   template<bool tuned> void shade(int band){
+    const bool paired=a.faceMode>=10&&pack&&skin::Oxide>=0&&pack==&skin::packs[skin::Oxide];
     uint8_t* winners=earlyGarden?behindTrim:(bins&&!cached?bins+band*stride:nullptr);
     if(winners&&!earlyGarden)std::memset(winners,0,stride);
     const float invF=1.f/f,origin[]={eye.x,eye.y,eye.z};
@@ -954,6 +972,48 @@ struct Renderer {
         const float originU=axis==0?eye.z:eye.x,originV=axis==1?eye.z:eye.y;
         const float rayU=(axis==0?ch:sh)*forward,rayV=axis==1?ch*forward:sp+up*cp;
         const float stepU=(axis==0?-sh:ch)*invF,stepV=axis==1?-sh*invF:0;
+        if constexpr(tuned){
+          if(paired&&def&&def->repeat==2&&def->contrast==8){
+            const auto* tile=skin::oxidePairs[OxideBlend::slot(mat)];
+            const bool ceiling=(g.mat&16)&&axis==1;
+            const float slope=slopes[baseIndex[axis]+(g.planeAxis&63)]*.5f;
+            int lastZ=-1,d=0,shift=0,bits=0,mask=0;
+            float distance=0;
+            const uint8_t* samples=nullptr;
+            const int8_t* mix=nullptr;
+            do{
+              const int z=m.depth[j];
+              if(z!=lastZ){
+                lastZ=z;distance=z<4096?distances.values[z]:Scale/z;
+                d=13-int(distance*.39f);
+                const int step=skin::lod(distance*std::max(invF*16.f,distance*slope));
+                if(step==32)samples=nullptr;
+                else{
+                  const int level=step>>3;
+                  samples=tile+OxideBlend::offset[level];
+                  mix=blend.bias[step&7];
+                  shift=level+2;bits=5-level;mask=31>>level;
+                }
+              }
+              int value=d;
+              if(samples){
+                const float across=x+.5f-cx;
+                const unsigned tu=unsigned(int((originU+(rayU+stepU*across)*distance)*64));
+                const unsigned tv=unsigned(int((originV+(rayV+stepV*across)*distance)*64));
+                value+=mix[samples[(((tv>>shift)&mask)<<bits)+((tu>>shift)&mask)]];
+              }
+              uint16_t col=lut[cap(value,0,15)];
+              if(ceiling)col=uint16_t((col>>1)&0x7bef);
+              if(m.color[j]&0x8000){
+                col=outline?add(col,trim):uint16_t(((col>>1)&0x7bef)+((col>>2)&0x39e7));
+                if(outline){m.glow[j]=uint8_t(energy);markGlow(x,y);}
+              }
+              m.color[j]=col;
+              ++x;++j;
+            }while(x<width && m.depth[j] && (m.color[j]&0x7fff)==id);
+            continue;
+          }
+        }
         skin::Footprint coverage(invF,def&&!spansFast?std::abs(origin[axis]-(g.planeAxis&63)):1.f,
                                 def?def->repeat:1);
         if(spansFast && def){
@@ -1289,10 +1349,11 @@ struct Renderer {
   // A replay needs the whole generator, so take the ordinary path then.
   void waitForRows(){crew->join([this]{service();});}
   // Band zero uses m.out for classification. Once complete, reuse it for
-  // lines and costs from the last two assemblies in the fitting generator.
+  // lines and costs from the last three assemblies in the fitting generator.
   void machinery(){
     tail=true;used=TailStart;
     Trim d{w,w.shipActive(),2-(div-1),this,emit,submitFront,sphere};
+    salvage::header(d,1);service();
     salvage::turbine(d);service();
     salvage::wreck(d);
     tail=false;
@@ -1310,12 +1371,15 @@ struct Renderer {
       rig(false);
     };
     if(retry){serial();return;}
-    // The destination never passes the unread tail. No allocation occurs
-    // in the reserved pages. Move the lists in original draw order.
+    // Close the page gap first. The source now starts at base and
+    // cannot be overtaken by the destination, even on a partial page.
+    // No allocation or extra scratch is required to append the tail.
+    const int base=stamps.allocated*PerPage;
+    stamps.collectTail();
     for(int i=TailStart;i<last;++i){
-      if(used==stamps.allocated*PerPage&&!stamps.extend()){serial();return;}
+      const int src=base+(i-TailStart);
       auto& dst=stamps[used];
-      if(used!=i)std::memcpy(&dst,&stamps[i],sizeof dst);
+      if(used!=src)std::memcpy(&dst,&stamps[src],sizeof dst);
       ++used;
       indexFacet(dst.low,dst.high,m.out[SpanBase+i-TailStart]);
     }
@@ -1420,7 +1484,9 @@ struct Renderer {
     bool pipeline=false;
     uint8_t lower[(MaxFaces+7)/8];
     if(partner){
-      splitRig=partner->splitRig=a.faceMode>=9&&facetRows&&w.feet>=4&&stamps.reserveTail();
+      if(a.faceMode>=9&&facetRows&&w.feet>=4&&!stamps.ahead&&!stamps.constrained)
+        stamps.ahead=new(std::nothrow) NextStrip;
+      splitRig=partner->splitRig=a.faceMode>=9&&facetRows&&w.feet>=4&&stamps.ahead&&stamps.reserveTail();
       // Fittings only read the world and write lines and paged stamps.
       // The foreground projects the hull while that work is under way.
       crew->begin([](void* p){
@@ -1653,9 +1719,9 @@ struct Renderer {
       for(int y=base*div;y<last;y+=8){
         const int rows=std::min(8,last-y);
 #if defined(ATLAS_HANDHELD)
-        // Only the bottom 29 rows can contain action text. Keep those
-        // on the ordinary overlay path, even when the message is empty.
-        if(fast&&a.faceMode>=6&&div>1&&a.submitScaled&&y+rows<=a.height()-29){
+        // A sink that composites prompts in wire order can take every
+        // row. Other scaled sinks still leave the final 29 rows here.
+        if(fast&&a.faceMode>=6&&div>1&&a.submitScaled&&(a.scaledPrompt||y+rows<=a.height()-29)){
           a.submitScaled(context,y,rows,m.color+(y/div-first)*width,div);
           continue;
         }

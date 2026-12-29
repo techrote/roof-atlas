@@ -85,7 +85,7 @@ inline void fittings(Trim& d,int fx,bool deferMachines=false){
     }
     growDetail(d,fx,beat);
     if(deferMachines){
-      if(w.feet>=4)for(int s:{-1,1})salvage::header(d,s);
+      if(w.feet>=4)salvage::header(d,-1);
     }else salvage::works(d);
   }else if(w.wing==2){
     annexDetail(d);

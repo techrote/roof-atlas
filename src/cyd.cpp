@@ -299,7 +299,10 @@ void endStrip(int n) {
 void scaledStrip(void*,int y,int rows,const uint16_t* src,int div) {
   const int width=app->width(),n=width*rows;
   beginStrip(n);
-  atlas::expandWire(dma+staged,width,y,rows,src,div);
+  if(app->scaledPrompt){
+    atlas::directWire(dma+staged,width,y,rows,src,div);
+    if(y+rows>app->height()-29)app->overlay(y,rows,dma+staged,true);
+  }else atlas::expandWire(dma+staged,width,y,rows,src,div);
   endStrip(n);
 }
 void strip(void*, int, int rows, const uint16_t* p) {
@@ -330,6 +333,7 @@ void present(bool allowYield=false) {
   const uint32_t frames=app->stats.frames;
   app->service=allowYield?sampleDuringDraw:sampleOnly;
   app->submitScaled=scaledStrip;
+  app->scaledPrompt=app->faceMode>=10;
   app->flushBand=app->handheld && app->world.city && !app->menu && !app->map &&
                  !app->journal && dmaCapacity>=BandPixels ? sendBand : nullptr;
   if (landscape!=app->landscape) {
@@ -570,12 +574,13 @@ void command(const char* cmd) {
   // Commands 10/11 start inside Grow Ladder, past the costly first rebuild.
   const bool doubleDigit=n>=9 && cmd[7]=='1' && (cmd[8]=='0'||cmd[8]=='1');
   const size_t stop=doubleDigit?9:8;
-  if ((n==stop || (n==stop+2 && cmd[stop]==' ' && arg>=0 && arg<=9)) &&
+  const bool paired=n==stop+3 && cmd[stop]==' ' && cmd[stop+1]=='1' && arg==0;
+  if ((n==stop || paired || (n==stop+2 && cmd[stop]==' ' && arg>=0 && arg<=9)) &&
       !strncmp(cmd,"motion ",7) && cmd[7]>='0' && cmd[7]<='9') {
     if (visit.player || journal.pending || app->world.climbing || app->held ||
         last.down || count || app->menu || app->journal || app->map || app->paused)
       Serial.println("ERR finish interaction");
-    else bench.start(doubleDigit?10+cmd[8]-'0':cmd[7]-'0',n==stop+2?arg:-1);
+    else bench.start(doubleDigit?10+cmd[8]-'0':cmd[7]-'0',paired?10:n==stop+2?arg:-1);
     return;
   }
   if (!strcmp(cmd,"wheel") || !strcmp(cmd,"pool")) {

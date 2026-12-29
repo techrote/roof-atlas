@@ -31,6 +31,8 @@ def capture(cxx, folder, revision, route, worker, flowers):
         flags.append("-DPROBE_WORKER=1")
         if (folder / "include/transfer.h").exists():
             flags.append("-DPROBE_WIRE=1")
+            if "directWire(" in (folder / "include/transfer.h").read_text():
+                flags.append("-DPROBE_PAIRED=1")
     else:
         tour = folder / "tour.exe"
         subprocess.run([*flags, "tests/choir_test.cpp", "src/world.cpp", "-o", tour],
@@ -47,7 +49,7 @@ def capture(cxx, folder, revision, route, worker, flowers):
     if len(views) != COUNT or pixels.stat().st_size != FRAME * COUNT:
         raise ValueError("Incomplete frame stream")
     for v in views:
-        if int(v.pop("assisted")) != int(worker) or int(v.pop("face_mode")) not in ((5,6,7,8,9) if worker else (4,)):
+        if int(v.pop("assisted")) != int(worker) or int(v.pop("face_mode")) not in ((5,6,7,8,9,10) if worker else (4,)):
             raise ValueError("Unexpected renderer path")
     return views, pixels
 

@@ -307,6 +307,8 @@ button:disabled{opacity:.5;cursor:default}
    $('board').hidden=city||visiting;
    $('manifest').hidden=$('lights').hidden=!wing;
    $('fx').selectedIndex=state(43);
+   const activeMask=state(44);
+   for(const input of masks)input.checked=!!(activeMask&Number(input.value));
    $('growth').hidden=$('pollen').hidden=wing!==1;
    $('deck').textContent=$('heading').textContent;
    $('brief').textContent=core.UTF8ToString(core._clue());

@@ -93,6 +93,28 @@ def walkthrough(page, url):
     assert picture() != lit
     mist.check()
     assert picture() == lit
+    # The in-world FX hold and the two page switches share one mask.
+    # Changing another light must not silently restore hidden flowers.
+    menu = page.get_by_role('button', name='Menu', exact=True)
+    menu.click()
+    assert menu.get_attribute('aria-pressed') == 'true'
+    ticks()
+    box = page.locator('canvas').bounding_box()
+    page.mouse.move(box['x'] + box['width'] * .75, box['y'] + box['height'] * .94)
+    page.mouse.down()
+    ticks(42)
+    page.mouse.up()
+    ticks()
+    assert not growth.is_checked() and not pollen.is_checked()
+    assert fx.input_value() == 'Full'
+    menu.click()
+    assert menu.get_attribute('aria-pressed') == 'false'
+    mist.uncheck()
+    mist.check()
+    assert picture() != lit
+    growth.check()
+    pollen.check()
+    assert picture() == lit
     for width in (320, 820, 1200):
         page.set_viewport_size({'width': width, 'height': 900})
         page.wait_for_function("""() => {

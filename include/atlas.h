@@ -87,7 +87,7 @@ using Sink=void(*)(void*,int y,int rows,const uint16_t* pixels); // host-endian 
 struct App {
 #if defined(ATLAS_HANDHELD)
   bool handheld=true;
-  uint8_t faceMode=6; // 4 serial, 5 parallel, 6 indexed strips + hull lookahead
+  uint8_t faceMode=7; // 4 serial, 5 parallel, 6 lookahead, 7 fused row passes
   bool assisted=false,stagedHull=false; // actual path on the last draw
   int cachedFacets=0;
   bool replayed=false;
@@ -100,7 +100,7 @@ struct App {
   World world;
   Style style=Hybrid;
   Quality quality=Auto;
-  uint8_t fx=1,fxMask=15; // off, adaptive, full / fixtures, spray, containment, optics
+  uint8_t fx=1,fxMask=63; // lamps, spray, containment, optics, flowers, pollen
   uint8_t pack=0; // Classic 008, automatic by area, then the generated packs
   bool landscape=true,menu=false,map=false,journal=false,paused=false,animation=true;
   float sensitivity=1;

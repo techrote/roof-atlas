@@ -214,7 +214,12 @@ void App::pointer(bool down,int x,int y){
       case 8:{Input i;i.recover=true;world.step(i);menu=false;break;}
       case 9:if(world.city)world.cityTrip();else world.jump((world.area+1)%Areas);menu=false;break;
       case 10:read(world.area);break;
-      case 11:if(world.wing)fx=(fx+1)%3;else if(world.city){menu=false;map=true;}else read(-1);break;
+      case 11:
+        if(world.wing==1&&longPress)fxMask=uint8_t((fxMask&15)|((fxMask&48)?0:48));
+        else if(world.wing)fx=(fx+1)%3;
+        else if(world.city){menu=false;map=true;}
+        else read(-1);
+        break;
       default:menu=false;break;
     }
   }else if(!longPress&&!paused&&world.nearby()!=None){
@@ -394,7 +399,10 @@ void App::overlay(int y,int rows,uint16_t* pixels)const{
     for(int i=0;i<12;i++){
       int cx=W/4+(i%2)*W/2,top=30+rowHeight(H)*(i/2)+(rowHeight(H)-20)/2;
       s.rect(cx-W/4+6,top,W/2-12,20,0x1168);
-      s.center(cx,top+3,labels[i],2,i>=10||i==0?gold:cyan);
+      if(i==11&&w.wing==1){
+        s.center(cx,top+2,labels[i],1,gold);
+        s.center(cx,top+11,fxMask&48?"HOLD / HIDE BLOOM":"HOLD / SHOW BLOOM",1,cyan);
+      }else s.center(cx,top+3,labels[i],2,i>=10||i==0?gold:cyan);
     }
     return;
   }

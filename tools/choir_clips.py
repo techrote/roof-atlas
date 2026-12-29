@@ -1,7 +1,8 @@
-"""Three short native player studies. Real actions, normal FOV, hard cuts between views."""
+"""Native player studies. Real actions, normal FOV, hard cuts between views."""
 import argparse
 import csv
 from io import StringIO
+import json
 from pathlib import Path
 import subprocess
 import tempfile
@@ -44,20 +45,46 @@ SHOTS = (
 )
 
 
+# Each cut starts a fresh replay. Only the shots after the wheel are
+# pre-primed. The lift descent and the change at the valve are player actions.
+FLOWERING = (
+    ('Beneath the bracts and west to the lift', (15.5, 5, 2.5, 0, .17), False,
+     ride(33, 1, look=.047) + ride(24, .85, turn=-.27, look=.052) +
+     ride(22, .86, turn=-.44, look=-.4) + ride(16, .92, look=-.14)),
+    ('Down into the root beds', (6.5, 5, 10.5, 1.57, .04), False,
+     ride(7) + ride(53, action=1) + ride(9, .49)),
+    ('Prime irrigation', (15.5, 1, 20.9, 0, -.045), False,
+     ride(31, 1, look=.043) + ride(10) + ride(28, action=1) + ride(8, look=.26)),
+    ('The upper chutes', (12.65, 9, 22.35, .59, .04), True,
+     ride(36, turn=.044, look=.15)),
+    ('Water over the spillway', (15.42, 5, 13.95, -.16, -.18), True,
+     ride(52, -.85, turn=.038, look=.247) + ride(10)),
+)
+FLOWERING_FLAGS = ['--quality', '3', '--fx', '1', '--mask', '63']
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('host', type=Path)
     parser.add_argument('--out', type=Path, default=ROOT / 'docs/salt-choir')
+    parser.add_argument('--flowering', action='store_true',
+                        help='only render flowering.mp4 and its replay shot list flowering.json')
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
-    for wing, (name, shots) in enumerate(SHOTS, 1):
+    studies = SHOTS
+    if args.flowering:
+        studies = (('flowering', [shot[1:] for shot in FLOWERING]),)
+    for wing, (name, shots) in enumerate(studies, 1):
         with tempfile.TemporaryDirectory() as folder:
             tmp = Path(folder)
             frames = 0
+            cuts = []
             for i, (pose, active, moves) in enumerate(shots):
                 (tmp/'moves.txt').write_text(moves, encoding='ascii')
                 cmd = [str(args.host.resolve()), 'shot', '0', '2', '--wing', wing, '--pack', '1',
                        '--pose', *pose, '--replay', 'moves.txt']
+                if args.flowering:
+                    cmd += FLOWERING_FLAGS
                 if active:
                     cmd.append('--powered')
                 proc = subprocess.run(list(map(str, cmd)), cwd=tmp, text=True, capture_output=True)
@@ -65,8 +92,20 @@ def main():
                     raise RuntimeError((name, i, proc.stderr))
                 rows = list(csv.DictReader(StringIO(proc.stdout)))
                 if not rows or int(rows[-1]['contacts']):
-                    raise RuntimeError((name, i, rows[-1]))
-                if any(line.split()[-1]=='1' for line in moves.splitlines()) and rows[0]['faces']==rows[-1]['faces']:
+                    raise RuntimeError((name, i, rows[-1:]))
+                if args.flowering:
+                    title = FLOWERING[i][0]
+                    expected = sum(int(line.split()[0]) for line in moves.splitlines())
+                    if len(rows) != expected or any(int(r['divisor']) != 1 or int(r['tick']) != 3*j
+                                                    for j, r in enumerate(rows, 1)):
+                        raise RuntimeError(f'Unexpected sampling or replay cadence in {title}')
+                    cuts.append(dict(title=title, start_frame=frames, frames=len(rows), pose=pose,
+                                     powered=active, replay=moves.splitlines()))
+                action = any(line.split()[-1] == '1' for line in moves.splitlines())
+                if args.flowering and action and pose[1] == 5:
+                    if float(rows[0]['feet']) != 5 or float(rows[-1]['feet']) != 1:
+                        raise RuntimeError('West lift did not reach the root beds')
+                elif action and rows[0]['faces'] == rows[-1]['faces']:
                     raise RuntimeError(f'Machine did not change the scene in {name}')
                 for row in rows:
                     (tmp/row['file']).rename(tmp/f'{frames:05}.ppm')
@@ -75,6 +114,12 @@ def main():
                             str(tmp/'%05d.ppm'), '-vf', 'scale=640:480:flags=neighbor',
                             '-vcodec', 'libx264', '-crf', '20', '-pix_fmt', 'yuv420p', '-an',
                             '-movflags', '+faststart', str(args.out/(name+'.mp4'))], check=True)
+            if args.flowering:
+                record = dict(video='flowering.mp4', fps=20, frames=frames, native_pixels=[320, 240],
+                              scale='2x nearest', host_args='0 2 --wing 1 --pack 1 ' + ' '.join(FLOWERING_FLAGS),
+                              pose_order='x feet z yaw pitch', replay_order='frames drive turn strafe look action',
+                              shots=cuts)
+                (args.out/'flowering.json').write_bytes((json.dumps(record, indent=2)+'\n').encode())
             print(name, frames, 'frames')
 
 

@@ -186,7 +186,9 @@ button:disabled{opacity:.5;cursor:default}
 <label><input type="checkbox" value="1" checked> Service lamps</label>
 <label><input type="checkbox" value="2" checked> Mist and cascades</label>
 <label><input type="checkbox" value="4" checked> Chamber lights</label>
-<label><input type="checkbox" value="8" checked> Test spot and glass</label></details></div>
+<label><input type="checkbox" value="8" checked> Test spot and glass</label>
+<label id="growth"><input type="checkbox" value="16" checked> Flowers and spillway detail</label>
+<label id="pollen"><input type="checkbox" value="32" checked> Worklight and pollen</label></details></div>
 <label>Sampling <select id="quality"><option>Auto settle</option><option>One third</option><option>Half</option><option selected>Native</option></select></label>
 <form id="seedForm"><label>Seed <input type="number" id="seed" min="0" max="2147483647" value="1" required></label><button>Load</button></form>
 <p id="saveInfo">Checkpoints save locally for each seed.</p>
@@ -305,6 +307,7 @@ button:disabled{opacity:.5;cursor:default}
    $('board').hidden=city||visiting;
    $('manifest').hidden=$('lights').hidden=!wing;
    $('fx').selectedIndex=state(43);
+   $('growth').hidden=$('pollen').hidden=wing!==1;
    $('deck').textContent=$('heading').textContent;
    $('brief').textContent=core.UTF8ToString(core._clue());
    document.querySelectorAll('#watches li').forEach((el,i)=>{

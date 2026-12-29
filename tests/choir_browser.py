@@ -77,6 +77,17 @@ def walkthrough(page, url):
     fx.select_option(label='Full')
     assert picture() == lit
     page.locator('#lights summary').click()
+    growth = page.get_by_label('Flowers and spillway detail')
+    assert growth.is_checked()
+    growth.uncheck()
+    assert picture() != lit
+    growth.check()
+    assert picture() == lit
+    pollen = page.get_by_label('Worklight and pollen')
+    pollen.uncheck()
+    assert picture() != lit
+    pollen.check()
+    assert picture() == lit
     mist = page.get_by_label('Mist and cascades')
     mist.uncheck()
     assert picture() != lit

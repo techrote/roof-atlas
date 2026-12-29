@@ -561,7 +561,7 @@ void command(const char* cmd) {
   // Commands 10/11 start inside Grow Ladder, past the costly first rebuild.
   const bool doubleDigit=n>=9 && cmd[7]=='1' && (cmd[8]=='0'||cmd[8]=='1');
   const size_t stop=doubleDigit?9:8;
-  if ((n==stop || (n==stop+2 && cmd[stop]==' ' && arg>=0 && arg<=6)) &&
+  if ((n==stop || (n==stop+2 && cmd[stop]==' ' && arg>=0 && arg<=7)) &&
       !strncmp(cmd,"motion ",7) && cmd[7]>='0' && cmd[7]<='9') {
     if (visit.player || journal.pending || app->world.climbing || app->held ||
         last.down || count || app->menu || app->journal || app->map || app->paused)
@@ -590,9 +590,9 @@ void command(const char* cmd) {
     app->menu=app->map=app->journal=app->paused=false;lastUs=micros();
   } else if(n==4&&!strncmp(cmd,"fx ",3)&&arg>=0&&arg<=2){
     app->fx=arg;
-  } else if(n==9&&!strncmp(cmd,"mask ",5)&&std::strspn(cmd+5,"01")==4){
+  } else if(n>=9&&n<=11&&!strncmp(cmd,"mask ",5)&&std::strspn(cmd+5,"01")==n-5){
     app->fxMask=0;
-    for(int i=0;i<4;i++)if(cmd[5+i]=='1')app->fxMask|=1u<<i;
+    for(size_t i=0;i<n-5;i++)if(cmd[5+i]=='1')app->fxMask|=1u<<i;
   } else if (!strcmp(cmd,"tideworks")||(!strcmp(cmd,"return")&&app->world.city)) {
     if(journal.pending||(!strcmp(cmd,"tideworks")&&(visit.player||app->world.city))||!app->world.cityTrip()){
       Serial.println("ERR trip unavailable");return;

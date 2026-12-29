@@ -17,6 +17,14 @@
 #endif
 #endif
 
+// Preserve the board's flash cache for geometry and material tables.
+// The leaf projection and lighting loops run on both cores.
+#if defined(ATLAS_HANDHELD) && defined(ARDUINO)
+#define ATLAS_HOT IRAM_ATTR
+#else
+#define ATLAS_HOT
+#endif
+
 namespace atlas {
 namespace {
 // Native strips span 24 rows + four bloom guards. The half-resolution
@@ -307,12 +315,15 @@ struct Renderer {
     float inv=1.f/p.q;return {cx+f*p.x*inv-.5f,cy-f*p.y*inv-.5f,Scale*inv};
   }
   static bool clip(float start,float delta,float bound,float& lo,float& hi){
+    // Segments entirely inside the viewport need no clipping division.
+    // Test the reconstructed endpoint, just as in the clipping equation.
+    if(start>=0&&start<=bound&&delta>=-start&&delta<=bound-start)return true;
     if(std::abs(delta)<.00001f)return start>=0&&start<=bound;
     float s=-start/delta,t=(bound-start)/delta;
     if(s>t)std::swap(s,t);
     lo=std::max(lo,s);hi=std::min(hi,t);return lo<=hi;
   }
-  static void emit(void* ctx,Vec from,Vec to,Ink ink,uint8_t energy,uint8_t pen){
+  static void ATLAS_HOT emit(void* ctx,Vec from,Vec to,Ink ink,uint8_t energy,uint8_t pen){
     auto& r=*static_cast<Renderer*>(ctx);
     Point p=r.camera(from),b=r.camera(to);
     if(p.q<Near&&b.q<Near)return;
@@ -579,7 +590,8 @@ struct Renderer {
 #endif
     float minX=float(width),maxX=-1;
 #if defined(ATLAS_HANDHELD)
-    if(spans&&band&&a.faceMode>=6){
+    const bool trimRows=spans&&a.faceMode>=7&&!cached;
+    if(spans&&band&&a.faceMode>=6&&!trimRows){
       // Later strips already belong to the face's clipped X range.
       for(int i=0;i<n;i++){
         top=std::min(top,poly[i].y);bottom=std::max(bottom,poly[i].y);
@@ -630,6 +642,30 @@ struct Renderer {
 #if defined(ATLAS_HANDHELD)
     int y0=std::max(depthOnly?firstNew:first,roundUp(top)),y1=std::min(end,roundUp(bottom));
     if constexpr(spans){
+      if(trimRows){
+        if(y0>=y1)return;
+        // Prove the top and bottom rows hidden using actual earlier hull
+        // samples, after classifying all future strips. Keep the original
+        // polygon, edge tests and draw order for every surviving sample.
+        // Even at Near, |projected X| < 75000 on this map. An eighth
+        // of a sample covers float error in the edge interpolation.
+        const int l=std::max(0,roundUp(minX-.125f)),r=std::min(width,roundUp(maxX+.125f));
+        if(l>=r)return;
+        float peak=poly[0].q;
+        for(int i=1;i<n;++i)peak=std::max(peak,poly[i].q);
+        // Convex interpolation cannot exceed the nearest vertex. Allow
+        // 320/256 units for truncating the depth gradient toward zero,
+        // plus headroom for binary32 interpolation and integer rounding.
+        const int ceiling=int(peak)+4;
+        auto covered=[&](int row){
+          const auto* depth=hullDepth+(row-first)*width;
+          for(int x=l;x<r;++x)if(depth[x]<ceiling)return false;
+          return true;
+        };
+        while(y0<y1&&covered(y0))++y0;
+        if(y0==y1)return;
+        while(y0+1<y1&&covered(y1-1))--y1;
+      }
       if(spansFast&&y1-y0>=2&&sweep(poly,n,y0,y1,top,bottom,uint16_t(&g-m.faces)))return;
     }
 #else
@@ -1261,6 +1297,17 @@ struct Renderer {
     }
   }
   void gardenShade(){shade<true>(0);}
+  // Facets, their winning surface colours and the local light depend on
+  // at most two adjacent rows. One hand-off per strip keeps these rows
+  // on the same core, without waiting between all three stages.
+  uint32_t facetsDone=0,shadeDone=0;
+  void gardenRows(){
+    gardenFacets();
+    facetsDone=clockUs();
+    gardenShade();
+    shadeDone=clockUs();
+    lighting();
+  }
   template<void (Renderer::*pass)()> void both(int cut=-1){
     int last=end;
     int mid=cut<0?firstNew+((end-firstNew)/4)*2:cut;
@@ -1323,6 +1370,7 @@ struct Renderer {
 #endif
         std::fill_n(m.depth,size,uint16_t(0));
 #if defined(ATLAS_HANDHELD)
+      bool together=false;
       if(fast){
         firstNew=first+(overlap&&band?4:0);
         if(firstNew!=first)std::fill_n(m.depth,4*width,uint16_t(65535));
@@ -1377,12 +1425,34 @@ struct Renderer {
             partner->behindTrim=behindTrim?lower:nullptr;
             if(behindTrim)std::memset(lower,0,stride);
           }
-          both<&Renderer::gardenFacets>(facetRows?facetRows[firstNew]:-1);
-          if(replayFrom>=0){w.tick=a.artTime;rig(true);w.tick=saved;}
-          elapsed(a.timing.arches);
+          together=partner&&a.faceMode>=7&&replayFrom<0;
+          if(together){
+            // Use even splits to keep each 2x2 light anchor with its
+            // neighbours. Limit the effect of foliage on shader balance.
+            const int n=end-firstNew;
+            int half=n/2;
+            if(facetRows&&n>=12){
+              const int weighted=facetRows[firstNew]-firstNew;
+              if(weighted>0)half+=(weighted-half)/3;
+            }
+            const int cut=firstNew+(half&~1);
+            partner->facetsDone=partner->shadeDone=stamp;
+            both<&Renderer::gardenRows>(cut);
+            // Report wall time between the two cores' last completions
+            // at each stage. Unsigned deltas survive a micros() wrap.
+            const auto trim=std::max(facetsDone-stamp,partner->facetsDone-stamp);
+            const auto shaded=std::max(shadeDone-stamp,partner->shadeDone-stamp);
+            a.timing.arches+=trim;a.timing.shade+=shaded-trim;
+            stamp+=shaded;
+            elapsed(a.timing.sky);
+          }else{
+            both<&Renderer::gardenFacets>(facetRows?facetRows[firstNew]:-1);
+            if(replayFrom>=0){w.tick=a.artTime;rig(true);w.tick=saved;}
+            elapsed(a.timing.arches);
+          }
         }
         if(partner){
-          both<&Renderer::gardenShade>();
+          if(!together)both<&Renderer::gardenShade>();
           // Animated facets can uncover a different winner next frame.
           // Combine two private bitsets only after all writes have stopped.
           if(behindTrim)for(int j=0;j<stride;++j)behindTrim[j]|=lower[j];
@@ -1422,7 +1492,7 @@ struct Renderer {
 #endif
         if(w.wing){
 #if defined(ATLAS_HANDHELD)
-          if(earlyGarden)both<&Renderer::lighting>();
+          if(earlyGarden){if(!together)both<&Renderer::lighting>();}
           else
 #endif
           {

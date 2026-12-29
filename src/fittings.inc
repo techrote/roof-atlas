@@ -237,7 +237,7 @@
       facet(out);
     }
   }
-  static void submitTrim(void* ctx,Vec A,Vec B,Vec C,Vec D,unsigned hex){
+  static void ATLAS_HOT submitTrim(void* ctx,Vec A,Vec B,Vec C,Vec D,unsigned hex){
     static_cast<Renderer*>(ctx)->submit(A,B,C,D,hex);
   }
   static bool sphere(void* ctx,Vec center,float radius){
@@ -258,14 +258,48 @@
     }
 #endif
     Trim d{w,w.shipActive(),2-(div-1),this,again?nullptr:emit,submitTrim,sphere};
-    fittings(d,effects());
+    fittings(d,effects()|(a.fxMask&16));
 #if defined(ATLAS_HANDHELD)
     if(facetRows&&!again)balanceFacets();
 #endif
   }
   // Light masks are evaluated at the first visible surface, inside finite
   // volumes. No transparent full-screen post effect or light behind walls.
-  void lighting(){
+  // One narrow, depth-tested slice through the mist under the west
+  // fixture. Reconstruct its intersection with each horizontal view ray.
+  // Never shade a nearer surface. Fade out before entering the slice.
+  void worklight(){
+    const float x=13.02f-eye.x,z=10.52f-eye.z;
+    const float forward=x*sh+z*ch,side=x*ch-z*sh;
+    if(forward<=.4f||forward>=12||std::abs(side)>forward*1.5f+2)return;
+    const float gain=std::min(1.f,std::min(forward-.4f,(12-forward)*.5f));
+    int lo=first;
+#if defined(ATLAS_HANDHELD)
+    if(fast)lo=firstNew;
+#endif
+    for(int y=lo;y<end;++y){
+      const float up=(cy-y-.5f)/f,dir=cp-up*sp;
+      if(dir<=.02f)continue;
+      const float t=forward/dir;
+      const float fall=7.68f-eye.y-t*(sp+up*cp);
+      if(fall<0||fall>2.74f)continue;
+      const float scale=f/t;
+      const float mid=cx-.5f+scale*side,radius=scale*(.19f+.39f*fall);
+      const float fade=gain*(1.f-fall/2.74f);
+      const int depth=int(Scale/t),last=std::min(width,int(mid+radius+1));
+      const float inverse=1.f/radius;
+      for(int col=std::max(0,int(mid-radius));col<last;++col){
+        const int i=(y-first)*width+col;
+        if(m.depth[i]>=depth)continue;
+        const float u=(col-mid)*inverse;
+        const float r=1-u*u;
+        if(r<=0)continue;
+        const int warm=int(48*fade*r*r);
+        m.color[i]=add(m.color[i],rgb(warm,warm*3/4,warm/3));
+      }
+    }
+  }
+  void lightSurface(){
     // Select the rig once per strip, outside the per-pixel hot path.
     if(w.wing==1&&pack&&skin::resolve(a)==skin::Oxide){
 #if defined(ATLAS_HANDHELD)
@@ -280,10 +314,17 @@
     else if(w.wing==2)lightDeck<2>();
     else if(w.wing==3)lightDeck<3>();
   }
+  void lighting(){
+    lightSurface();
+    if(w.wing==1&&(effects()&33)==33)worklight();
+  }
   // Oxide's openings are fixed in ship space. Project a point up the
   // oblique light direction onto two broken roof slots. Store the shade
   // factor above the additive RGB565 light for the existing sample pass.
-  static unsigned gardenLight(float x,float y,float z,float distance,int mode){
+#if defined(ATLAS_HANDHELD) && defined(ARDUINO)
+  __attribute__((noinline))
+#endif
+  static unsigned ATLAS_HOT gardenLight(float x,float y,float z,float distance,int mode){
     int light=32,amber=0,blue=0;
     if(mode&1){
       if(y<4.6f){
@@ -343,7 +384,7 @@
   // Same 2x2 anchors and discontinuity test as Auto. The common case is
   // a complete patch on one surface. Keep its four pixels in one pass,
   // and pay for another projection only where depth actually changes.
-  void lightGardenPairs(){
+  void ATLAS_HOT lightGardenPairs(){
     const float inv=1/f;
     auto ray=[&](int y){
       const float up=(cy-y-.5f)*inv,forward=cp-up*sp;

@@ -57,8 +57,11 @@ static int differences(const Screen& a,const Screen& b){
 }
 static void test(App& app,const std::string& label,std::ofstream& csv){
   const auto& w=app.world;
+#if defined(PROBE_FLOWERS) && !defined(PROBE_WORKER)
+  app.faceMode=4;
+#endif
 #if defined(PROBE_WORKER)
-  check(app.faceMode==5||app.faceMode==6,"unexpected worker face mode");
+  check(app.faceMode>=5&&app.faceMode<=7,"unexpected worker face mode");
 #else
   check(app.faceMode==4,"unexpected control face mode");
 #endif
@@ -70,6 +73,9 @@ static void test(App& app,const std::string& label,std::ofstream& csv){
     app.quality=q;
     for(auto settingsForPose:settings){
       app.fx=settingsForPose.fx;app.fxMask=settingsForPose.mask;
+#if defined(PROBE_FLOWERS)
+      app.fxMask|=48;
+#endif
       firstDraw.render(app,true);
       const Stats stats=app.stats;
 #if defined(PROBE_WORKER)

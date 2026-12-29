@@ -3,6 +3,7 @@
 #include "roots.h"
 #include "canopy.h"
 #include "breach.h"
+#include "feral.h"
 
 namespace atlas {
 // Grow Ladder. The central flume is also a section through the four decks.
@@ -565,6 +566,8 @@ inline void rail(Trim& d,float x,float h,float z,int n,bool along){
 inline void growDetail(Trim& d,int fx,float beat) {
   using namespace glasshouse;
   if(d.w.feet<3){hollows(d);rootGarden(d);return;}
+  if(fx&16)feral::overgrowth(d,beat,fx&2);
+  if((fx&33)==33)feral::pollen(d);
   if(d.visible({15,8,11},10,13))courtyard(d);
   if(d.visible({15,9,23},9,14))flume(d);
   if(d.visible({7,9,25},13,11))westBeds(d);

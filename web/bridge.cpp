@@ -79,7 +79,7 @@ EMSCRIPTEN_KEEPALIVE void command(int code,int arg){
       app.world.berth(1);app.menu=app.map=app.journal=app.paused=false;
     }break;
     case 15:if(unsigned(arg)<3)app.fx=arg;break;
-    case 16:if(unsigned(arg)<16)app.fxMask=arg;break;
+    case 16:if(unsigned(arg)<64)app.fxMask=arg;break;
     case 17:if(!app.world.city&&!visiting&&unsigned(arg)<8)app.world.systems=arg;break;
     case 13:if(!visiting&&app.world.cityTrip())app.menu=app.map=app.journal=app.paused=false;break;
   }

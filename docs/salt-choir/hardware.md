@@ -1,8 +1,14 @@
 # Salt Choir on the classic CYD · 29 December 2026
 
+[**Grow Ladder sampling on COM9 and COM19**](sampling.md) · [816 timed frames](sampling-timings.json) · [Kits and checksums](../../evaluation/README.md)
+
+Both boards ran the Hybrid application from f687652. Weave kept the flowers and vines through resolution changes at 13.32 FPS walking, compared with 13.74 for plain Half. The Native pan and Temporal trials exposed a limit on cached vegetation. Full images remain untested on these boards.
+
+## Previous adaptive steering session
+
 [**Adaptive steering and Native on COM19**](adaptive.md) · [Three-board timings](adaptive-timings.json) · [Current CYD kits](../../evaluation/README.md)
 
-The latest session left COM19 on a46d331, COM9 on 9e9d254 and COM14 on 4293dfd. Grow Ladder on COM19 reached 14.20 FPS walking and 17.71 FPS turning rapidly. Native walking reached 6.93 FPS. All three finished at the garden with the normal panel allocation.
+That session left COM19 on a46d331, COM9 on 9e9d254 and COM14 on 4293dfd. Grow Ladder on COM19 reached 14.20 FPS walking and 17.71 FPS turning rapidly. Native walking reached 6.93 FPS. All three finished at the garden with the normal panel allocation.
 
 ## Earlier Flowering comparison
 

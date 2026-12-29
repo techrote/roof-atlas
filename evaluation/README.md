@@ -1,5 +1,11 @@
 # Salt Choir development builds
 
+## Grow Ladder in motion · experimental CYD f687652
+
+[**Hybrid**](f687652/roof-atlas-cyd-010-dev-hybrid.zip) · [Stone](f687652/roof-atlas-cyd-010-dev-stone.zip) · [Neon](f687652/roof-atlas-cyd-010-dev-neon.zip) · [Checksums](f687652/SHA256SUMS.txt) · [Source](https://github.com/techrote/roof-atlas/tree/f687652a7db85ca3c0d7de56b8d26c9bfc34032c) · [Timing and images](../docs/salt-choir/sampling.md) · [Install and recover](../docs/CYD-010.md)
+
+In Grow Ladder, hold the resolution tile to cycle the Half sampling methods. Try Weave while walking with Auto resolution and Auto FX. The selection resets at restart. Temporal is a memory experiment and can run slowly. COM9 and COM19 ran the Hybrid application only. Stone, Neon and the destructive 4 MiB full images passed package checks only. Preserve a verified backup before writing.
+
 ## Sampling Room · synchronized browser comparison
 
 [**Offline viewer**](sampling-room/Salt-Choir-Sampling-Room.zip) · [SHA-256](sampling-room/SHA256SUMS.txt) · [Methods, results and source](../tools/sampling/README.md). Extract and open **Sampling-Room.html**. Use Play or step through two recorded sequences from Grow Ladder. The separate playable browser edition remains below.

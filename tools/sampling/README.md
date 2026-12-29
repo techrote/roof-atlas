@@ -12,6 +12,8 @@ These are two synchronized sets of 24 first-person renders. Playback runs at ten
 | **Edge** | **Weave** | **Native** |
 | ![Edge](../../evaluation/sampling-room/edge.png) | ![Weave](../../evaluation/sampling-room/weave.png) | ![Native](../../evaluation/sampling-room/native.png) |
 
+[**On the CYDs**](../../docs/salt-choir/sampling.md) · The handheld port adds stable foliage, a menu selector and measurements for all six methods. See the [updated canopy pan](../../docs/salt-choir/sampling/canopy.gif) or [rebuild those frames](canopy/README.md). The original offline viewer below uses the earlier renderer.
+
 ## What each option draws
 
 - **Half** shades 160 × 120 samples, repeating each across four panel pixels. **Native** shades all 320 × 240. The HUD always draws at panel resolution after reconstruction.

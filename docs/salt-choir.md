@@ -49,7 +49,7 @@ The three short films cut between real walking views and the action that changes
 
 ## Evaluate this build
 
-**Handheld** · [COM19 Hybrid a46d331](../evaluation/a46d331/roof-atlas-cyd-010-dev-hybrid.zip) · [All profiles](../evaluation/README.md) · [Checksums](../evaluation/a46d331/SHA256SUMS.txt) · [Install and recover](CYD-010.md) · [Adaptive steering, three boards and Native measurements](salt-choir/adaptive.md). Auto holds Half through gentle turns, uses Third when turning rapidly and returns to Native at rest.
+**Handheld** · [Hybrid f687652](../evaluation/f687652/roof-atlas-cyd-010-dev-hybrid.zip) · [Six methods on COM9 and COM19](salt-choir/sampling.md) · [All profiles](../evaluation/README.md) · [Checksums](../evaluation/f687652/SHA256SUMS.txt) · [Install and recover](CYD-010.md) · [Adaptive steering, three boards and Native measurements](salt-choir/adaptive.md). In Grow Ladder, hold the resolution tile to change how Half draws the scene. Auto holds Half through gentle turns, uses Third when turning rapidly and returns to Native at rest.
 
 **Browser** · Extract [Flowering](../evaluation/dade72e/Salt-Choir-010-web.zip) and open **index.html**. In Grow Ladder, open **Compare effects** to toggle the two new layers separately.
 

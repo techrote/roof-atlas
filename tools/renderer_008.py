@@ -55,6 +55,12 @@ def main():
             if rel.endswith("atlas.h") and b"uint8_t pack" not in content:
                 # Add only the inactive field for the Classic comparison.
                 content = content.replace(b"struct App {", b"struct App { uint8_t pack=0;")
+            if rel.endswith("atlas.h") and b"int divisor()" not in content:
+                # Older renderers chose the sampling rate inline. Expose their
+                # exact policy to the current renderer in this temporary App.
+                content = content.replace(b"struct App {", b"struct App { int divisor()const{"
+                    b"return quality==Third?3:quality==Half?2:quality==Native?1:"
+                    b"(turnIdle<90?3:idle<220||held?2:1);}")
             if rel.endswith("atlas.h") and b"bool city=" not in content:
                 content = content.replace(b"struct World {",b"struct World { bool city=false,cityPower=false;"
                                           b"int extent(int a)const{return a==1?12:32;}")

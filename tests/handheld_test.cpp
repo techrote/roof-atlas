@@ -75,7 +75,7 @@ void flushed(){
 bool pressAfterBand(){++polls;return flushes>0;}
 
 void bandPreemption(Frame& live,Frame& reference){
-  App a;a.init(Hybrid);a.pack=1;a.faceMode=14;
+  App a;a.init(Hybrid);a.pack=1;a.faceMode=15;
   assert(a.world.cityTrip());
   panel=&live;
   auto full=[&](Quality quality,int rows){
@@ -184,12 +184,16 @@ void motionSampling(Frame& live,Frame& reference){
   assert(m.parse("motion 11 14 native")&&m.quality==Native);
   assert(m.parse("motion 11 14 half")&&m.quality==Half);
   assert(m.parse("motion 11 14 third")&&m.quality==Third);
-  for(const char* invalid:{"motion ","motion 11 15","motion 1 0 rates","motion 12",
+  for(const char* invalid:{"motion ","motion 11 16","motion 1 0 rates","motion 12",
                            "motion 11 02","motion 1x","motion 2 2 auto!"})assert(!m.parse(invalid));
   assert(m.parse("motion 11 14 rates")&&m.adaptive&&m.rates);
+  assert(m.parse("motion 11 15 native")&&m.mode==15);
+  std::array<uint16_t,App::DepthWords+2> scratch{};
+  scratch.front()=scratch.back()=0xa59e;
   for(bool rates:{true,false}){
     App a;a.init(Hybrid);a.pack=1;a.service=sample;
     assert(motionStart(a,5));
+    a.bandDepth=scratch.data()+1;
     for(int i=0;i<24;i++){
       if(rates)turnSample(a,i);
       else {a.quality=Native;motionFrame(a,5,i);}
@@ -197,7 +201,9 @@ void motionSampling(Frame& live,Frame& reference){
       const int expected=rates?(i<6?2:i<12?3:i<20?2:1):1;
       assert(a.stats.divisor==expected&&!a.stats.dropped&&!a.world.contacts);
       if(!rates)assert(a.stagedHull&&!a.replayed);
+      assert(scratch.front()==0xa59e&&scratch.back()==0xa59e);
       App control=a;
+      control.bandDepth=nullptr;
       control.quality=expected==1?Native:expected==2?Half:Third;
       control.faceMode=12;
       reference.draw(control,true);
@@ -215,7 +221,7 @@ void motionRoutes(Frame& reference){
   // Keep the handheld renderer warm for a complete route. Alternating
   // players after each draw would invalidate its visibility history.
   std::vector<Frame> captured(24);
-  for(uint8_t mode=0;mode<=14;mode++)for(int route=0;route<3;++route){
+  for(uint8_t mode=0;mode<=15;mode++)for(int route=0;route<3;++route){
     App fast,base;
     for(App* a:{&fast,&base}){
       const bool optimized=a==&fast;
@@ -248,7 +254,7 @@ void motionRoutes(Frame& reference){
 
 void transitions(Frame& reference){
   std::vector<Frame> captured(24);
-  for(int route:{3,4,5})for(int mode:{2,3,4,5,6,7,8,9,10,11,12,13,14}){
+  for(int route:{3,4,5})for(int mode:{2,3,4,5,6,7,8,9,10,11,12,13,14,15}){
     App fast,base;
     for(App* a:{&fast,&base}){
       const bool optimized=a==&fast;
@@ -290,7 +296,7 @@ void transitions(Frame& reference){
 }
 
 int main(){
-  App a;a.init();a.service=sample;a.faceMode=14;
+  App a;a.init();a.service=sample;a.faceMode=15;
   static Frame reference,live;
   unsigned compared=0;
   auto compare=[&](){
@@ -394,7 +400,7 @@ int main(){
   a.landscape=true;a.quality=Third;a.fx=1;a.fxMask=63;a.style=Hybrid;a.pack=1;
   a.faceMode=8;reference.draw(a,true);
   const int stamps=a.cachedFacets;
-  a.faceMode=14;live.draw(a,true);
+  a.faceMode=15;live.draw(a,true);
   assert(stamps>599 && a.assisted && !a.replayed && a.cachedFacets==stamps);
   assert(live.pixels==reference.pixels);
   compare();releaseFittings();
@@ -413,5 +419,5 @@ int main(){
   transitions(reference);
   bandPreemption(live,reference);
   std::printf("%u handheld frame groups identical, %zu workspace bytes\n",compared,rendererBytes());
-  std::puts("72 motion frames identical in modes 0 to 14, 72 lift/hatch/garden frames in modes 2 to 14");
+  std::puts("72 motion frames identical in modes 0 to 15, 72 lift/hatch/garden frames in modes 2 to 15");
 }

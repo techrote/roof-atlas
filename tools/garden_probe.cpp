@@ -57,6 +57,10 @@ struct Screen {
     paired=a.scaledPrompt?&a:nullptr;
 #endif
 #endif
+#if defined(PROBE_BAND_DEPTH)
+    static uint16_t scratch[App::DepthWords];
+    a.bandDepth=fast&&a.faceMode>=15?scratch:nullptr;
+#endif
     row=0;a.handheld=fast;
     a.render(strip,this);
     check(row==240&&a.stats.divisor==(a.quality==Half?2:a.quality==Third?3:1),"incomplete render");
@@ -74,7 +78,7 @@ static void test(App& app,const std::string& label,std::ofstream& csv){
   app.faceMode=4;
 #endif
 #if defined(PROBE_WORKER)
-  check(app.faceMode>=5&&app.faceMode<=14,"unexpected worker face mode");
+  check(app.faceMode>=5&&app.faceMode<=15,"unexpected worker face mode");
 #else
   check(app.faceMode==4,"unexpected control face mode");
 #endif

@@ -24,7 +24,7 @@ struct MotionOptions {
     };
     if(!number(route,11))return false;
     if(!*p)return true;
-    if(*p++!=' '||!number(mode,14))return false;
+    if(*p++!=' '||!number(mode,15))return false;
     if(!*p)return true;
     if(*p++!=' ')return false;
     if(!std::strcmp(p,"native"))quality=Native;

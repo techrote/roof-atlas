@@ -132,7 +132,7 @@ StripWorker* crew=nullptr;
 // Optional, short-lived hull scratch. No colour, glow,
 // texture or framebuffer copy. IDs only matter where depth is nonzero.
 struct NextStrip {
-  static constexpr int Capacity=32*160;
+  static constexpr int Capacity=App::DepthWords;
   uint16_t depth[Capacity];
 };
 // Consecutive mips share one world-space UV. Shift both coordinates
@@ -1413,13 +1413,13 @@ struct Renderer {
     // Skip all four carried rows in the Native lookahead. The next
     // source row starts at index zero in both scratch arrays.
     const int words=(nativeGarden?step:step+4)*width;
-    if(words>NextStrip::Capacity||stamps.constrained||(MaxLines-count)*Memory::LineWords<words)return false;
-    if(!stamps.ahead){
+    if(words>NextStrip::Capacity||(!a.bandDepth&&stamps.constrained)||(MaxLines-count)*Memory::LineWords<words)return false;
+    if(!a.bandDepth&&!stamps.ahead){
       stamps.ahead=new(std::nothrow) NextStrip;
       if(!stamps.ahead)stamps.constrained=true;
     }
-    if(!stamps.ahead)return false;
-    partner->hullDepth=stamps.ahead->depth;
+    if(!a.bandDepth&&!stamps.ahead)return false;
+    partner->hullDepth=a.bandDepth?a.bandDepth:stamps.ahead->depth;
     partner->hullColor=m.lines+count*Memory::LineWords;
     partner->bins=bins;partner->stride=stride;partner->projections=projections;
     partner->cached=cached;partner->overlap=overlap;partner->hidden=hidden;
@@ -1519,9 +1519,9 @@ struct Renderer {
     bool pipeline=false;
     uint8_t lower[(MaxFaces+7)/8];
     if(partner){
-      if(a.faceMode>=9&&facetRows&&w.feet>=4&&!stamps.ahead&&!stamps.constrained)
+      if(a.faceMode>=9&&facetRows&&w.feet>=4&&!a.bandDepth&&!stamps.ahead&&!stamps.constrained)
         stamps.ahead=new(std::nothrow) NextStrip;
-      splitRig=partner->splitRig=a.faceMode>=9&&facetRows&&w.feet>=4&&stamps.ahead&&stamps.reserveTail();
+      splitRig=partner->splitRig=a.faceMode>=9&&facetRows&&w.feet>=4&&(a.bandDepth||stamps.ahead)&&stamps.reserveTail();
       // Fittings only read the world and write lines and paged stamps.
       // The foreground projects the hull while that work is under way.
       crew->begin([](void* p){
@@ -1574,7 +1574,7 @@ struct Renderer {
           if(size>skip){
             const size_t bytes=(size-skip)*sizeof(uint16_t);
             const int source=nativeGarden?0:skip;
-            std::memcpy(m.depth+skip,stamps.ahead->depth+source,bytes);
+            std::memcpy(m.depth+skip,partner->hullDepth+source,bytes);
             std::memcpy(m.color+skip,partner->hullColor+source,bytes);
           }
         }else visibility(band,step);

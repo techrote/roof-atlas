@@ -23,6 +23,7 @@ constexpr int ClockHz = 40000000;
 constexpr char firmware[]="atlas-fw:" ATLAS_FW_VERSION ":" ATLAS_FW_REVISION;
 constexpr int DmaPixels = 320 * 8;
 constexpr int BandPixels = 320 * 72; // largest Auto band, 24 rows expanded 3x
+static_assert(BandPixels-atlas::App::DepthWords>=320*48);
 static_assert(ATLAS_MODE >= 0 && ATLAS_MODE <= 2, "Invalid renderer");
 constexpr auto identity = ATLAS_MODE == 0 ? "roof-atlas/stone" :
                           ATLAS_MODE == 1 ? "roof-atlas/neon" : "roof-atlas/hybrid";
@@ -285,7 +286,10 @@ void sendBand() {
 }
 void beginStrip(int n) {
   acquire();
-  if (staged+n>dmaCapacity) sendBand();
+  // A landscape Grow band is at most 48 physical rows. Fence the tail
+  // out of every transfer, even if the strip schedule changes later.
+  const int limit=dmaCapacity-(app->bandDepth?atlas::App::DepthWords:0);
+  if (staged+n>limit) sendBand();
   if (!staged) {
     const uint32_t now=micros();
     lcd.waitDMA();
@@ -342,7 +346,10 @@ void present(bool allowYield=false) {
   }
   lcd.startWrite();
   lcd.setAddrWindow(0,0,app->width(),app->height());
+  app->bandDepth=app->flushBand&&app->faceMode>=15&&app->world.wing==1&&app->landscape
+                 ?dma+dmaCapacity-atlas::App::DepthWords:nullptr;
   app->render(strip,nullptr);
+  app->bandDepth=nullptr;
   const uint32_t finish=micros();
   sendBand();
   lcd.waitDMA();

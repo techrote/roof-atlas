@@ -93,7 +93,9 @@ struct App {
   bool handheld=true;
   bool adaptiveTurns=true; // controlled motion runs can retain the original tier schedule
   uint16_t motionRemainder=0; // microseconds between touch samples, modulo one millisecond
-  uint8_t faceMode=14; // 11 clip plane, 12 even bands, 13 Native staging, 14 tint lookup
+  uint8_t faceMode=15; // 12 even bands, 13 Native staging, 14 tint lookup, 15 panel scratch
+  static constexpr int DepthWords=32*160;
+  uint16_t* bandDepth=nullptr; // optional disjoint tail of the panel buffer, valid during render only
   bool assisted=false,stagedHull=false; // actual path on the last draw
   int cachedFacets=0;
   bool replayed=false;

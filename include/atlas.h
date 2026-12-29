@@ -91,7 +91,9 @@ using Sink=void(*)(void*,int y,int rows,const uint16_t* pixels); // host-endian 
 struct App {
 #if defined(ATLAS_HANDHELD)
   bool handheld=true;
-  uint8_t faceMode=12; // 9 split, 10 paired color, 11 shared clip plane, 12 even bands
+  bool adaptiveTurns=true; // controlled motion runs can retain the original tier schedule
+  uint16_t motionRemainder=0; // microseconds between touch samples, modulo one millisecond
+  uint8_t faceMode=14; // 11 clip plane, 12 even bands, 13 Native staging, 14 tint lookup
   bool assisted=false,stagedHull=false; // actual path on the last draw
   int cachedFacets=0;
   bool replayed=false;

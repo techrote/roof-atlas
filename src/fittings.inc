@@ -105,15 +105,28 @@
   static_assert(Pages*PerPage*48<65536);
   // Shorter bands start the first DMA sooner. On the 320x240 garden,
   // six 40-row writes or five 48-row writes cover the panel evenly.
-  // Native, portrait and the other decks retain their previous schedule.
   static_assert(6*ListWords+121<=Band*Span-28*160);
   static_assert(5*ListWords+81<=Band*Span-24*107);
-  const int stepRows=earlyGarden&&w.wing==1&&a.landscape&&a.faceMode>=12&&div>1
+  // At Native the 16 fresh rows per strip fit in NextStrip exactly.
+  // The 20-row working set leaves four rows for guarded colours and
+  // four more for one 1280-bit polygon mask per strip, in draw order.
+  static constexpr int NativeRows=16,NativeBands=240/NativeRows,MaskWords=Pages*PerPage/16;
+  static_assert(NativeBands==15 && NativeBands*NativeRows==240 && Pages*PerPage%16==0);
+  static_assert(NativeRows*Span<=NextStrip::Capacity);
+  static_assert(NativeBands*MaskWords<=(Band-NativeRows-8)*Span);
+  const bool nativeGarden=earlyGarden&&w.wing==1&&a.faceMode>=13&&div==1&&width==Span;
+  uint16_t* const nativeMasks=nativeGarden?m.color+(NativeRows+4)*Span:nullptr;
+  const int stepRows=nativeGarden?NativeRows:earlyGarden&&w.wing==1&&a.landscape&&a.faceMode>=12&&div>1
                    ?(div==2?20:16):(div==2?28:24);
   int facetStep()const{return stepRows;}
   uint16_t* const facetRows=earlyGarden&&div>1&&a.faceMode>=6?
     m.color+(facetStep()+4)*width:nullptr;
   uint16_t* facetList(int band)const{return facetRows+height+1+band*ListWords;}
+  void indexNative(int lo,int hi){
+    const uint16_t bit=uint16_t(1u<<((used-1)&15));
+    for(int band=(lo-2)/NativeRows;band<=(hi-3)/NativeRows;++band)
+      nativeMasks[band*MaskWords+((used-1)>>4)]|=bit;
+  }
   void indexFacet(int lo,int hi,int span){
     if(tail){
       // The end of the output strip is spare during setup.
@@ -297,7 +310,8 @@
     if(!slot)return;
     Stamp& out=*slot;
 #if defined(ATLAS_HANDHELD)
-    if(facetRows&&!replay)
+    if(nativeMasks&&!replay)indexNative(lo,hi);
+    else if(facetRows&&!replay)
       indexFacet(lo,hi,int(std::min(right,float(width))-std::max(left,0.f)));
 #endif
     out.n=uint8_t(n);out.shift=uint8_t(shift);
@@ -368,7 +382,8 @@
     Stamp* slot=r.reserveStamp(id);
     if(!slot)return;
     Stamp& out=*slot;
-    if(r.facetRows)r.indexFacet(lo,hi,int(std::min(right,float(r.width))-std::max(left,0.f)));
+    if(r.nativeMasks)r.indexNative(lo,hi);
+    else if(r.facetRows)r.indexFacet(lo,hi,int(std::min(right,float(r.width))-std::max(left,0.f)));
     out.low=int16_t(lo);out.high=int16_t(hi);
     out.n=quad?4:3;out.shift=6;
     auto write=[&](int j,const Point& v){
@@ -393,6 +408,7 @@
   void rig(bool again){
     replay=again;submitted=0;
 #if defined(ATLAS_HANDHELD)
+    if(nativeMasks&&!again)std::fill_n(nativeMasks,NativeBands*MaskWords,uint16_t(0));
     if(facetRows&&!again){
       std::fill_n(facetRows,height+1,uint16_t(0));
       for(int y=0;y<height;y+=facetStep())facetList(y/facetStep())[0]=0;
@@ -465,7 +481,19 @@
   // Oxide's openings are fixed in ship space. Project a point up the
   // oblique light direction onto two broken roof slots. Store the shade
   // factor above the additive RGB565 light for the existing sample pass.
-  template<bool autoRig>
+  // Preserve exact RGB565 carry limits at each discrete tint. Maximum
+  // blue is 11 from the lamp, 20 from fog and 25 from spray.
+  struct Tints {
+    unsigned value[8][16]{};
+    constexpr Tints(){
+      for(int warm=0;warm<8;warm++)for(int cool=0;cool<16;cool++){
+        const int limit=32-warm-cool-(cool>>1);
+        value[warm][cool]=(unsigned(limit)<<16)+warm*0x0820+cool*0x0041+
+                          ((cool>>2)<<11)+(cool>>1);
+      }
+    }
+  };
+  template<bool autoRig,bool table=false>
 #if defined(ATLAS_HANDHELD) && defined(ARDUINO)
   __attribute__((always_inline))
 #endif
@@ -520,6 +548,11 @@
     // Leave just enough headroom for a tint, so addition cannot carry
     // into the next RGB565 channel. Green has twice the resolution.
     const int warm=amber>>2,cool=(blue+2)>>2;
+    if constexpr(table){
+      static constexpr Tints shades{};
+      const auto packed=shades.value[warm][cool];
+      return (unsigned(cap(light,8,packed>>16))<<16)|(packed&65535);
+    }
     light=cap(light,8,32-warm-cool-(cool>>1));
     return (unsigned(light)<<16) + warm*0x0820 + cool*0x0041 +
            ((cool>>2)<<11) + (cool>>1);
@@ -567,11 +600,14 @@
       const float up=(cy-y-.5f)*inv,forward=cp-up*sp;
       return Vec{sh*forward,sp+up*cp,ch*forward};
     };
-    auto sample=[&](int x,const Vec& dir,int q)->unsigned{
+    auto sample=[&](int x,const Vec& dir,int q,bool anchor=false)->unsigned{
       if(!q||q==65535)return 0;
       const float t=q<4096?distances.values[q]:Scale/q;
       const float off=(x+.5f-cx)*inv;
       const float X=eye.x+t*(dir.x+ch*off),Y=eye.y+t*dir.y,Z=eye.z+t*(dir.z-sh*off);
+      // Inline the regular 2x2 anchor only. Depth discontinuities use
+      // the shared out-of-line evaluator to bound IRAM consumption.
+      if(tuned&&anchor&&a.faceMode>=14)return gardenFactors<true,true>(X,Y,Z,t,3);
       return tuned?autoLight(X,Y,Z,t):gardenLight(X,Y,Z,t,3);
     };
     for(int y=firstNew;y<end;y+=2){
@@ -581,7 +617,7 @@
       int x=0,j=(y-first)*width;
       for(;x<limit;x+=2,j+=2){
         const int q=m.depth[j];
-        const unsigned ink=sample(x,row,q);
+        const unsigned ink=sample(x,row,q,true);
         if(ink)m.color[j]=litGardenPixel(m.color[j],ink);
         auto use=[&](int k,int at,const Vec& dir){
           const int z=m.depth[k];

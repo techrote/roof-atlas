@@ -366,6 +366,8 @@ struct Benchmark {
   int frame=0;
   uint32_t drops=0, overflow=0;
   int probe=-1;
+  bool rates=false;
+  char tiers[25]{};
   struct Part {
     atlas::HandheldTiming total;
     uint32_t gap;
@@ -391,18 +393,20 @@ struct Benchmark {
     }
   } parts[2]{};
   uint32_t lowHeap=0;
-  void start(int choice=-1,int faceMode=-1) {
+  void start(atlas::MotionOptions options={}) {
     atlas::releaseFittings();
     auto* test=new(std::nothrow) atlas::App;
     if (!test) { Serial.println("ERR memory"); return; }
-    probe=choice;
+    probe=options.route;rates=options.rates;
     if (probe>=0) {
       test->init(atlas::Hybrid);
       test->pack=1;
       test->landscape=app->landscape;
       test->fx=app->fx;test->fxMask=app->fxMask;
       test->handheld=(probe&1)!=0;
-      if (faceMode>=0) test->faceMode=uint8_t(faceMode);
+      if (options.mode>=0) test->faceMode=uint8_t(options.mode);
+      test->adaptiveTurns=options.adaptive;
+      test->quality=options.quality;
       if (!atlas::motionStart(*test,probe/2)) {
         delete test;
         Serial.println("ERR route");
@@ -442,7 +446,7 @@ struct Benchmark {
       parts[0].report();
       Serial.print(',');
       parts[1].report();
-      Serial.print("],\"render_us\":[");
+      Serial.printf("],\"tiers\":\"%s\",\"rates\":%d,\"render_us\":[",tiers,int(rates));
       for(int i=0;i<24;++i) Serial.printf("%s%u",i?",":"",time[i]);
       Serial.println("]}");
     } else if (complete) {
@@ -471,9 +475,11 @@ struct Benchmark {
         return;
       }
       if (!(frame%12)) profileGap=0;
-      atlas::motionFrame(*app,probe/2,frame);
+      if(rates)atlas::turnSample(*app,frame);
+      else atlas::motionFrame(*app,probe/2,frame);
       present();
       overflow+=app->stats.overflow;
+      tiers[frame]=char('0'+app->stats.divisor);
       parts[frame/12].record(*app);
       const uint32_t heap=ESP.getFreeHeap();
       if (heap<lowHeap) lowHeap=heap;
@@ -571,16 +577,12 @@ void command(const char* cmd) {
   }
   const size_t n=std::strlen(cmd);
   const int arg=n?cmd[n-1]-'0':-1;
-  // Commands 10/11 start inside Grow Ladder, past the costly first rebuild.
-  const bool doubleDigit=n>=9 && cmd[7]=='1' && (cmd[8]=='0'||cmd[8]=='1');
-  const size_t stop=doubleDigit?9:8;
-  const bool longMode=n==stop+3 && cmd[stop]==' ' && cmd[stop+1]=='1' && arg>=0 && arg<=2;
-  if ((n==stop || longMode || (n==stop+2 && cmd[stop]==' ' && arg>=0 && arg<=9)) &&
-      !strncmp(cmd,"motion ",7) && cmd[7]>='0' && cmd[7]<='9') {
+  atlas::MotionOptions options;
+  if (options.parse(cmd)) {
     if (visit.player || journal.pending || app->world.climbing || app->held ||
         last.down || count || app->menu || app->journal || app->map || app->paused)
       Serial.println("ERR finish interaction");
-    else bench.start(doubleDigit?10+cmd[8]-'0':cmd[7]-'0',longMode?10+arg:n==stop+2?arg:-1);
+    else bench.start(options);
     return;
   }
   if (!strcmp(cmd,"wheel") || !strcmp(cmd,"pool")) {

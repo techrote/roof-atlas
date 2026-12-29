@@ -1,7 +1,49 @@
 #pragma once
 #include "atlas.h"
+#include <cstring>
 
 namespace atlas {
+// The original motion probes retain their historical tier selection.
+// Select a fixed sampling rate, live Auto, or a paced turn explicitly.
+struct MotionOptions {
+  int route=-1,mode=-1;
+  Quality quality=Auto;
+  bool adaptive=false,rates=false;
+  bool parse(const char* cmd){
+    *this={};
+    if(std::strncmp(cmd,"motion ",7))return false;
+    const char* p=cmd+7;
+    auto number=[&](int& dst,int limit){
+      if(*p<'0'||*p>'9')return false;
+      dst=*p++-'0';
+      if(*p>='0'&&*p<='9'){
+        if(!dst)return false;
+        dst=dst*10+*p++-'0';
+      }
+      return dst<=limit;
+    };
+    if(!number(route,11))return false;
+    if(!*p)return true;
+    if(*p++!=' '||!number(mode,14))return false;
+    if(!*p)return true;
+    if(*p++!=' ')return false;
+    if(!std::strcmp(p,"native"))quality=Native;
+    else if(!std::strcmp(p,"half"))quality=Half;
+    else if(!std::strcmp(p,"third"))quality=Third;
+    else if(!std::strcmp(p,"auto"))adaptive=true;
+    else if(!std::strcmp(p,"rates")&&route==11)adaptive=rates=true;
+    else return false;
+    return true;
+  }
+};
+// The turn-speed fixture pivots at the same point in the entrance.
+// Six frames each at a gentle rate, a rapid rate, gentle again, then rest.
+inline void turnSample(App& app,int frame){
+  Input turn;
+  turn.turn=frame<6?-.25f:frame<12?-.95f:frame<18?-.25f:0.f;
+  app.advance(100000,turn);
+}
+
 // Start each route with a freshly initialized test App. The caller owns
 // its display profile, material selection and renderer settings.
 inline bool motionStart(App& app,int route){

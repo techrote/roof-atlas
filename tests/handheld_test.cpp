@@ -75,7 +75,7 @@ void flushed(){
 bool pressAfterBand(){++polls;return flushes>0;}
 
 void bandPreemption(Frame& live,Frame& reference){
-  App a;a.init(Hybrid);a.pack=1;a.faceMode=12;
+  App a;a.init(Hybrid);a.pack=1;a.faceMode=14;
   assert(a.world.cityTrip());
   panel=&live;
   auto full=[&](Quality quality,int rows){
@@ -90,29 +90,30 @@ void bandPreemption(Frame& live,Frame& reference){
     a.landscape=landscape;
     a.flushBand=flushed;
     a.service=sample;
-    full(Native,24);
+    const int nativeRows=wing&&landscape?16:24;
+    full(Native,nativeRows);
     full(Half,wing&&landscape?40:56);
     full(Third,wing&&landscape?48:72);
-    full(Auto,24);
+    full(Auto,nativeRows);
 
     // Only a repeated native Auto refresh may yield. A new style or
-    // material pack must finish even with a press waiting after row 24.
+    // material pack must finish even with a press waiting after the first band.
     a.service=pressAfterBand;
     a.style=landscape?Stone:Hybrid;
-    full(Auto,24);
+    full(Auto,nativeRows);
     a.pack=landscape?0:1;
-    full(Auto,24);
+    full(Auto,nativeRows);
     const auto before=a.stats.frames,yields=a.idleYields;
     a.artTime+=11;
     flushes=live.row=0;
     a.render(Frame::put,&live);
-    assert(flushes==1&&live.row==24);
+    assert(flushes==1&&live.row==nativeRows);
     assert(a.stats.frames==before&&a.idleYields==yields+1);
 
     // Once input has been serviced the next refresh starts at row zero.
     a.service=sample;
     a.artTime+=7;
-    full(Auto,24);
+    full(Auto,nativeRows);
     assert(a.idleYields==yields+1);
     a.flushBand=nullptr;
     reference.draw(a,false);
@@ -128,6 +129,83 @@ constexpr View views[]={
   {16.5f,13,35.5f,3.141f,.06f}, {16.5f,13,35.5f,-1.83f,-.75f}
 };
 
+// Preserve the original camera and simulation. Only the sampled tier may
+// differ. Test both real finger displacement and fixed-tick control input.
+void adaptiveMotion(Frame& live){
+  App a;a.init(Hybrid);a.pack=1;a.service=sample;
+  assert(a.adaptiveTurns && motionStart(a,5));
+  auto tier=[&](int divisor){
+    live.draw(a,true);
+    assert(a.stats.divisor==divisor && !a.stats.dropped);
+  };
+  auto steer=[&](float turn,unsigned us=100000,float look=0.f){
+    Input in;in.turn=turn;in.look=look;a.advance(us,in);
+  };
+  tier(1);
+  a.pointer(true,120,120);
+  a.pointer(true,139,120);a.advance(100000);tier(2); // 0.44 rad/s
+  a.pointer(true,145,120);a.advance(100000);tier(2); // below entry
+  a.pointer(true,146,120);a.advance(100000);tier(3); // just above entry
+  a.pointer(true,140,120);a.advance(100000);tier(3); // still above exit
+  a.pointer(true,139,120);a.advance(89000);tier(3);
+  a.advance(1000);tier(2);
+  a.pointer(false,139,120);
+  a.advance(219000);tier(2);a.advance(1000);tier(1);
+  a.world.yaw=3.14f;steer(.25f);assert(a.world.yaw<0);tier(2);
+  a.world.yaw=-3.14f;steer(-.7f);assert(a.world.yaw>0);tier(3);
+  steer(-.31f);tier(3);steer(-.20f);tier(2);
+  a.sensitivity=.65f;steer(.55f);tier(2);
+  a.sensitivity=1.5f;steer(.30f);tier(3);a.sensitivity=1;
+  a.world.pitch=.75f;steer(0,100000,1);tier(2); // pitch stop
+  steer(0,100000,-1);tier(3);
+  steer(0,250000);tier(1);
+  steer(.32f,100000,.65f);tier(3); // diagonal motion
+  // A replayed sample without a simulation tick cannot reset the latch.
+  for(int i=0;i<180;++i)steer(.1f,500);
+  tier(2);
+  for(int i=0;i<440;++i)steer(0,500);
+  tier(1);
+  for(Quality fixed:{Native,Half,Third}){
+    a.quality=fixed;
+    const int d=fixed==Native?1:fixed==Half?2:3;
+    steer(.8f);tier(d);steer(.1f);tier(d);steer(0,250000);tier(d);
+  }
+  a.quality=Auto;
+  a.adaptiveTurns=false;steer(.1f);tier(3);
+  a.adaptiveTurns=true;steer(.1f);tier(2);
+  a.handheld=false;steer(.1f);live.draw(a,false);assert(a.stats.divisor==3);
+}
+
+void motionSampling(Frame& live,Frame& reference){
+  MotionOptions m;
+  assert(m.parse("motion 0")&&!m.adaptive&&m.mode==-1);
+  assert(m.parse("motion 11 12")&&m.route==11&&m.mode==12&&!m.adaptive);
+  assert(m.parse("motion 1 14 auto")&&m.adaptive&&!m.rates);
+  assert(m.parse("motion 11 14 native")&&m.quality==Native);
+  assert(m.parse("motion 11 14 half")&&m.quality==Half);
+  assert(m.parse("motion 11 14 third")&&m.quality==Third);
+  for(const char* invalid:{"motion ","motion 11 15","motion 1 0 rates","motion 12",
+                           "motion 11 02","motion 1x","motion 2 2 auto!"})assert(!m.parse(invalid));
+  assert(m.parse("motion 11 14 rates")&&m.adaptive&&m.rates);
+  for(bool rates:{true,false}){
+    App a;a.init(Hybrid);a.pack=1;a.service=sample;
+    assert(motionStart(a,5));
+    for(int i=0;i<24;i++){
+      if(rates)turnSample(a,i);
+      else {a.quality=Native;motionFrame(a,5,i);}
+      live.draw(a,true);
+      const int expected=rates?(i<6?2:i<12?3:i<20?2:1):1;
+      assert(a.stats.divisor==expected&&!a.stats.dropped&&!a.world.contacts);
+      if(!rates)assert(a.stagedHull&&!a.replayed);
+      App control=a;
+      control.quality=expected==1?Native:expected==2?Half:Third;
+      control.faceMode=12;
+      reference.draw(control,true);
+      assert(live.pixels==reference.pixels);
+    }
+  }
+}
+
 void motionRoutes(Frame& reference){
   constexpr View ends[]={
     {16.236f,5,21.094f,.594f,.13f},    // through the street arch
@@ -137,11 +215,12 @@ void motionRoutes(Frame& reference){
   // Keep the handheld renderer warm for a complete route. Alternating
   // players after each draw would invalidate its visibility history.
   std::vector<Frame> captured(24);
-  for(uint8_t mode=0;mode<=12;mode++)for(int route=0;route<3;++route){
+  for(uint8_t mode=0;mode<=14;mode++)for(int route=0;route<3;++route){
     App fast,base;
     for(App* a:{&fast,&base}){
       const bool optimized=a==&fast;
       a->init(Hybrid);a->pack=1;a->service=sample;a->handheld=optimized;a->faceMode=mode;
+      a->adaptiveTurns=false; // lock the historical workload on both renderers
       assert(motionStart(*a,route));
       const World& w=a->world;
       assert(a->handheld==optimized&&w.city&&w.cityPower==(route!=0));
@@ -169,11 +248,12 @@ void motionRoutes(Frame& reference){
 
 void transitions(Frame& reference){
   std::vector<Frame> captured(24);
-  for(int route:{3,4,5})for(int mode:{2,3,4,5,6,7,8,9,10,11,12}){
+  for(int route:{3,4,5})for(int mode:{2,3,4,5,6,7,8,9,10,11,12,13,14}){
     App fast,base;
     for(App* a:{&fast,&base}){
       const bool optimized=a==&fast;
       a->init(Hybrid);a->pack=1;a->service=sample;a->faceMode=uint8_t(mode);
+      a->adaptiveTurns=false; // lock the historical workload on both renderers
       assert(motionStart(*a,route));
       const World& w=a->world;
       const auto geometry=w.geometry;
@@ -210,7 +290,7 @@ void transitions(Frame& reference){
 }
 
 int main(){
-  App a;a.init();a.service=sample;a.faceMode=12;
+  App a;a.init();a.service=sample;a.faceMode=14;
   static Frame reference,live;
   unsigned compared=0;
   auto compare=[&](){
@@ -314,7 +394,7 @@ int main(){
   a.landscape=true;a.quality=Third;a.fx=1;a.fxMask=63;a.style=Hybrid;a.pack=1;
   a.faceMode=8;reference.draw(a,true);
   const int stamps=a.cachedFacets;
-  a.faceMode=12;live.draw(a,true);
+  a.faceMode=14;live.draw(a,true);
   assert(stamps>599 && a.assisted && !a.replayed && a.cachedFacets==stamps);
   assert(live.pixels==reference.pixels);
   compare();releaseFittings();
@@ -327,9 +407,11 @@ int main(){
   live.row=0;a.render(Frame::put,&live);
   assert(a.idleYields==yields+1 && live.row==0);
   a.service=sample;compare();
+  adaptiveMotion(live);
+  motionSampling(live,reference);
   motionRoutes(reference);
   transitions(reference);
   bandPreemption(live,reference);
   std::printf("%u handheld frame groups identical, %zu workspace bytes\n",compared,rendererBytes());
-  std::puts("72 motion frames identical in modes 0 to 12, 72 lift/hatch/garden frames in modes 2 to 12");
+  std::puts("72 motion frames identical in modes 0 to 14, 72 lift/hatch/garden frames in modes 2 to 14");
 }

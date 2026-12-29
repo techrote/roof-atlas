@@ -91,6 +91,9 @@ void App::init(Style mode,uint32_t seed){
   world.init(seed);style=mode;quality=Auto;pack=0;
   landscape=animation=true;menu=map=journal=paused=false;page=-1;sensitivity=1;
   phase=artTime=0;idle=turnIdle=500;stats={};stop();
+#if defined(ATLAS_HANDHELD)
+  motionRemainder=0;
+#endif
 }
 void App::stop(){
   held=drag=lookPad=brake=false;finger={};contactMs=0;world.speed=0;
@@ -238,12 +241,40 @@ void App::advance(uint32_t us,Input keys){
   keys.drive=clamp(keys.drive+finger.drive);
   bool turning=keys.turn!=0||keys.look!=0;
   bool moving=turning||(world.city&&keys.action)||keys.drive!=0||keys.strafe!=0||world.climbing||std::abs(world.speed)>.001f;
-  turnIdle=turning?0:age(turnIdle,ms);idle=moving?0:age(idle,ms);
+#if defined(ATLAS_HANDHELD)
+  const bool adaptive=handheld&&adaptiveTurns;
+  const float yaw=world.yaw,pitch=world.pitch;
+  const bool rapid=turnIdle<90;
+  if(adaptive){
+    // Input replay may split a frame into intervals shorter than 1 ms.
+    const unsigned fraction=motionRemainder+us%1000;
+    const unsigned elapsed=ms+fraction/1000;
+    motionRemainder=uint16_t(fraction%1000);
+    idle=moving?0:age(idle,elapsed);
+    turnIdle=age(turnIdle,elapsed);
+  }else
+#endif
+  {
+    turnIdle=turning?0:age(turnIdle,ms);idle=moving?0:age(idle,ms);
+  }
   if(!n&&(keys.action||keys.recover)){world.step(keys);return;}
   for(unsigned i=0;i<n;i++){
     world.step(keys);keys.action=keys.recover=false;
     if(animation)++artTime;
   }
+#if defined(ATLAS_HANDHELD)
+  if(adaptive&&turning&&n){
+    // Measure the camera over simulated ticks. Respect pitch stops and
+    // take the short arc at the yaw seam. At most 24 ticks run here.
+    float dx=std::abs(world.yaw-yaw);
+    if(dx>3.14159265f)dx=std::abs(dx-6.28318531f);
+    const float dy=world.pitch-pitch;
+    // Enter Third above 0.65 rad/s, sustain down to 0.45 rad/s. The
+    // renderer holds it for 90 ms and restores Native after 220 ms idle.
+    const float gate=(rapid?.45f:.65f)*(n/60.f);
+    if(dx*dx+dy*dy>=gate*gate)turnIdle=0;
+  }
+#endif
 }
 void App::overlay(int y,int rows,uint16_t* pixels,bool wirePrompt)const{
   const int W=width(),H=height();

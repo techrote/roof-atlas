@@ -129,7 +129,7 @@ struct Distances {
 };
 constexpr Distances distances;
 StripWorker* crew=nullptr;
-// Optional, short-lived hull scratch for Half/Third. No colour, glow,
+// Optional, short-lived hull scratch. No colour, glow,
 // texture or framebuffer copy. IDs only matter where depth is nonzero.
 struct NextStrip {
   static constexpr int Capacity=32*160;
@@ -880,9 +880,14 @@ struct Renderer {
     if(occupied+bytes<=sizeof m.faces){
       bins=reinterpret_cast<uint8_t*>(&m.faces)+occupied;
     }else{
+      // The existing allocation has 14 maximum-size bitsets. A fifteenth
+      // strip fits while its stride is smaller. Otherwise use the ordinary
+      // band nibble scan (last real index 14, 0xf0 remains the sentinel).
+      constexpr size_t maskBytes=14*((MaxFaces+7)/8);
+      if(bytes>maskBytes){m.resident=false;return;}
       if(w.wing&&!stamps.masks){
         m.resident=false;
-        stamps.masks=new(std::nothrow) uint8_t[14*((MaxFaces+7)/8)];
+        stamps.masks=new(std::nothrow) uint8_t[maskBytes];
       }
       if(!w.wing||!stamps.masks){m.resident=false;return;}
       bins=stamps.masks;
@@ -1113,8 +1118,8 @@ struct Renderer {
       }
     }
   }
-  // Guard rows overlap by four source lines. The smaller sampling tiers
-  // have room to carry their fully composited values to the next strip.
+  // Guard rows overlap by four source lines. Short strips have room
+  // to carry their fully composited values to the next strip.
   // Save pre-bloom output so the filter never runs twice on a pixel.
   void guards(){
     const int n=4*width,slot=Band*Span-n;
@@ -1402,12 +1407,13 @@ struct Renderer {
     balanceFacets();
   }
   bool stageHull(int step){
-    if(a.faceMode<6||div==1||!overlap||!bins||replayFrom>=0||
-        (step+4)*width>NextStrip::Capacity)return false;
+    if(a.faceMode<6||(div==1&&!nativeGarden)||!overlap||!bins||replayFrom>=0)return false;
     // Submission is complete. No more lines can be appended until
     // the next frame, and the projection cache lives in the depth tail.
-    const int words=(step+4)*width;
-    if(stamps.constrained||(MaxLines-count)*Memory::LineWords<words)return false;
+    // Skip all four carried rows in the Native lookahead. The next
+    // source row starts at index zero in both scratch arrays.
+    const int words=(nativeGarden?step:step+4)*width;
+    if(words>NextStrip::Capacity||stamps.constrained||(MaxLines-count)*Memory::LineWords<words)return false;
     if(!stamps.ahead){
       stamps.ahead=new(std::nothrow) NextStrip;
       if(!stamps.ahead)stamps.constrained=true;
@@ -1425,7 +1431,7 @@ struct Renderer {
     crew->begin([](void* p){
       auto& r=*static_cast<Renderer*>(p);
       const int base=r.aheadBand*r.aheadStep;
-      r.first=base-2;r.firstNew=base+2;
+      r.firstNew=base+2;r.first=r.nativeGarden?r.firstNew:base-2;
       r.end=std::min(r.height,base+r.aheadStep+2);
       std::fill_n(r.hullDepth,(r.end-r.first)*r.width,uint16_t(0));
       r.visibility(r.aheadBand,r.aheadStep);
@@ -1435,6 +1441,18 @@ struct Renderer {
   // points keep the common facet and color kernels resident on both cores.
   void ATLAS_HOT frontFacet(const Stamp& s){facet<true>(s);}
   void ATLAS_HOT gardenFacets(){
+    if(nativeMasks){
+      const auto* words=nativeMasks+((first+2)/NativeRows)*MaskWords;
+      for(int j=0;j*16<used;++j){
+        if(!(j&7))service();
+        unsigned bits=words[j];
+        for(int i=j*16;bits;i++,bits>>=1)if(bits&1){
+          const auto& s=stamps[i];
+          if(s.low<end&&s.high>firstNew)frontFacet(s);
+        }
+      }
+      return;
+    }
     int start=0;
     if(facetRows){
       const auto* list=facetList((first+2)/facetStep());
@@ -1555,8 +1573,9 @@ struct Renderer {
           const int skip=4*width;
           if(size>skip){
             const size_t bytes=(size-skip)*sizeof(uint16_t);
-            std::memcpy(m.depth+skip,stamps.ahead->depth+skip,bytes);
-            std::memcpy(m.color+skip,partner->hullColor+skip,bytes);
+            const int source=nativeGarden?0:skip;
+            std::memcpy(m.depth+skip,stamps.ahead->depth+source,bytes);
+            std::memcpy(m.color+skip,partner->hullColor+source,bytes);
           }
         }else visibility(band,step);
         service();

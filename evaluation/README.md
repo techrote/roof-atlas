@@ -1,5 +1,11 @@
 # Salt Choir development builds
 
+## Longer foliage draw distance · experimental CYD 367fa9b
+
+[**Hybrid**](367fa9b/roof-atlas-cyd-010-dev-hybrid.zip) · [Stone](367fa9b/roof-atlas-cyd-010-dev-stone.zip) · [Neon](367fa9b/roof-atlas-cyd-010-dev-neon.zip) · [**Offline Sampling Room**](367fa9b/Sampling-Room-367fa9b.zip) · [Checksums](367fa9b/SHA256SUMS.txt) · [Source](https://github.com/techrote/roof-atlas/tree/367fa9babe73ba410f080cf555a73631fbdb4c66) · [COM19 measurements](../docs/salt-choir/growth.md) · [Install and recover](../docs/CYD-010.md)
+
+COM19 ran the Hybrid application with extended foliage. Stone, Neon and full images received package checks only. A full write erases saves. The offline viewer shows six host renders with matching board frame times. Extract and open **Sampling-Room.html**. The gameplay browser ZIP is unchanged.
+
 ## Grow Ladder in motion · experimental CYD f687652
 
 [**Hybrid**](f687652/roof-atlas-cyd-010-dev-hybrid.zip) · [Stone](f687652/roof-atlas-cyd-010-dev-stone.zip) · [Neon](f687652/roof-atlas-cyd-010-dev-neon.zip) · [Checksums](f687652/SHA256SUMS.txt) · [Source](https://github.com/techrote/roof-atlas/tree/f687652a7db85ca3c0d7de56b8d26c9bfc34032c) · [Timing and images](../docs/salt-choir/sampling.md) · [Install and recover](../docs/CYD-010.md)

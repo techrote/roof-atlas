@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 
 using namespace atlas;
 namespace {
@@ -46,7 +47,9 @@ void scaled(void*,int y,int rows,const uint16_t* src,int div){
 }
 }
 
-int main(){
+int main(int argc,char** argv){
+  check(argc==1||(argc==2&&!std::strcmp(argv[1],"walk")),"usage: canopy [walk]");
+  const int route=argc==2?5:6;
   check(initRenderer(),"renderer initialization");
   auto* poses=std::fopen("poses.csv","w");
   check(poses,"poses.csv");
@@ -61,7 +64,7 @@ int main(){
     a.faceMode=15;a.handheld=true;a.quality=m==5?Native:Half;
     a.service=[](){return false;};a.submitScaled=scaled;a.scaledPrompt=true;
     a.flushBand=[](){};a.bandDepth=scratch;a.sampling=uint8_t(m==5?0:m);
-    check(motionStart(a,6),"route");
+    check(motionStart(a,route),"route");
     a.world.geometry=100+m;
     if(m==4)check(history.reserve(),"Temporal allocation");
     char name[32];
@@ -70,7 +73,7 @@ int main(){
     check(file,name);
     // Prime history with the stationary frame used in the CYD motion test.
     for(int i=-1;i<24;++i){
-      if(i>=0)motionFrame(a,6,i);
+      if(i>=0)motionFrame(a,route,i);
       auto& w=a.world;
       a.samplePhase=uint8_t(m==4?history.begin(w,true):0);
       expected=0;

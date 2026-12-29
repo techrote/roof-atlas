@@ -1,5 +1,11 @@
 # Salt Choir on the classic CYD · 29 December 2026
 
+[**Longer foliage draw distance on COM19**](growth.md) · [384 timed frames](growth-timings.json) · [Sampling Room with COM19 timings](../../evaluation/367fa9b/Sampling-Room-367fa9b.zip)
+
+COM19 ran Hybrid 367fa9b and COM9 retained f687652. With the extended range, Weave measured 12.59 FPS walking. Native canopy frame 16 dropped from 411 to 156 ms. Both applications preserve the original checkpoint.
+
+## First sampling comparison
+
 [**Grow Ladder sampling on COM9 and COM19**](sampling.md) · [816 timed frames](sampling-timings.json) · [Kits and checksums](../../evaluation/README.md)
 
 Both boards ran the Hybrid application from f687652. Weave kept the flowers and vines through resolution changes at 13.32 FPS walking, compared with 13.74 for plain Half. The Native pan and Temporal trials exposed a limit on cached vegetation. Full images remain untested on these boards.

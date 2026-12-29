@@ -34,6 +34,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 .name{gap:9px;font-size:12px;color:var(--muted)}
 .id{width:24px;height:24px;display:inline-grid;place-items:center;background:#f1966820;color:var(--rust);border:1px solid #c878534d;border-radius:3px}
 .picker:last-child .id,.copy:last-child b{color:var(--green)}
+.timed .copy b{font-variant-numeric:tabular-nums;display:block;line-height:1.55;margin-bottom:2px}
 .picker:last-child .id{background:#b0db8815;border-color:#b0db8844}
 select{border:1px solid #455149;background:#18211e;color:var(--ink);min-width:145px;font-weight:600;font-size:15px;padding-right:10px}
 .frames{--split:50%;gap:16px}
@@ -115,7 +116,14 @@ footer .mono{letter-spacing:.09em;font-size:11px}
 <script>
 'use strict';
 const $=id=>document.getElementById(id);
-const frames=JSON.parse($('data').textContent);
+const payload=JSON.parse($('data').textContent);
+const frames=payload.frames||payload;
+if(payload.timing){
+ document.body.classList.add('timed');
+ document.querySelector('.kicker').textContent+=' · '+payload.source;
+ document.querySelector('footer p').textContent='Host renders, synchronized at 10 FPS. COM19 · measured phase speed and individual frame time.';
+ document.querySelector('footer span').textContent='HYBRID · AUTO FX · BAND DMA';
+}
 $('data').remove();
 const info={
  half:['Half','Each 160 × 120 sample fills a 2 × 2 block.'],
@@ -129,7 +137,7 @@ for(const id of ['left','right']){
  for(const [key,[name]] of Object.entries(info))$(id).add(new Option(name,key));
  $(id).onchange=paint;
 }
-$('left').value='half';
+$('left').value=payload.timing?'weave':'half';
 $('right').value='stagger';
 let first=0,pos=0,playing=false,token=0,deadline=0,cut=50;
 const cache=new Map();
@@ -156,7 +164,7 @@ async function paint(){
    const [name,caption]=info[keys[i]];
    $(c).getContext('2d',{alpha:false}).drawImage(shots[i],0,0,320,240);
    $(c).setAttribute('aria-label',name+' frame '+(pos+1));
-   $('l'+c).textContent=name;
+   $('l'+c).textContent=payload.timing?name+' · '+payload.timing[keys[i]][frame]:name;
    $('c'+c).textContent=caption;
   }
   $('num').textContent=String(pos+1).padStart(2,'0');

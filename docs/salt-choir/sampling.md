@@ -2,6 +2,8 @@
 
 [Hybrid ZIP](../../evaluation/f687652/roof-atlas-cyd-010-dev-hybrid.zip) · [All profiles](../../evaluation/README.md) · [Checksums](../../evaluation/f687652/SHA256SUMS.txt) · [Install and recover](../CYD-010.md) · [Source](https://github.com/techrote/roof-atlas/tree/f687652a7db85ca3c0d7de56b8d26c9bfc34032c) · [COM9 and COM19 frame data](sampling-timings.json)
 
+[Follow-up with extended foliage, the Native stall fix and COM19 times](growth.md)
+
 **Try Weave with Auto resolution and Auto FX.** It softens the horizontal edges of the Half image without blending successive frames. It cost about 2.3 ms per walking frame here. Nearest remains the startup default.
 
 ## Keep the vines when walking

@@ -16,3 +16,7 @@ add_custom_target(compare
   COMMAND Python3::Interpreter -B "${CMAKE_CURRENT_SOURCE_DIR}/compare.py" "${CAPTURE_LABEL}"
   WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}"
   VERBATIM)
+add_custom_target(room
+  COMMAND Python3::Interpreter -B "${CMAKE_CURRENT_SOURCE_DIR}/../../growth/room.py" "$<TARGET_FILE:canopy>"
+  DEPENDS canopy
+  VERBATIM)

@@ -1,6 +1,12 @@
-# Salt Choir on the classic CYD · 28 December 2026
+# Salt Choir on the classic CYD · 29 December 2026
 
-**Grow Ladder on COM19** · [Parallel lighting and Breach comparison](lighting.md) · [Firmware and installation](../../evaluation/README.md). The [32d9f9b Hybrid build](../../evaluation/32d9f9b/) raised entry from 8.76 to 12.47 FPS with Auto lighting. Walking and turning reached 12.43 and 14.62 FPS. Breach remains the portable browser edition.
+**Flowering on COM14** · [Gallery and measurements](flowering.md) · [Frame data](flowering-timings.json) · [Profile downloads](../../evaluation/d096452/) · [Install and recover](../CYD-010.md)
+
+The board on COM14 started this session with Rootbound and its irrigation save. It now runs Hybrid d096452. Grow Ladder reached 13.12 FPS on entry, 13.00 walking and 16.04 turning. The forced small buffer gave 11.22 / 13.63 FPS in motion. COM19 retained 009.1 for the parallel Tideworks control. The original checkpoints survived. The older port labels below describe the connections on each test date.
+
+## Lighting on 28 December
+
+**Grow Ladder on COM19** · [Parallel lighting and Breach comparison](lighting.md) · [Firmware and installation](../../evaluation/README.md). The [32d9f9b Hybrid build](../../evaluation/32d9f9b/) raised entry from 8.76 to 12.47 FPS with Auto lighting. Walking and turning reached 12.43 and 14.62 FPS. Breach was the reference browser build for that run.
 
 [Breach downloads and checksums](../../evaluation/f23aec0/) · [Install and recover](../CYD-010.md) · [COM19 measurements](breach.json) · [Arrival](arrival.png) · [After irrigation](cascade.png)
 
@@ -62,4 +68,4 @@ Visibility also needs work. Keeper bays behind solid hull panels could be reject
 
 Board identity was checked by USB path and chip MAC in private receipts. The two older builds were identified from flash contents and the strip transfer path from matching source. All used 4 MiB flash, compatible boot chain and active app0 at 0x10000. The original COM9 007 and COM19 008 images were read and checked privately. The COM14 bulk read was unreliable. A shorter digest check verified its boot chain, selector and exact 009.1 Hybrid app. COM14 stayed untouched with its existing area 5, sequence 8 checkpoint.
 
-COM9 now has Rootbound with irrigation saved. COM19 ran Breach, 7e565d0 and fc018d9 before the current 32d9f9b build. Writes were Hybrid applications only, with identity and prior application checks, post-write digests, unchanged flash ranges outside the written sectors and startup revision checks. No clean full install, physical rollback or Stone/Neon startup was attempted. All three profiles passed package verification and 18 invalid-image rejection checks each.
+On 28 December COM9 had Rootbound with irrigation saved. COM19 ran Breach, 7e565d0 and fc018d9 before 32d9f9b. Writes were Hybrid applications only, with identity and prior application checks, post-write digests, unchanged flash ranges outside the written sectors and startup revision checks. No clean full install, physical rollback or Stone/Neon startup was attempted. All three profiles passed package verification and 18 invalid-image rejection checks each.

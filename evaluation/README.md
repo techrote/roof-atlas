@@ -1,6 +1,16 @@
 # Salt Choir development builds
 
-## Handheld · Grow Ladder
+## Flowering · Browser and experimental CYD · d096452
+
+[**Portable browser ZIP**](d096452/Salt-Choir-010-web.zip) · [Source](https://github.com/techrote/roof-atlas/tree/d096452202b35febaae2bb8529dfec44fb76cb6d) · [Gallery and hardware results](../docs/salt-choir/flowering.md) · [ZIP checksums](d096452/SHA256SUMS.txt)
+
+Extract the two pages together, open **index.html** and select **Board Salt Choir**. Hold FX in the garden menu to compare the new detail.
+
+[**Hybrid**](d096452/roof-atlas-cyd-010-dev-hybrid.zip) · [Stone](d096452/roof-atlas-cyd-010-dev-stone.zip) · [Neon](d096452/roof-atlas-cyd-010-dev-neon.zip) · [Install and recover](../docs/CYD-010.md)
+
+These kits target the classic 4 MiB ESP32-2432S028R. COM14 ran only the Hybrid application. Its expedition and irrigation state survived. **Full images overwrite saves.** Stone and Neon passed image checks only. For the earlier compatible application see [Rootbound](0686194/). Keep your verified private backup.
+
+## Handheld · Previous Grow Ladder comparison
 
 **COM19 Hybrid · [32d9f9b](https://github.com/techrote/roof-atlas/commit/32d9f9b64a9778b8be44d9cb601ae4c4d9409e5d)** · [Side-by-side timings and image checks](../docs/salt-choir/lighting.md). This update targets classic 4 MiB ESP32-2432S028R boards. Choose an experimental ZIP by starting renderer. Each contains all three styles, the application, a full image, source revision, installation guide and checksums.
 

@@ -1,0 +1,1801 @@
+{
+  "routes": [
+    "arch",
+    "viaduct",
+    "gantry",
+    "lift",
+    "hatch",
+    "garden"
+  ],
+  "timing_us": [
+    "setup",
+    "faces",
+    "sky_fx",
+    "lines",
+    "glow",
+    "submit"
+  ],
+  "face_us": [
+    "visibility",
+    "shade",
+    "arch_or_trim"
+  ],
+  "settings": {
+    "seed": 1,
+    "renderer": "Hybrid",
+    "resolution": [
+      320,
+      240
+    ],
+    "quality": "Auto",
+    "pack": "by district",
+    "fx_010": "Auto",
+    "polls_during_motion": 0,
+    "scripted": true,
+    "frames_per_part": 12
+  },
+  "install": {
+    "board": "COM14",
+    "sha256": "3419846f9945a53dd3d157421c592eba6e4b19ea4fb21ee01e647174e5878b67",
+    "source": "d096452202b35febaae2bb8529dfec44fb76cb6d",
+    "app0": 65536,
+    "chain": true,
+    "other_ranges": true
+  },
+  "lanes": [
+    {
+      "board": "COM14",
+      "stage": "before",
+      "revision": "06861941b5bc5632587c7bc4ae096f574cc0b6e7",
+      "checkpoint_preserved": true,
+      "runs": [
+        {
+          "utc": "2026-12-29T21:35:02.267357+00:00",
+          "route": 0,
+          "ticks": 144,
+          "face_mode": 4,
+          "dma_path": "band",
+          "dma_pixels": 23040,
+          "frames": 24,
+          "render_us": [
+            65999,
+            64999,
+            64369,
+            62980,
+            63548,
+            62775,
+            62440,
+            62975,
+            63535,
+            63693,
+            63555,
+            62984,
+            50798,
+            50248,
+            50458,
+            49822,
+            50154,
+            50172,
+            49897,
+            50005,
+            50148,
+            50221,
+            50769,
+            51384
+          ],
+          "parts": [
+            {
+              "div": 2,
+              "gap_us": 10021,
+              "timing_us": [
+                38979,
+                477788,
+                29594,
+                15602,
+                33725,
+                164452
+              ],
+              "face_us": [
+                187294,
+                197545,
+                92949
+              ]
+            },
+            {
+              "div": 3,
+              "gap_us": 10519,
+              "timing_us": [
+                31368,
+                290046,
+                10970,
+                7412,
+                31168,
+                229576
+              ],
+              "face_us": [
+                129890,
+                132960,
+                27196
+              ]
+            }
+          ],
+          "min_heap": 143976,
+          "dropped": 0,
+          "overflows": 0,
+          "contacts": 0,
+          "input_drops": 0,
+          "mask": 15
+        },
+        {
+          "utc": "2026-12-29T21:35:04.405901+00:00",
+          "route": 1,
+          "ticks": 144,
+          "face_mode": 4,
+          "dma_path": "band",
+          "dma_pixels": 23040,
+          "frames": 24,
+          "render_us": [
+            61009,
+            60830,
+            60439,
+            60220,
+            60092,
+            59797,
+            59640,
+            59763,
+            60166,
+            59639,
+            59594,
+            59631,
+            48955,
+            49418,
+            49480,
+            49619,
+            49725,
+            49523,
+            49821,
+            49930,
+            49728,
+            49414,
+            48939,
+            48718
+          ],
+          "parts": [
+            {
+              "div": 2,
+              "gap_us": 11287,
+              "timing_us": [
+                36338,
+                383306,
+                91640,
+                7813,
+                50199,
+                147985
+              ],
+              "face_us": [
+                125589,
+                230409,
+                27308
+              ]
+            },
+            {
+              "div": 3,
+              "gap_us": 10519,
+              "timing_us": [
+                29283,
+                245080,
+                48836,
+                4534,
+                32906,
+                229155
+              ],
+              "face_us": [
+                88539,
+                144785,
+                11756
+              ]
+            }
+          ],
+          "min_heap": 143976,
+          "dropped": 0,
+          "overflows": 0,
+          "contacts": 0,
+          "input_drops": 0,
+          "mask": 15
+        },
+        {
+          "utc": "2026-12-29T21:35:06.418762+00:00",
+          "route": 2,
+          "ticks": 144,
+          "face_mode": 4,
+          "dma_path": "band",
+          "dma_pixels": 23040,
+          "frames": 24,
+          "render_us": [
+            65048,
+            65143,
+            65458,
+            65714,
+            65667,
+            65374,
+            65025,
+            65408,
+            65997,
+            67065,
+            67018,
+            67059,
+            50415,
+            50664,
+            50677,
+            50549,
+            50680,
+            50644,
+            50831,
+            51087,
+            51548,
+            51576,
+            52322,
+            51972
+          ],
+          "parts": [
+            {
+              "div": 2,
+              "gap_us": 13162,
+              "timing_us": [
+                35238,
+                427129,
+                148834,
+                8301,
+                22021,
+                145129
+              ],
+              "face_us": [
+                155028,
+                269469,
+                2632
+              ]
+            },
+            {
+              "div": 3,
+              "gap_us": 12565,
+              "timing_us": [
+                29797,
+                239407,
+                94074,
+                4537,
+                30747,
+                211026
+              ],
+              "face_us": [
+                113900,
+                122064,
+                3443
+              ]
+            }
+          ],
+          "min_heap": 143976,
+          "dropped": 0,
+          "overflows": 0,
+          "contacts": 0,
+          "input_drops": 0,
+          "mask": 15
+        },
+        {
+          "utc": "2026-12-29T21:35:08.489455+00:00",
+          "route": 4,
+          "ticks": 144,
+          "face_mode": 4,
+          "dma_path": "band",
+          "dma_pixels": 23040,
+          "frames": 24,
+          "render_us": [
+            46147,
+            45901,
+            46026,
+            46413,
+            46964,
+            46915,
+            46574,
+            44995,
+            44706,
+            45433,
+            45740,
+            45723,
+            145522,
+            99004,
+            100197,
+            100401,
+            100941,
+            100918,
+            100687,
+            100672,
+            100390,
+            99627,
+            99166,
+            98769
+          ],
+          "parts": [
+            {
+              "div": 2,
+              "gap_us": 10223,
+              "timing_us": [
+                29408,
+                250060,
+                23724,
+                3813,
+                56164,
+                185138
+              ],
+              "face_us": [
+                66193,
+                182222,
+                1645
+              ]
+            },
+            {
+              "div": 2,
+              "gap_us": 9827,
+              "timing_us": [
+                178045,
+                591851,
+                178793,
+                39068,
+                112396,
+                142065
+              ],
+              "face_us": [
+                243475,
+                203421,
+                144955
+              ]
+            }
+          ],
+          "min_heap": 118488,
+          "dropped": 0,
+          "overflows": 0,
+          "contacts": 0,
+          "input_drops": 0,
+          "mask": 15
+        }
+      ],
+      "checks": []
+    },
+    {
+      "board": "COM19",
+      "stage": "before",
+      "revision": "e4a77d30441e1f4a3cb9ba52aa317f6a45fea386",
+      "checkpoint_preserved": true,
+      "runs": [
+        {
+          "utc": "2026-12-29T21:35:02.267357+00:00",
+          "route": 0,
+          "ticks": 144,
+          "face_mode": 2,
+          "dma_path": "band",
+          "dma_pixels": 23040,
+          "frames": 24,
+          "render_us": [
+            80132,
+            79629,
+            79590,
+            79238,
+            79467,
+            79013,
+            78785,
+            79987,
+            80519,
+            80432,
+            79595,
+            78648,
+            55489,
+            54853,
+            54322,
+            53697,
+            53656,
+            53637,
+            53301,
+            53121,
+            53013,
+            52759,
+            52718,
+            53379
+          ],
+          "parts": [
+            {
+              "div": 2,
+              "gap_us": 15659,
+              "timing_us": [
+                36516,
+                710070,
+                30634,
+                13915,
+                34523,
+                126105
+              ]
+            },
+            {
+              "div": 3,
+              "gap_us": 9339,
+              "timing_us": [
+                28835,
+                396143,
+                11465,
+                6687,
+                32554,
+                165447
+              ]
+            }
+          ],
+          "min_heap": 144232,
+          "dropped": 0,
+          "overflows": 0,
+          "contacts": 0,
+          "input_drops": 0
+        },
+        {
+          "utc": "2026-12-29T21:35:04.405901+00:00",
+          "route": 1,
+          "ticks": 144,
+          "face_mode": 2,
+          "dma_path": "band",
+          "dma_pixels": 23040,
+          "frames": 24,
+          "render_us": [
+            71052,
+            71146,
+            70821,
+            70692,
+            70475,
+            70095,
+            69847,
+            69841,
+            69728,
+            69372,
+            69096,
+            68932,
+            49954,
+            49855,
+            49590,
+            49785,
+            49732,
+            49636,
+            49877,
+            49946,
+            49557,
+            49397,
+            49466,
+            49289
+          ],
+          "parts": [
+            {
+              "div": 2,
+              "gap_us": 11566,
+              "timing_us": [
+                34373,
+                535055,
+                96988,
+                7003,
+                51121,
+                113610
+              ]
+            },
+            {
+              "div": 3,
+              "gap_us": 8399,
+              "timing_us": [
+                25899,
+                319819,
+                53696,
+                3543,
+                34089,
+                156276
+              ]
+            }
+          ],
+          "min_heap": 144232,
+          "dropped": 0,
+          "overflows": 0,
+          "contacts": 0,
+          "input_drops": 0
+        },
+        {
+          "utc": "2026-12-29T21:35:06.418762+00:00",
+          "route": 2,
+          "ticks": 144,
+          "face_mode": 2,
+          "dma_path": "band",
+          "dma_pixels": 23040,
+          "frames": 24,
+          "render_us": [
+            72704,
+            72680,
+            72647,
+            72452,
+            72284,
+            71732,
+            71630,
+            71738,
+            71775,
+            71783,
+            71611,
+            71412,
+            50236,
+            50649,
+            50876,
+            50621,
+            51022,
+            51031,
+            51005,
+            51431,
+            52183,
+            51940,
+            52673,
+            52299
+          ],
+          "parts": [
+            {
+              "div": 2,
+              "gap_us": 10889,
+              "timing_us": [
+                32758,
+                513144,
+                165038,
+                6086,
+                22148,
+                122540
+              ]
+            },
+            {
+              "div": 3,
+              "gap_us": 12549,
+              "timing_us": [
+                26864,
+                290385,
+                104453,
+                3213,
+                31484,
+                156886
+              ]
+            }
+          ],
+          "min_heap": 144232,
+          "dropped": 0,
+          "overflows": 0,
+          "contacts": 0,
+          "input_drops": 0
+        }
+      ],
+      "checks": []
+    },
+    {
+      "board": "COM14",
+      "stage": "after",
+      "revision": "d096452202b35febaae2bb8529dfec44fb76cb6d",
+      "checkpoint_preserved": true,
+      "runs": [
+        {
+          "utc": "2026-12-29T21:49:03.351463+00:00",
+          "route": 0,
+          "ticks": 144,
+          "face_mode": 7,
+          "dma_path": "band",
+          "dma_pixels": 23040,
+          "frames": 24,
+          "render_us": [
+            62369,
+            61680,
+            61426,
+            59918,
+            60255,
+            59676,
+            59621,
+            60130,
+            60631,
+            60729,
+            60832,
+            60243,
+            48407,
+            47921,
+            47565,
+            47223,
+            47208,
+            47197,
+            46935,
+            46855,
+            47073,
+            47092,
+            47137,
+            47265
+          ],
+          "parts": [
+            {
+              "div": 2,
+              "gap_us": 8980,
+              "timing_us": [
+                37120,
+                478383,
+                31139,
+                18023,
+                27793,
+                131885
+              ],
+              "face_us": [
+                193931,
+                189882,
+                94570
+              ],
+              "worker_frames": 0,
+              "prefetch_frames": 0,
+              "replay_frames": 0,
+              "peak_cached": 0
+            },
+            {
+              "div": 3,
+              "gap_us": 9990,
+              "timing_us": [
+                30448,
+                281942,
+                11950,
+                8691,
+                19009,
+                212950
+              ],
+              "face_us": [
+                138993,
+                117875,
+                25074
+              ],
+              "worker_frames": 0,
+              "prefetch_frames": 0,
+              "replay_frames": 0,
+              "peak_cached": 0
+            }
+          ],
+          "min_heap": 138840,
+          "dropped": 0,
+          "overflows": 0,
+          "contacts": 0,
+          "input_drops": 0,
+          "mask": 63
+        },
+        {
+          "utc": "2026-12-29T21:49:05.491800+00:00",
+          "route": 1,
+          "ticks": 144,
+          "face_mode": 7,
+          "dma_path": "band",
+          "dma_pixels": 23040,
+          "frames": 24,
+          "render_us": [
+            57530,
+            57465,
+            57110,
+            56683,
+            56543,
+            56224,
+            56146,
+            56122,
+            56054,
+            55628,
+            55674,
+            55523,
+            47534,
+            47600,
+            47414,
+            47617,
+            47928,
+            48057,
+            48567,
+            48383,
+            48211,
+            48201,
+            47612,
+            47339
+          ],
+          "parts": [
+            {
+              "div": 2,
+              "gap_us": 11519,
+              "timing_us": [
+                36423,
+                384201,
+                94082,
+                8970,
+                29427,
+                120550
+              ],
+              "face_us": [
+                132951,
+                225138,
+                26112
+              ],
+              "worker_frames": 0,
+              "prefetch_frames": 0,
+              "replay_frames": 0,
+              "peak_cached": 0
+            },
+            {
+              "div": 3,
+              "gap_us": 9963,
+              "timing_us": [
+                28696,
+                247135,
+                50755,
+                5192,
+                19777,
+                219843
+              ],
+              "face_us": [
+                102385,
+                133979,
+                10771
+              ],
+              "worker_frames": 0,
+              "prefetch_frames": 0,
+              "replay_frames": 0,
+              "peak_cached": 0
+            }
+          ],
+          "min_heap": 138840,
+          "dropped": 0,
+          "overflows": 0,
+          "contacts": 0,
+          "input_drops": 0,
+          "mask": 63
+        },
+        {
+          "utc": "2026-12-29T21:49:07.505264+00:00",
+          "route": 2,
+          "ticks": 144,
+          "face_mode": 7,
+          "dma_path": "band",
+          "dma_pixels": 23040,
+          "frames": 24,
+          "render_us": [
+            62686,
+            62178,
+            61293,
+            61240,
+            60853,
+            60334,
+            60480,
+            61149,
+            61426,
+            61359,
+            60894,
+            60642,
+            48850,
+            49308,
+            49584,
+            49338,
+            49584,
+            49542,
+            49603,
+            49812,
+            50240,
+            50218,
+            50887,
+            50556
+          ],
+          "parts": [
+            {
+              "div": 2,
+              "gap_us": 13428,
+              "timing_us": [
+                34828,
+                397733,
+                149735,
+                9525,
+                19699,
+                119819
+              ],
+              "face_us": [
+                158969,
+                236380,
+                2384
+              ],
+              "worker_frames": 0,
+              "prefetch_frames": 0,
+              "replay_frames": 0,
+              "peak_cached": 0
+            },
+            {
+              "div": 3,
+              "gap_us": 9931,
+              "timing_us": [
+                29602,
+                237233,
+                95114,
+                5414,
+                16842,
+                210251
+              ],
+              "face_us": [
+                122242,
+                111909,
+                3082
+              ],
+              "worker_frames": 0,
+              "prefetch_frames": 0,
+              "replay_frames": 0,
+              "peak_cached": 0
+            }
+          ],
+          "min_heap": 138840,
+          "dropped": 0,
+          "overflows": 0,
+          "contacts": 0,
+          "input_drops": 0,
+          "mask": 63
+        },
+        {
+          "utc": "2026-12-29T21:49:09.574823+00:00",
+          "route": 4,
+          "ticks": 144,
+          "face_mode": 7,
+          "dma_path": "band",
+          "dma_pixels": 23040,
+          "frames": 24,
+          "render_us": [
+            44440,
+            44454,
+            44272,
+            44372,
+            44587,
+            44430,
+            44767,
+            43690,
+            43570,
+            43935,
+            44154,
+            44304,
+            116404,
+            69475,
+            70522,
+            70402,
+            70720,
+            71495,
+            72408,
+            74292,
+            74221,
+            74235,
+            74223,
+            76299
+          ],
+          "parts": [
+            {
+              "div": 2,
+              "gap_us": 9736,
+              "timing_us": [
+                31758,
+                250070,
+                24551,
+                4364,
+                30296,
+                186907
+              ],
+              "face_us": [
+                69751,
+                178945,
+                1374
+              ],
+              "worker_frames": 0,
+              "prefetch_frames": 0,
+              "replay_frames": 0,
+              "peak_cached": 0
+            },
+            {
+              "div": 2,
+              "gap_us": 9485,
+              "timing_us": [
+                130935,
+                398477,
+                162975,
+                47172,
+                50780,
+                120781
+              ],
+              "face_us": [
+                196214,
+                111314,
+                90949
+              ],
+              "worker_frames": 12,
+              "prefetch_frames": 12,
+              "replay_frames": 0,
+              "peak_cached": 826
+            }
+          ],
+          "min_heap": 84948,
+          "dropped": 0,
+          "overflows": 0,
+          "contacts": 0,
+          "input_drops": 0,
+          "mask": 63
+        },
+        {
+          "utc": "2026-12-29T21:49:11.362563+00:00",
+          "route": 5,
+          "ticks": 144,
+          "face_mode": 6,
+          "dma_path": "band",
+          "dma_pixels": 23040,
+          "frames": 24,
+          "render_us": [
+            75746,
+            77001,
+            77039,
+            77062,
+            77162,
+            77209,
+            77841,
+            76949,
+            80783,
+            80573,
+            78302,
+            78425,
+            66396,
+            65691,
+            65451,
+            65119,
+            65023,
+            63720,
+            62594,
+            63759,
+            62618,
+            60766,
+            60527,
+            58291
+          ],
+          "parts": [
+            {
+              "div": 2,
+              "gap_us": 8756,
+              "timing_us": [
+                105689,
+                421465,
+                180149,
+                51717,
+                50629,
+                120939
+              ],
+              "face_us": [
+                198238,
+                124803,
+                98424
+              ],
+              "worker_frames": 12,
+              "prefetch_frames": 12,
+              "replay_frames": 0,
+              "peak_cached": 927
+            },
+            {
+              "div": 3,
+              "gap_us": 10337,
+              "timing_us": [
+                121096,
+                283027,
+                109442,
+                28288,
+                31854,
+                183006
+              ],
+              "face_us": [
+                142524,
+                84094,
+                56409
+              ],
+              "worker_frames": 12,
+              "prefetch_frames": 12,
+              "replay_frames": 0,
+              "peak_cached": 843
+            }
+          ],
+          "min_heap": 79284,
+          "dropped": 0,
+          "overflows": 0,
+          "contacts": 0,
+          "input_drops": 0,
+          "mask": 63
+        },
+        {
+          "utc": "2026-12-29T21:49:13.586259+00:00",
+          "route": 5,
+          "ticks": 144,
+          "face_mode": 7,
+          "dma_path": "band",
+          "dma_pixels": 23040,
+          "frames": 24,
+          "render_us": [
+            76184,
+            76361,
+            76269,
+            76308,
+            76352,
+            77269,
+            76505,
+            76259,
+            78073,
+            77491,
+            78405,
+            77510,
+            64858,
+            64339,
+            65263,
+            64118,
+            63952,
+            62760,
+            62552,
+            62470,
+            61462,
+            59698,
+            58385,
+            58089
+          ],
+          "parts": [
+            {
+              "div": 2,
+              "gap_us": 8324,
+              "timing_us": [
+                105143,
+                407646,
+                183758,
+                51065,
+                50056,
+                121774
+              ],
+              "face_us": [
+                192895,
+                106815,
+                107936
+              ],
+              "worker_frames": 12,
+              "prefetch_frames": 12,
+              "replay_frames": 0,
+              "peak_cached": 927
+            },
+            {
+              "div": 3,
+              "gap_us": 10345,
+              "timing_us": [
+                120806,
+                273387,
+                101274,
+                28111,
+                31792,
+                189359
+              ],
+              "face_us": [
+                139578,
+                72999,
+                60810
+              ],
+              "worker_frames": 12,
+              "prefetch_frames": 12,
+              "replay_frames": 0,
+              "peak_cached": 843
+            }
+          ],
+          "min_heap": 79284,
+          "dropped": 0,
+          "overflows": 0,
+          "contacts": 0,
+          "input_drops": 0,
+          "mask": 63
+        },
+        {
+          "utc": "2026-12-29T21:49:16.235692+00:00",
+          "route": 4,
+          "ticks": 144,
+          "face_mode": 7,
+          "dma_path": "band",
+          "dma_pixels": 23040,
+          "frames": 24,
+          "render_us": [
+            44455,
+            44446,
+            44280,
+            44358,
+            44598,
+            44430,
+            44767,
+            43690,
+            43578,
+            43935,
+            44168,
+            44304,
+            114389,
+            67981,
+            67097,
+            67801,
+            68174,
+            68316,
+            70400,
+            70343,
+            70279,
+            71285,
+            71278,
+            71231
+          ],
+          "parts": [
+            {
+              "div": 2,
+              "gap_us": 9735,
+              "timing_us": [
+                31740,
+                250079,
+                24540,
+                4324,
+                30297,
+                186938
+              ],
+              "face_us": [
+                69685,
+                178920,
+                1474
+              ],
+              "worker_frames": 0,
+              "prefetch_frames": 0,
+              "replay_frames": 0,
+              "peak_cached": 0
+            },
+            {
+              "div": 2,
+              "gap_us": 9279,
+              "timing_us": [
+                110336,
+                395826,
+                152622,
+                46127,
+                49777,
+                120656
+              ],
+              "face_us": [
+                197050,
+                111766,
+                87010
+              ],
+              "worker_frames": 12,
+              "prefetch_frames": 12,
+              "replay_frames": 0,
+              "peak_cached": 763
+            }
+          ],
+          "min_heap": 87780,
+          "dropped": 0,
+          "overflows": 0,
+          "contacts": 0,
+          "input_drops": 0,
+          "mask": 15
+        },
+        {
+          "utc": "2026-12-29T21:49:18.041966+00:00",
+          "route": 5,
+          "ticks": 144,
+          "face_mode": 6,
+          "dma_path": "band",
+          "dma_pixels": 23040,
+          "frames": 24,
+          "render_us": [
+            74205,
+            73380,
+            73347,
+            74911,
+            75162,
+            73937,
+            74845,
+            74135,
+            77868,
+            75568,
+            75243,
+            75288,
+            65482,
+            63847,
+            64204,
+            63773,
+            62775,
+            62326,
+            61401,
+            61322,
+            60367,
+            58722,
+            57332,
+            56964
+          ],
+          "parts": [
+            {
+              "div": 2,
+              "gap_us": 8324,
+              "timing_us": [
+                87141,
+                420463,
+                165760,
+                50664,
+                49532,
+                121010
+              ],
+              "face_us": [
+                200370,
+                127782,
+                92311
+              ],
+              "worker_frames": 12,
+              "prefetch_frames": 12,
+              "replay_frames": 0,
+              "peak_cached": 888
+            },
+            {
+              "div": 3,
+              "gap_us": 10318,
+              "timing_us": [
+                106054,
+                282374,
+                100514,
+                27391,
+                31243,
+                187934
+              ],
+              "face_us": [
+                144062,
+                82434,
+                55878
+              ],
+              "worker_frames": 12,
+              "prefetch_frames": 12,
+              "replay_frames": 0,
+              "peak_cached": 806
+            }
+          ],
+          "min_heap": 82116,
+          "dropped": 0,
+          "overflows": 0,
+          "contacts": 0,
+          "input_drops": 0,
+          "mask": 15
+        },
+        {
+          "utc": "2026-12-29T21:49:20.195392+00:00",
+          "route": 5,
+          "ticks": 144,
+          "face_mode": 7,
+          "dma_path": "band",
+          "dma_pixels": 23040,
+          "frames": 24,
+          "render_us": [
+            72167,
+            71380,
+            72199,
+            72267,
+            72238,
+            73182,
+            72233,
+            71424,
+            74392,
+            74437,
+            74429,
+            74470,
+            63557,
+            62037,
+            63018,
+            61898,
+            61605,
+            60511,
+            60191,
+            61061,
+            60297,
+            57554,
+            56051,
+            56053
+          ],
+          "parts": [
+            {
+              "div": 2,
+              "gap_us": 8317,
+              "timing_us": [
+                86762,
+                403695,
+                160679,
+                50219,
+                49106,
+                120987
+              ],
+              "face_us": [
+                193008,
+                106968,
+                103719
+              ],
+              "worker_frames": 12,
+              "prefetch_frames": 12,
+              "replay_frames": 0,
+              "peak_cached": 888
+            },
+            {
+              "div": 3,
+              "gap_us": 10331,
+              "timing_us": [
+                105515,
+                272050,
+                89636,
+                27220,
+                31240,
+                195168
+              ],
+              "face_us": [
+                140342,
+                72980,
+                58728
+              ],
+              "worker_frames": 12,
+              "prefetch_frames": 12,
+              "replay_frames": 0,
+              "peak_cached": 806
+            }
+          ],
+          "min_heap": 82116,
+          "dropped": 0,
+          "overflows": 0,
+          "contacts": 0,
+          "input_drops": 0,
+          "mask": 15
+        },
+        {
+          "utc": "2026-12-29T21:49:22.876745+00:00",
+          "route": 5,
+          "ticks": 144,
+          "face_mode": 7,
+          "dma_path": "strip",
+          "dma_pixels": 2560,
+          "frames": 24,
+          "render_us": [
+            88208,
+            88252,
+            88265,
+            88454,
+            88531,
+            89563,
+            89497,
+            89443,
+            90493,
+            89232,
+            90404,
+            89423,
+            74459,
+            73643,
+            74598,
+            74158,
+            74502,
+            73781,
+            73782,
+            73782,
+            73408,
+            72585,
+            71453,
+            70243
+          ],
+          "parts": [
+            {
+              "div": 2,
+              "gap_us": 7719,
+              "timing_us": [
+                105616,
+                331080,
+                175294,
+                51189,
+                50056,
+                352966
+              ],
+              "face_us": [
+                116824,
+                106924,
+                107332
+              ],
+              "worker_frames": 12,
+              "prefetch_frames": 12,
+              "replay_frames": 0,
+              "peak_cached": 927
+            },
+            {
+              "div": 3,
+              "gap_us": 8240,
+              "timing_us": [
+                120214,
+                235314,
+                101019,
+                28183,
+                31766,
+                360714
+              ],
+              "face_us": [
+                101488,
+                72437,
+                61389
+              ],
+              "worker_frames": 12,
+              "prefetch_frames": 12,
+              "replay_frames": 0,
+              "peak_cached": 843
+            }
+          ],
+          "min_heap": 120244,
+          "dropped": 0,
+          "overflows": 0,
+          "contacts": 0,
+          "input_drops": 0,
+          "mask": 63
+        }
+      ],
+      "checks": [
+        {
+          "utc": "2026-12-29T21:49:27.276964+00:00",
+          "label": "pool-small",
+          "wing": 1,
+          "dma_policy": "forced-small",
+          "dma_path": "strip",
+          "dma_pixels": 2560,
+          "divisor": 1,
+          "frames": 40,
+          "render_us": 167734,
+          "worst_us": 239763,
+          "segments": 532,
+          "faces": 2735,
+          "free_heap": 149568,
+          "min_heap": 74108,
+          "stack_margin": 10108,
+          "steps_dropped": 0,
+          "input_drops": 0,
+          "overflows": 0,
+          "batches": 0,
+          "writes": 0,
+          "ship_writes": 0,
+          "save_errors": 0,
+          "worker": 1,
+          "worker_margin": 3672,
+          "mask": 63,
+          "fx": 1
+        },
+        {
+          "utc": "2026-12-29T21:49:30.488331+00:00",
+          "label": "pool-end",
+          "wing": 1,
+          "dma_policy": "forced-small",
+          "dma_path": "strip",
+          "dma_pixels": 2560,
+          "divisor": 1,
+          "frames": 59,
+          "render_us": 167585,
+          "worst_us": 239763,
+          "segments": 531,
+          "faces": 2735,
+          "free_heap": 149568,
+          "min_heap": 74108,
+          "stack_margin": 10108,
+          "steps_dropped": 0,
+          "input_drops": 0,
+          "overflows": 0,
+          "batches": 0,
+          "writes": 0,
+          "ship_writes": 0,
+          "save_errors": 0,
+          "worker": 1,
+          "worker_margin": 3672,
+          "mask": 63,
+          "fx": 1
+        },
+        {
+          "utc": "2026-12-29T21:49:31.734413+00:00",
+          "label": "pool-auto",
+          "wing": 1,
+          "dma_policy": "auto",
+          "dma_path": "band",
+          "dma_pixels": 23040,
+          "divisor": 1,
+          "frames": 67,
+          "render_us": 148359,
+          "worst_us": 239763,
+          "segments": 533,
+          "faces": 2735,
+          "free_heap": 124528,
+          "min_heap": 74108,
+          "stack_margin": 10108,
+          "steps_dropped": 0,
+          "input_drops": 0,
+          "overflows": 0,
+          "batches": 0,
+          "writes": 0,
+          "ship_writes": 0,
+          "save_errors": 0,
+          "worker": 1,
+          "worker_margin": 3672,
+          "mask": 63,
+          "fx": 1
+        },
+        {
+          "utc": "2026-12-29T21:49:32.526039+00:00",
+          "label": "campaign",
+          "wing": 0,
+          "dma_policy": "auto",
+          "dma_path": "strip",
+          "dma_pixels": 23040,
+          "divisor": 1,
+          "frames": 71,
+          "render_us": 203869,
+          "worst_us": 239763,
+          "segments": 566,
+          "faces": 1031,
+          "free_heap": 152848,
+          "min_heap": 74108,
+          "stack_margin": 10108,
+          "steps_dropped": 0,
+          "input_drops": 0,
+          "overflows": 0,
+          "batches": 0,
+          "writes": 0,
+          "ship_writes": 0,
+          "save_errors": 0,
+          "worker": 0,
+          "worker_margin": 3672,
+          "mask": 63,
+          "fx": 1
+        },
+        {
+          "utc": "2026-12-29T21:49:33.788461+00:00",
+          "label": "garden",
+          "wing": 1,
+          "dma_policy": "auto",
+          "dma_path": "band",
+          "dma_pixels": 23040,
+          "divisor": 1,
+          "frames": 80,
+          "render_us": 152954,
+          "worst_us": 239763,
+          "segments": 542,
+          "faces": 2735,
+          "free_heap": 105776,
+          "min_heap": 74108,
+          "stack_margin": 10108,
+          "steps_dropped": 0,
+          "input_drops": 0,
+          "overflows": 0,
+          "batches": 0,
+          "writes": 0,
+          "ship_writes": 0,
+          "save_errors": 0,
+          "worker": 1,
+          "worker_margin": 3672,
+          "mask": 63,
+          "fx": 1
+        }
+      ]
+    },
+    {
+      "board": "COM19",
+      "stage": "after",
+      "revision": "e4a77d30441e1f4a3cb9ba52aa317f6a45fea386",
+      "checkpoint_preserved": true,
+      "runs": [
+        {
+          "utc": "2026-12-29T21:49:03.351463+00:00",
+          "route": 0,
+          "ticks": 144,
+          "face_mode": 2,
+          "dma_path": "band",
+          "dma_pixels": 23040,
+          "frames": 24,
+          "render_us": [
+            80132,
+            79629,
+            79589,
+            79238,
+            79466,
+            79012,
+            78784,
+            79986,
+            80519,
+            80432,
+            79595,
+            78648,
+            55489,
+            54852,
+            54322,
+            53697,
+            53656,
+            53641,
+            53301,
+            53121,
+            53012,
+            52759,
+            52717,
+            53379
+          ],
+          "parts": [
+            {
+              "div": 2,
+              "gap_us": 15659,
+              "timing_us": [
+                36515,
+                710064,
+                30637,
+                13918,
+                34526,
+                126100
+              ]
+            },
+            {
+              "div": 3,
+              "gap_us": 9343,
+              "timing_us": [
+                28836,
+                396150,
+                11464,
+                6682,
+                32560,
+                165446
+              ]
+            }
+          ],
+          "min_heap": 144232,
+          "dropped": 0,
+          "overflows": 0,
+          "contacts": 0,
+          "input_drops": 0
+        },
+        {
+          "utc": "2026-12-29T21:49:05.491800+00:00",
+          "route": 1,
+          "ticks": 144,
+          "face_mode": 2,
+          "dma_path": "band",
+          "dma_pixels": 23040,
+          "frames": 24,
+          "render_us": [
+            71048,
+            71146,
+            70821,
+            70692,
+            70474,
+            70095,
+            69848,
+            69841,
+            69728,
+            69372,
+            69088,
+            68932,
+            49954,
+            49857,
+            49590,
+            49785,
+            49732,
+            49636,
+            49877,
+            49946,
+            49560,
+            49397,
+            49470,
+            49289
+          ],
+          "parts": [
+            {
+              "div": 2,
+              "gap_us": 11566,
+              "timing_us": [
+                34374,
+                535051,
+                96988,
+                7005,
+                51118,
+                113600
+              ]
+            },
+            {
+              "div": 3,
+              "gap_us": 8399,
+              "timing_us": [
+                25898,
+                319835,
+                53697,
+                3548,
+                34089,
+                156261
+              ]
+            }
+          ],
+          "min_heap": 144232,
+          "dropped": 0,
+          "overflows": 0,
+          "contacts": 0,
+          "input_drops": 0
+        },
+        {
+          "utc": "2026-12-29T21:49:07.505264+00:00",
+          "route": 2,
+          "ticks": 144,
+          "face_mode": 2,
+          "dma_path": "band",
+          "dma_pixels": 23040,
+          "frames": 24,
+          "render_us": [
+            72704,
+            72680,
+            72647,
+            72452,
+            72285,
+            71732,
+            71631,
+            71738,
+            71776,
+            71783,
+            71609,
+            71412,
+            50227,
+            50650,
+            50876,
+            50621,
+            51022,
+            51032,
+            51005,
+            51431,
+            52183,
+            51940,
+            52673,
+            52299
+          ],
+          "parts": [
+            {
+              "div": 2,
+              "gap_us": 10889,
+              "timing_us": [
+                32758,
+                513142,
+                165039,
+                6084,
+                22149,
+                122537
+              ]
+            },
+            {
+              "div": 3,
+              "gap_us": 12549,
+              "timing_us": [
+                26864,
+                290378,
+                104441,
+                3217,
+                31485,
+                156889
+              ]
+            }
+          ],
+          "min_heap": 144232,
+          "dropped": 0,
+          "overflows": 0,
+          "contacts": 0,
+          "input_drops": 0
+        }
+      ],
+      "checks": [
+        {
+          "utc": "2026-12-29T21:49:09.880224+00:00",
+          "label": "control",
+          "dma_policy": "auto",
+          "dma_path": "strip",
+          "dma_pixels": 23040,
+          "divisor": 1,
+          "frames": 215,
+          "render_us": 264208,
+          "worst_us": 265852,
+          "segments": 688,
+          "faces": 690,
+          "free_heap": 165032,
+          "min_heap": 137688,
+          "stack_margin": 12684,
+          "steps_dropped": 0,
+          "input_drops": 0,
+          "overflows": 0,
+          "batches": 0,
+          "writes": 0,
+          "save_errors": 0
+        }
+      ]
+    }
+  ]
+}

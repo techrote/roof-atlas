@@ -85,6 +85,8 @@ def main():
                        '--pose', *pose, '--replay', 'moves.txt']
                 if args.flowering:
                     cmd += FLOWERING_FLAGS
+                else:
+                    cmd += ['--mask', '15']  # Preserve the three original films.
                 if active:
                     cmd.append('--powered')
                 proc = subprocess.run(list(map(str, cmd)), cwd=tmp, text=True, capture_output=True)

@@ -56,10 +56,18 @@ WINGS = (
 )
 
 
-def capture(host, out, tmp, wing, view):
+FLOWERING = (
+    ('worklight', 'Worklight above the west crossing', (15.34, 5, 5.75, -.4, .19), False),
+    ('pollen', 'Looking back towards the hatch', (13.75, 5, 13.95, -2.74, .091), False),
+    ('scupper', 'The scupper and spillway after priming', (13.31, 5, 9.87, .51, .205), True),
+    ('bracts', 'Scarlet bracts on the torn feed', (15.22, 5, 14.12, -.245, .72), True),
+)
+
+
+def capture(host, out, tmp, wing, view, tick=TICK, mask=15):
     key, title, pose, powered = view
     path = out / (key + '.png')
-    flags = ['--wing', wing, '--pack', 1, '--fx', 1, '--ticks', TICK, '--pose', *pose]
+    flags = ['--wing', wing, '--pack', 1, '--fx', 1, '--mask', mask, '--ticks', tick, '--pose', *pose]
     if powered:
         flags.append('--powered')
     # A relative name keeps the host's CSV output independent of local paths.
@@ -70,7 +78,7 @@ def capture(host, out, tmp, wing, view):
         raise RuntimeError(f'{path.name} failed to render. {result.stderr.strip()}')
     row, = csv.DictReader(result.stdout.splitlines())
     actual = tuple(float(row[k]) for k in ('x', 'feet', 'z', 'yaw', 'pitch'))
-    if (row['divisor'] != '1' or row['contacts'] != '0' or int(row['tick']) != TICK
+    if (row['divisor'] != '1' or row['contacts'] != '0' or int(row['tick']) != tick
             or any(abs(a - b) > .0001 for a, b in zip(actual, pose))):
         raise ValueError(f'Unexpected camera or sampling for {key}. {row}')
     with Image.open(ppm) as image:
@@ -86,13 +94,31 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('host', type=Path, help='path to atlas_host')
     parser.add_argument('--output', type=Path, default=ROOT / 'docs/salt-choir')
+    parser.add_argument('--flowering', action='store_true',
+                        help='render the west crossing study and controls into OUTPUT/bloom')
     args = parser.parse_args()
     host = args.host.resolve(strict=True)
     out = args.output
+    if args.flowering:
+        out = out / 'bloom'
+        out.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory() as tmp:
+            shots = [capture(host, out, Path(tmp), 1, v, 37, 63) for v in FLOWERING]
+            for v in (FLOWERING[0], FLOWERING[2]):
+                control = ('before-' + v[0], v[1] + ' without the new layers', *v[2:])
+                shots.append(capture(host, out, Path(tmp), 1, control, 37, 15))
+        if len({v['sha256'] for v in shots}) != len(shots):
+            raise ValueError('Duplicate crossing views')
+        (out / 'stills.json').write_bytes((json.dumps(shots, indent=2) + '\n').encode())
+        print(f'{len(shots)} west crossing views')
+        return
     out.mkdir(parents=True, exist_ok=True)
     md = [
         '# Salt Choir · Three wings aboard the ship', '',
-        '[Chapter guide](../salt-choir.md) · [Capture manifest](manifest.json)', '',
+        '[Chapter guide](../salt-choir.md) · [Capture manifest](manifest.json) · '
+        '[New flowering canopy and spillway](flowering.md) · [Watch the lift and valve](bloom/flowering.mp4)', '',
+        'The 25 views below retain the Breach lighting and vegetation (mask 15). '
+        'The new study pairs identical cameras with both additional layers on and off.', '',
         'These 320 × 240 stills come from the native C++ renderer. Each camera stands on a walkable '
         'deck at normal eye height. The left column shows the machinery at rest and the right column '
         'shows it running. The opening view of each wing uses the powered state.', '',

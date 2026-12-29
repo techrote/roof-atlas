@@ -8,6 +8,12 @@ Board the ship from Tideworks. Walk north along Flood Street and use the middle 
 | Greenglass Annex | Follow the stranded pressure sphere to the right side of the octagonal window | Equalise pressure on the lower deck to open the central bulkhead and quay shortcut. |
 | Instrument Wells | Look between the divided bridge ends and descend to the copper presses | Ignition spins the suspended prototype and connects the inspection bridge. |
 
+### The flowering canopy
+
+[Ride the lift and prime the valve](salt-choir/bloom/flowering.mp4) · [Matched views and board results](salt-choir/flowering.md)
+
+A vine twists along the cable over the west crossing. Follow the hanging scarlet flowers to the work lamp. From there, head left towards the cyan lift. At the torn pipe, look up for the forked ferns. Prime the valve to extend the cascade up the terraces. In the Grow Ladder menu, hold **FX** for just over half a second to hide or show the extra growth, moving water and worklight.
+
 ### The broken landing
 
 At the hatch, look for the single amber work lamp on the loose cable. The eastern fig has caught the upper cable. Below it the return pipe sits crooked on two solid footings. A torn screen hangs inside the mouth. Water runs across the plate seams and beneath a mangled grille. The marked service crossing goes west to the cyan lift.
@@ -43,9 +49,9 @@ The three short films cut between real walking views and the action that changes
 
 ## Evaluate this build
 
-**Handheld** · [COM19 Hybrid 32d9f9b](../evaluation/32d9f9b/roof-atlas-cyd-010-dev-hybrid.zip) · [All profiles](../evaluation/README.md) · [Checksums](../evaluation/32d9f9b/SHA256SUMS.txt) · [Install and recover](CYD-010.md) · [Lighting, timing and visual comparison](salt-choir/lighting.md). Start with Hybrid for the same lighting as the COM19 run. Auto still uses Half for walking, Third for turns and Native at rest. A second core can prepare the next strip while the main core draws lines, processes bloom and feeds the panel.
+**Handheld** · [COM14 Hybrid d096452](../evaluation/d096452/roof-atlas-cyd-010-dev-hybrid.zip) · [All profiles](../evaluation/README.md) · [Checksums](../evaluation/d096452/SHA256SUMS.txt) · [Install and recover](CYD-010.md) · [Lighting, timing and visual comparison](salt-choir/flowering.md). Start with Hybrid for the same lighting as the COM14 run. Auto still uses Half for walking, Third for turns and Native at rest. A second core can prepare the next strip while the main core draws lines, processes bloom and feeds the panel.
 
-**Browser** · The portable evaluator keeps the original Breach art and build.
+**Browser** · Extract [Flowering](../evaluation/d096452/Salt-Choir-010-web.zip) and open **index.html**. In Grow Ladder, open **Compare effects** to toggle the two new layers separately.
 
 The Breach [portable ZIP and experimental device packages](../evaluation/f23aec0/) use [f23aec0](https://github.com/techrote/roof-atlas/commit/f23aec01e3659882d5eec53d8145b32d34ee4efb). Check [SHA-256 digests](../evaluation/f23aec0/SHA256SUMS.txt) after downloading.
 
@@ -59,7 +65,7 @@ Each section reuses one packed 32 × 20 × 56 volume. The freight hatches join c
 
 Edit [Grow Ladder](../include/grow.h), [Greenglass](../include/annex.h) or [the Well](../include/well.h) with the [shared builder](../include/ship.h). Grow Ladder uses **Oxide** by default. It combines blue-black enamel, water stains, moss, orange corrosion and exposed steel across nine packed surfaces. Set **By district** or send `pack 1` to use it here and Keelworks in the other wings. Use `pack 10` to fix Oxide or `pack 9` for Rootbound. The [Rootbound snapshot](https://github.com/techrote/roof-atlas/tree/snapshot/rootbound-010) retains the earlier geometry, appearance, films and [exact downloads](../evaluation/0686194/). Classic and Neon remain untextured. See the [material library](../materials/packs.json). Run `python tools/texture_pack.py` after changing the motifs, then `python tools/material_chart.py` with Pillow installed.
 
-The browser's Ship lighting selector and the handheld FX menu cycle Off, Auto and Full. Off leaves the geometry, essential status colours and guidance intact. Auto shares a lighting sample over a two-by-two patch where depths agree on the handheld. Full evaluates every ray. The browser also uses individual rays at native resolution. Use the four browser checkboxes or the serial command `mask 1010` to isolate service fixtures, grow mist and spray, containment lights and instrument highlights in that order. `fx 0`, `fx 1` and `fx 2` select the three levels. Freeze art and compare at a fixed pose. Fixture light uses a local colour ramp on visible depth. It does not simulate global illumination.
+The browser's Ship lighting selector and the handheld FX menu cycle Off, Auto and Full. Off leaves the geometry, essential status colours and guidance intact. Auto shares a lighting sample over a two-by-two patch where depths agree on the handheld. Full evaluates every ray. The browser also uses individual rays at native resolution. The first four switches control service fixtures, grow mist and spray, containment lights and instrument highlights in that order. Grow Ladder also offers flowers and spillway detail, then worklight and pollen. Send `mask 1111` for the Breach layers or `mask 111111` for all six. `fx 0`, `fx 1` and `fx 2` select the three levels. Freeze art and compare at a fixed pose. Fixture light uses a local colour ramp on visible depth. It does not simulate global illumination.
 
 ### Reproduce
 

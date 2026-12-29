@@ -60,3 +60,28 @@ for clip in ('grow-ladder','greenglass','instrument-wells','walk','reopen'):
     with (ship/(clip+'.mp4')).open('rb') as stream:
         assert stream.read(8)[4:]==b'ftyp'
 print(f"{len(views)} Salt Choir views and five movie headers verified")
+
+bloom=ship/'bloom'
+study=json.loads((bloom/'stills.json').read_bytes())
+assert {v['file'] for v in study}=={p.name for p in bloom.glob('*.png')}
+for v in study:
+    assert v['contacts']=='0' and v['divisor']=='1'
+    assert hashlib.sha256((bloom/v['file']).read_bytes()).hexdigest()==v['sha256']
+for before in (v for v in study if v['file'].startswith('before-')):
+    after=next(v for v in study if v['file']==before['file'].removeprefix('before-'))
+    assert before['sha256']!=after['sha256']
+    args=before['args'].copy()
+    mask=args.index('--mask')+1
+    assert args[mask]==15
+    args[mask]=63
+    assert args==after['args']
+clip=json.loads((bloom/'flowering.json').read_bytes())
+with (bloom/clip['video']).open('rb') as stream:
+    assert stream.read(8)[4:]==b'ftyp'
+frame=0
+for shot in clip['shots']:
+    assert shot['start_frame']==frame
+    assert shot['frames']==sum(int(move.split()[0]) for move in shot['replay'])
+    frame+=shot['frames']
+assert frame==clip['frames']==339
+print(f"{len(study)} west crossing views, matched controls and {frame} replay frames verified")

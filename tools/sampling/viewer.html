@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Roof Atlas / Salt Choir · Sampling Room</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#e8ede6;--muted:#a4b1a8;--line:#35413c;--plate:#18201e;--green:#b0db88;--rust:#f19668;--screen:640px;font:15px/1.42 system-ui,sans-serif;color:var(--ink);background:#0d1211}
+body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 20% 0%,#1b2923,transparent 57%),linear-gradient(115deg,transparent 60%,#47261b26)}
+main{max-width:1340px;margin:auto;padding:20px 20px 16px}
+header,.bar,.group,.transport,.brand,.picker,.name,footer,.meta{display:flex;align-items:center}
+header,footer,.bar,.meta{justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{padding-bottom:16px;border-bottom:1px solid var(--line)}
+.brand{gap:13px}
+.mark{width:45px;height:45px;color:var(--rust)}
+h1,p{margin:0}
+h1{font-size:clamp(23px,2.1vw,31px);letter-spacing:-.04em;line-height:1.12;font-weight:650}
+.mono,.id,output,select,.kicker{font:600 12px/1.3 ui-monospace,"Cascadia Mono",Consolas,monospace;font-variant-numeric:tabular-nums}
+.kicker{color:var(--green);letter-spacing:.16em;text-transform:uppercase;font-size:11px;margin-bottom:4px}
+.meta{color:var(--muted);font-size:11px;letter-spacing:.06em}
+.meta span{border:1px solid var(--line);padding:6px 10px;border-radius:3px}
+.bar{margin:13px 0}
+.group{gap:3px;border:1px solid var(--line);padding:3px;background:#101614;border-radius:6px}
+button,select{background:none;border:0;border-radius:4px;color:var(--muted);cursor:pointer;min-height:32px;font:600 13px system-ui,sans-serif;padding:0 13px}
+button:hover,select:hover{color:white;background:#2a3832}
+button[aria-pressed=true]{background:#354638;color:#d1ecb6}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--green);outline-offset:3px}
+.bar .group:first-child button[aria-pressed=true]{color:#ffd0b2;background:#533429}
+.bar nav{display:flex;gap:9px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.picker{justify-content:space-between;gap:6px;min-width:0;padding:8px 2px 9px}
+.name{gap:9px;font-size:12px;color:var(--muted)}
+.id{width:24px;height:24px;display:inline-grid;place-items:center;background:#f1966820;color:var(--rust);border:1px solid #c878534d;border-radius:3px}
+.picker:last-child .id,.copy:last-child b{color:var(--green)}
+.picker:last-child .id{background:#b0db8815;border-color:#b0db8844}
+select{border:1px solid #455149;background:#18211e;color:var(--ink);min-width:145px;font-weight:600;font-size:15px;padding-right:10px}
+.frames{--split:50%;gap:16px}
+.tray{background:repeating-linear-gradient(-45deg,#0a0e0e 0 6px,#0d1211 6px 8px);display:grid;overflow:auto;box-shadow:0 0 0 1px #405046;border-radius:3px;min-width:0}
+.screen{position:relative;width:var(--screen);aspect-ratio:4/3;margin:auto;overflow:hidden}
+canvas{display:block;width:100%;height:100%;image-rendering:pixelated}
+#cut{display:none}
+.wipe{display:block}
+.wipe #trayB{display:none}
+.wipe #b{position:absolute;inset:0;clip-path:inset(0 0 0 var(--split))}
+.wipe #cut{display:block;position:absolute;inset:0;cursor:ew-resize;touch-action:none;outline-offset:-3px}
+#cut::before,#cut::after{content:"";position:absolute;left:var(--split);transform:translateX(-50%);background:#fcf1d8;box-shadow:0 0 0 1px #0006,0 0 7px #0007}
+#cut::before{width:2px;height:100%}
+#cut::after{content:"‹  ›";font:bold 18px/28px system-ui;text-align:center;white-space:pre;color:#111b16;width:32px;top:calc(50% - 14px);border-radius:4px}
+.copy{font-size:13px;line-height:1.5;color:var(--muted);padding:11px 2px}
+.copy b{color:var(--rust);font-weight:600;margin-right:7px}
+.transport{background:var(--plate);border:1px solid var(--line);border-radius:6px;gap:12px;padding:9px 13px;margin:4px 0 12px}
+.transport button{padding:0 8px;display:flex;justify-content:center;align-items:center;height:36px;color:var(--ink)}
+.transport svg{height:16px;width:16px;fill:currentColor}
+#play{background:var(--green);color:#0f2313;min-width:86px;gap:6px}
+#play:hover{background:#cceba8}
+input[type=range]{min-width:30px;flex:1;accent-color:var(--rust);height:28px;cursor:pointer;margin:0}
+output{white-space:nowrap;min-width:58px;text-align:center}
+output span{color:var(--muted)}
+footer{font-size:12px;color:var(--muted)}
+footer .mono{letter-spacing:.09em;font-size:11px}
+#status{color:var(--rust)}
+
+@media(max-width:710px){
+ main{padding:13px 12px}.meta,.side{display:none}.bar{gap:8px}.bar nav{width:100%;justify-content:space-between}.bar .group:first-child{width:100%}.bar button{padding:0 10px;flex:1}.grid{gap:10px}.frames{grid-template-columns:1fr}.picker{padding:0 0 10px}.picker select{width:100%;min-width:0;font-size:13px;padding:0 5px}.transport{gap:4px;padding:6px;margin-top:4px}.transport button{padding:0 7px}#play{min-width:42px}#playLabel{display:none}.copy{font-size:12px}.mark{width:38px;height:38px}footer{gap:6px}
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div class="brand">
+<svg class="mark" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M3 42V20L16 8l9 8 10-9 10 9v26H3Z"/><path d="M10 42V27l7-6 7 6 10-9 5 5v19M24 42V27M3 35h42" stroke="#adce94"/><path d="M6 12V4h5v4"/></svg>
+<div><div class="kicker">Roof Atlas / Salt Choir</div><h1>Sampling Room</h1></div>
+</div>
+<div class="meta mono"><span>RGB565</span><span>320 × 240</span><span>10 FPS PLAYBACK</span></div>
+</header>
+<div class="bar">
+<div class="group" role="group" aria-label="Sequence">
+<button id="walk" aria-pressed="true">Grow walk + turn</button><button id="canopy" aria-pressed="false">Canopy</button>
+</div>
+<nav aria-label="Display">
+<div class="group" role="group" aria-label="Comparison layout">
+<button id="side" aria-pressed="true">Side by side</button><button id="wipe" aria-pressed="false">Wipe</button>
+</div>
+<div class="group" role="group" aria-label="Pixel scale">
+<button id="one">1∶1</button><button id="two">2×</button>
+</div>
+</nav>
+</div>
+<div class="grid">
+<label class="picker"><span class="name"><span class="id">A</span><span class="side">Left</span></span><select id="left" aria-label="Left technique"></select></label>
+<label class="picker"><span class="name"><span class="id">B</span><span class="side">Right</span></span><select id="right" aria-label="Right technique"></select></label>
+</div>
+<div class="grid frames" id="frames">
+<div class="tray"><div class="screen" id="screenA"><canvas id="a" width="320" height="240"></canvas><div id="cut" role="slider" tabindex="0" aria-label="Wipe position" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"></div></div></div>
+<div class="tray" id="trayB"><div class="screen" id="screenB"><canvas id="b" width="320" height="240"></canvas></div></div>
+</div>
+<div class="grid">
+<p class="copy"><b id="la"></b><span id="ca"></span></p>
+<p class="copy"><b id="lb"></b><span id="cb"></span></p>
+</div>
+<div class="transport">
+<button id="play" aria-label="Play"><svg viewBox="0 0 16 16" aria-hidden="true"><path id="playIcon" d="M3 1L15 8 3 15Z"/></svg><span id="playLabel">Play</span></button>
+<button id="prev" aria-label="Previous frame"><svg viewBox="0 0 16 16"><path d="M1 2H3V14H1Z M14 2L4 8 14 14Z"/></svg></button>
+<input type="range" min="0" max="23" value="0" id="time" aria-label="Frame in sequence">
+<button id="next" aria-label="Next frame"><svg viewBox="0 0 16 16"><path d="M13 2H15V14H13Z M2 2L12 8 2 14Z"/></svg></button>
+<output for="time"><b id="num">01</b><span> / 24</span></output>
+</div>
+<p id="status" role="status"></p>
+<footer><p>Scripted host renders at 10 FPS. Playback speed does not measure CYD performance.</p><span class="mono">24 FRAMES PER LOOP</span></footer>
+</main>
+<script type="application/json" id="data">__FRAMES__</script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const frames=JSON.parse($('data').textContent);
+$('data').remove();
+const info={
+ half:['Half','Each 160 × 120 sample fills a 2 × 2 block.'],
+ edge:['Edge','Neighboring samples soften corners in the Half image.'],
+ weave:['Weave','Horizontal quarter steps use complementary rounding on alternate rows.'],
+ stagger:['Staggered','Fixed horizontal sample positions alternate by row. Vertical and horizontal neighbors fill the gaps.'],
+ temporal:['Temporal','Alternating anchors borrow color from the last frame after a rotation estimate and local color checks.'],
+ native:['Native','The renderer samples all 320 × 240 pixels directly.']
+};
+for(const id of ['left','right']){
+ for(const [key,[name]] of Object.entries(info))$(id).add(new Option(name,key));
+ $(id).onchange=paint;
+}
+$('left').value='half';
+$('right').value='stagger';
+let first=0,pos=0,playing=false,token=0,deadline=0,cut=50;
+const cache=new Map();
+function get(key,frame){
+ const tag=key+frame;
+ if(cache.has(tag))return cache.get(tag);
+ const load=new Promise((ok,fail)=>{
+  const im=new Image();
+  im.onload=()=>ok(im);
+  im.onerror=fail;
+  im.src=frames[key][frame];
+ });
+ if(cache.size>=16)cache.delete(cache.keys().next().value);
+ cache.set(tag,load);
+ return load;
+}
+async function paint(){
+ const id=++token,frame=first+pos,keys=[$('left').value,$('right').value];
+ $('time').value=pos;
+ try{
+  const shots=await Promise.all(keys.map(key=>get(key,frame)));
+  if(id!==token)return;
+  for(const [i,c] of ['a','b'].entries()){
+   const [name,caption]=info[keys[i]];
+   $(c).getContext('2d',{alpha:false}).drawImage(shots[i],0,0,320,240);
+   $(c).setAttribute('aria-label',name+' frame '+(pos+1));
+   $('l'+c).textContent=name;
+   $('c'+c).textContent=caption;
+  }
+  $('num').textContent=String(pos+1).padStart(2,'0');
+  $('status').textContent='';
+  for(const key of keys)get(key,first+(pos+1)%24).catch(()=>{});
+ }catch(e){
+  if(id===token){play(false);$('status').textContent='This frame could not be decoded.';}
+ }
+}
+function setPosition(value){pos=(value+24)%24;paint();}
+function tick(now){
+ if(!playing)return;
+ if(now>=deadline){deadline+=100;if(deadline<now)deadline=now+100;setPosition(pos+1);}
+ timer=requestAnimationFrame(tick);
+}
+let timer;
+function play(value){
+ if(playing===value)return;
+ playing=value;cancelAnimationFrame(timer);
+ const label=value?'Pause':'Play';
+ $('playLabel').textContent=label;
+ $('play').setAttribute('aria-label',label);
+ $('playIcon').setAttribute('d',value?'M3 2H7V14H3Z M9 2H13V14H9Z':'M3 1L15 8 3 15Z');
+ if(value){deadline=performance.now()+100;timer=requestAnimationFrame(tick);}
+}
+function choose(a,b,second){
+ $(a).setAttribute('aria-pressed',String(!second));
+ $(b).setAttribute('aria-pressed',String(second));
+}
+function loop(second){
+ first=second?24:0;
+ choose('walk','canopy',second);
+ deadline=performance.now()+100;
+ setPosition(0);
+}
+function layout(wipe){
+ choose('side','wipe',wipe);
+ $('frames').classList.toggle('wipe',wipe);
+ (wipe?$('screenA'):$('screenB')).prepend($('b'));
+}
+function zoom(twice){
+ choose('one','two',twice);
+ $('frames').style.setProperty('--screen',twice?'640px':'320px');
+}
+function seek(n){play(false);setPosition(n);}
+$('prev').onclick=()=>seek(pos-1);
+$('next').onclick=()=>seek(pos+1);
+$('play').onclick=()=>play(!playing);
+$('time').oninput=e=>seek(+e.target.value);
+$('walk').onclick=()=>loop(false);
+$('canopy').onclick=()=>loop(true);
+$('wipe').onclick=()=>layout(true);
+$('side').onclick=()=>layout(false);
+$('one').onclick=()=>zoom(false);
+$('two').onclick=()=>zoom(true);
+function split(n){
+ cut=Math.min(100,Math.max(0,n));
+ $('frames').style.setProperty('--split',cut+'%');
+ $('cut').setAttribute('aria-valuenow',Math.round(cut));
+}
+function drag(e){
+ const rect=$('cut').getBoundingClientRect();
+ split(100*(e.clientX-rect.left)/rect.width);
+}
+$('cut').onpointerdown=e=>{$('cut').setPointerCapture(e.pointerId);drag(e);};
+$('cut').onpointermove=e=>{if($('cut').hasPointerCapture(e.pointerId))drag(e);};
+$('cut').onkeydown=e=>{
+ if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();split(cut+(e.key==='ArrowLeft'?-2:2));}
+};
+document.addEventListener('keydown',e=>{
+ if(e.target!==document.body)return;
+ if(e.key===' '){e.preventDefault();play(!playing);}
+ if(e.key==='ArrowLeft'||e.key==='ArrowRight')seek(pos+(e.key==='ArrowLeft'?-1:1));
+});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)play(false);});
+const trays=document.querySelectorAll('.tray');
+trays.forEach((tray,i)=>tray.addEventListener('scroll',()=>{
+ const target=trays[1-i];
+ if(!$('frames').classList.contains('wipe')&&target.scrollLeft!==tray.scrollLeft)target.scrollLeft=tray.scrollLeft;
+}));
+zoom(innerWidth>=1338);
+paint();
+</script>
+</body>
+</html>

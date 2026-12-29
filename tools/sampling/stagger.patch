@@ -1,0 +1,275 @@
+--- a/src/render.cpp
++++ b/src/render.cpp
+@@ -264,6 +264,10 @@
+       b[0]=corner(i,j,d);b[1]=corner(I,j,d);b[2]=corner(I,J,d);b[3]=corner(i,J,d);
+     }
+   }
++  // Half samples a fixed staggered lattice in Grow Ladder. The first
++  // source row sits on even display columns, the next on odd columns.
++  // Global source y makes the pattern identical on guards and both cores.
++  const bool stagger=fast&&w.wing==1&&a.faceMode>=16&&div==2;
+   bool boundsFast()const{return spansFast&&a.faceMode>=5;}
+   // A voxel rectangle's maximum signed distance to a side plane is the
+   // sum of its three origin terms and the positive parts of its two spans.
+@@ -323,6 +327,10 @@
+     return ((lr&bt)&0x80008000u)!=0x80008000u;
+   }
+ #endif
++#if !defined(ATLAS_HANDHELD)
++  static constexpr bool stagger=false;
++#endif
++  float sampleX(int y)const{return stagger?(((y^a.faceMode)&1)?.25f:-.25f):0.f;}
+   Renderer(App& app,int d):a(app),w(a.world),m(*mem),div(d),width((a.width()+d-1)/d),height((a.height()+d-1)/d){
+     f=183.f/d;cx=width*.5f;cy=height*.5f;
+     eye={w.x,w.feet+1.43f,w.z};
+@@ -367,7 +375,10 @@
+     p=r.project(p);b=r.project(b);
+     float dx=b.x-p.x,dy=b.y-p.y,dq=b.q-p.q,s=0,t=1;
+     if(!clip(p.x,dx,float(r.width-1),s,t)||!clip(p.y,dy,float(r.height-1),s,t))return;
+-    const Line out{int16_t(p.x+s*dx+.5f),int16_t(p.y+s*dy+.5f),int16_t(p.x+t*dx+.5f),int16_t(p.y+t*dy+.5f),
++    // Keep the horizontal phase of thin vines until their sample row
++    // is known. At Half even the far edge fits in signed Q6.
++    auto lineX=[&](float x){return int16_t((r.stagger?x*64:x)+.5f);};
++    const Line out{lineX(p.x+s*dx),int16_t(p.y+s*dy+.5f),lineX(p.x+t*dx),int16_t(p.y+t*dy+.5f),
+       uint16_t(p.q+s*dq),uint16_t(p.q+t*dq),uint8_t(ink),energy,pen};
+ #if defined(ATLAS_HANDHELD)
+     if(r.tail){
+@@ -504,16 +515,19 @@
+   }
+   void ATLAS_HOT segment(const Line& s){
+     if(std::max(s.y,s.Y)<first-1||std::min(s.y,s.Y)>=end+1)return;
+-    int dx=s.X-s.x,dy=s.Y-s.y,n=std::max(1,std::max(std::abs(dx),std::abs(dy)));
+-    int x=s.x*4096+2048,y=s.y*4096+2048,q=s.q*4096;
+-    int ix=dx*4096/n,iy=dy*4096/n,iq=(int(s.Q)-s.q)*4096/n;
++    const int scale=stagger?64:4096,dx=(s.X-s.x)*scale,dy=(s.Y-s.y)*4096;
++    const int n=std::max(1,(std::max(std::abs(dx),std::abs(dy))+4095)>>12);
++    int x=s.x*scale+2048,y=s.y*4096+2048,q=s.q*4096;
++    int ix=dx/n,iy=dy/n,iq=(int(s.Q)-s.q)*4096/n;
+     int e=s.energy*(a.style==Stone?8:16);
+     uint16_t col=light(Ink(s.ink),e),low=light(Ink(s.ink),e/3);
+     for(int i=0;i<=n;i++,x+=ix,y+=iy,q+=iq){
+-      point(x>>12,y>>12,q>>12,col,e);
++      const int phase=stagger?(((y>>12)^a.faceMode)&1?-1024:1024):0;
++      const int colX=(x+phase)>>12;
++      point(colX,y>>12,q>>12,col,e);
+       if(s.width>div){
+-        if(std::abs(dx)>std::abs(dy))point(x>>12,(y>>12)+1,q>>12,low,0);
+-        else point((x>>12)+1,y>>12,q>>12,low,0);
++        if(std::abs(dx)>std::abs(dy))point((x-phase)>>12,(y>>12)+1,q>>12,low,0);
++        else point(colX+1,y>>12,q>>12,low,0);
+       }
+     }
+   }
+@@ -544,6 +558,7 @@
+         float l=e.s.x+e.dx*a0,r=g.s.x+g.dx*a1,ql=e.s.q+e.dq*a0,qr=g.s.q+g.dq*a1;
+         float lt=e.thick,rt=g.thick;
+         if(l>r){std::swap(l,r);std::swap(ql,qr);std::swap(lt,rt);}
++        const float shift=sampleX(y);l-=shift;r-=shift;
+         const int x0=std::max(0,ceilInt(l)),x1=std::min(width,ceilInt(r));
+         if(x0>=x1)continue;
+         const float grad=ql==qr?0.f:(qr-ql)/(r-l);
+@@ -712,7 +727,8 @@
+         // polygon, edge tests and draw order for every surviving sample.
+         // Even at Near, |projected X| < 75000 on this map. An eighth
+         // of a sample covers float error in the edge interpolation.
+-        const int l=std::max(0,roundUp(minX-.125f)),r=std::min(width,roundUp(maxX+.125f));
++        const float guard=stagger?.375f:.125f;
++        const int l=std::max(0,roundUp(minX-guard)),r=std::min(width,roundUp(maxX+guard));
+         if(l>=r)return;
+         float peak=poly[0].q;
+         for(int i=1;i<n;++i)peak=std::max(peak,poly[i].q);
+@@ -779,6 +795,7 @@
+         if(x<left){left=x;ql=q;lt=thick;}if(x>right){right=x;qr=q;rt=thick;}
+       }
+ #if defined(ATLAS_HANDHELD)
++      const float shift=sampleX(y);left-=shift;right-=shift;
+       const int xl=std::max(0,roundUp(left)),xr=std::min(width,roundUp(right));
+       if(xl>=xr)continue;
+       const float grad=spans&&qr==ql?0.f:(qr-ql)/(right-left);
+@@ -965,6 +982,7 @@
+     for(int y=firstNew;y<end;y++){
+       if(!(y&7))service();
+       const float up=(cy-y-.5f)*invF,forward=cp-up*sp;
++      const float center=cx-sampleX(y);
+       int x=0,j=(y-first)*width;
+       while(x<width){
+         if(!m.depth[j]){if(earlyGarden)m.color[j]=0x08a3;x++;j++;continue;}
+@@ -1015,7 +1033,7 @@
+               }
+               int value=d;
+               if(samples){
+-                const float across=x+.5f-cx;
++                const float across=x+.5f-center;
+                 const unsigned tu=unsigned(int((originU+(rayU+stepU*across)*distance)*64));
+                 const unsigned tv=unsigned(int((originV+(rayV+stepV*across)*distance)*64));
+                 value+=mix[samples[(((tv>>shift)&mask)<<bits)+((tu>>shift)&mask)]];
+@@ -1054,7 +1072,7 @@
+               }
+               int value=d;
+               if(level<32){
+-                const float across=x+.5f-cx;
++                const float across=x+.5f-center;
+                 const int tu=int((originU+(rayU+stepU*across)*distance)*64);
+                 const int tv=int((originV+(rayV+stepV*across)*distance)*64);
+                 value+=spansFast&&!level?nearRelief(tile,tu,tv,repeat,contrast):
+@@ -1087,7 +1105,7 @@
+             }
+             col=lut[cap(d,0,15)];
+             if((def&&level<32)||(signal&&z>660*div)||(!def&&!signal)){
+-              const float across=x+.5f-cx;
++              const float across=x+.5f-center;
+               const int tu=int((originU+(rayU+stepU*across)*distance)*64);
+               const int tv=int((originV+(rayV+stepV*across)*distance)*64);
+               if(def){
+--- a/src/fittings.inc
++++ b/src/fittings.inc
+@@ -222,6 +222,7 @@
+           if(x<l){l=x;ql=q;}if(x>r){r=x;qr=q;}
+         }
+       }
++      const float offset=sampleX(y);l-=offset;r-=offset;
+       const int x0=std::max(0,edge(l)),x1=std::min(width,edge(r));
+       if(x0>=x1)continue;
+       float dq=qr==ql?0.f:(qr-ql)/(r-l),q=ql+(x0-l)*dq;
+@@ -259,6 +260,16 @@
+       replayFrom=id;return nullptr;
+     }
+     return &stamps[used++];
++  }
++  // In doubled coordinates both stagger phases lie on integers. Cull
++  // a narrow stamp only if *neither* phase has a quantized sample.
++  bool missesStagger(float left,float right,int shift)const{
++    const int scale=1<<shift;
++    auto bound=[&](float x){
++      int q=cap(int(x*scale),-32767,32767);
++      return cap((4*q+3*scale-1)>>(shift+1),0,width*2);
++    };
++    return bound(left)>=bound(right);
+   }
+   void ATLAS_HOT submit(Vec A,Vec B,Vec C,Vec D,unsigned hex){
+     int id=submitted++;
+@@ -292,7 +303,7 @@
+       left=std::min(left,poly[i].x);right=std::max(right,poly[i].x);
+       top=std::min(top,poly[i].y);bottom=std::max(bottom,poly[i].y);
+     }
+-    if(left>=width||right<0||top>=height||bottom<0)return;
++    if(left>=width||right<(stagger?-.25f:0.f)||top>=height||bottom<0)return;
+     // An extreme coordinate already carries the largest magnitude.
+     const float extent=std::max(std::max(-left,right),std::max(-top,bottom));
+     int shift=6;
+@@ -303,7 +314,7 @@
+     const int scale=1<<shift;
+     auto bound=[=](float v){return (cap(int(v*scale),0,32767)+scale-1)>>shift;};
+     const int lo=bound(top),hi=std::min(height,bound(bottom));
+-    if(lo>=hi || bound(left)>=bound(right))return;
++    if(lo>=hi || (stagger?missesStagger(left,right,shift):bound(left)>=bound(right)))return;
+     if(replay && (lo>=end||hi<=first))return;
+     Stamp local;
+     Stamp* slot=replay?&local:reserveStamp(id);
+@@ -361,7 +372,7 @@
+     const float right=std::max(std::max(p.x,q.x),std::max(s.x,t.x));
+     const float top=std::min(std::min(p.y,q.y),std::min(s.y,t.y));
+     const float bottom=std::max(std::max(p.y,q.y),std::max(s.y,t.y));
+-    const bool outside=left>=r.width||right<=0||top>=r.height||bottom<=0;
++    const bool outside=left>=r.width||right<=(r.stagger?-.25f:0.f)||top>=r.height||bottom<=0;
+     constexpr float limit=32760.f/64;
+     if((!outside||r.a.faceMode<11)&&(left< -limit||right>limit||top< -limit||bottom>limit)){
+       r.submit(A,B,C,D,hex);
+@@ -371,14 +382,14 @@
+     if(!(id&127))r.service();
+     if(outside){
+       if(r.a.faceMode>=11){
+-        if(left>=r.width||right<=0)r.rememberPlane(left>=r.width?-1.f:1.f,0,(r.cx+1)/r.f);
++        if(left>=r.width||right<=(r.stagger?-.25f:0.f))r.rememberPlane(left>=r.width?-1.f:1.f,0,(r.cx+1)/r.f);
+         else r.rememberPlane(0,top>=r.height?1.f:-1.f,(r.cy+1)/r.f);
+       }
+       return;
+     }
+     auto bound=[](float x){return (std::max(int(x*64),0)+63)>>6;};
+     const int lo=bound(top),hi=std::min(r.height,bound(bottom));
+-    if(lo>=hi||bound(left)>=bound(right))return;
++    if(lo>=hi||(r.stagger?r.missesStagger(left,right,6):bound(left)>=bound(right)))return;
+     Stamp* slot=r.reserveStamp(id);
+     if(!slot)return;
+     Stamp& out=*slot;
+@@ -444,7 +455,7 @@
+       const float fall=7.68f-eye.y-t*(sp+up*cp);
+       if(fall<0||fall>2.74f)continue;
+       const float scale=f/t;
+-      const float mid=cx-.5f+scale*side,radius=scale*(.19f+.39f*fall);
++      const float mid=cx-sampleX(y)-.5f+scale*side,radius=scale*(.19f+.39f*fall);
+       const float fade=gain*(1.f-fall/2.74f);
+       const int depth=int(Scale/t),last=std::min(width,int(mid+radius+1));
+       const float inverse=1.f/radius;
+@@ -600,7 +611,7 @@
+       const float up=(cy-y-.5f)*inv,forward=cp-up*sp;
+       return Vec{sh*forward,sp+up*cp,ch*forward};
+     };
+-    auto sample=[&](int x,const Vec& dir,int q,bool anchor=false)->unsigned{
++    auto sample=[&](float x,const Vec& dir,int q,bool anchor=false)->unsigned{
+       if(!q||q==65535)return 0;
+       const float t=q<4096?distances.values[q]:Scale/q;
+       const float off=(x+.5f-cx)*inv;
+@@ -613,16 +624,17 @@
+     for(int y=firstNew;y<end;y+=2){
+       if(!(y&7))service();
+       const Vec row=ray(y),next=ray(y+1);
++      const float shift=sampleX(y);
+       const int limit=y+1<end?width&~1:0;
+       int x=0,j=(y-first)*width;
+       for(;x<limit;x+=2,j+=2){
+         const int q=m.depth[j];
+-        const unsigned ink=sample(x,row,q,true);
++        const unsigned ink=sample(x+shift,row,q,true);
+         if(ink)m.color[j]=litGardenPixel(m.color[j],ink);
+         auto use=[&](int k,int at,const Vec& dir){
+           const int z=m.depth[k];
+           // Equivalent to abs(z-q) <= floor(q/48) without a division.
+-          const unsigned s=std::abs(z-q)*48<=q?ink:sample(at,dir,z);
++          const unsigned s=std::abs(z-q)*48<=q?ink:sample(at+(k<j+width?shift:-shift),dir,z);
+           if(s)m.color[k]=litGardenPixel(m.color[k],s);
+         };
+         use(j+1,x+1,row);
+@@ -632,12 +644,12 @@
+       // Third may end in a single column or row, including portrait.
+       for(;x<width;x+=2,j+=2){
+         const int q=m.depth[j];
+-        const unsigned ink=sample(x,row,q);
++        const unsigned ink=sample(x+shift,row,q);
+         if(ink)m.color[j]=litGardenPixel(m.color[j],ink);
+         if(x+1<width||y+1<end){
+           const bool across=x+1<width;
+           const int k=j+(across?1:width),z=m.depth[k];
+-          const unsigned s=std::abs(z-q)*48<=q?ink:sample(x+across,across?row:next,z);
++          const unsigned s=std::abs(z-q)*48<=q?ink:sample(x+across+(across?shift:-shift),across?row:next,z);
+           if(s)m.color[k]=litGardenPixel(m.color[k],s);
+         }
+       }
+@@ -662,7 +674,7 @@
+       const float up=(cy-y-.5f)*inv,forward=cp-up*sp;
+       return Vec{sh*forward,sp+up*cp,ch*forward};
+     };
+-    auto ramp=[&](int x,const Vec& ray,int q)->unsigned{
++    auto ramp=[&](float x,const Vec& ray,int q)->unsigned{
+         if(q<(garden?1:245)||q==65535)return 0;
+ #if defined(ATLAS_HANDHELD)
+         const float t=q<4096?distances.values[q]:Scale/q;
+@@ -732,15 +744,16 @@
+ #endif
+       int base=(y-first)*width;
+       const auto row=beam(y),next=beam(y+1);
++      const float shift=sampleX(y);
+       for(int x=0;x<width;x+=step){
+         int j=base+x,q=m.depth[j];
+-        const auto ink=ramp(x,row,q);
++        const auto ink=ramp(x+shift,row,q);
+         if(ink)apply(j,ink);
+         if(step==1)continue;
+         const int tolerance=q/48;
+         auto neighbour=[&](int k,int X,const Vec& ray){
+           const int z=m.depth[k];
+-          auto shade=std::abs(z-q)<=tolerance?ink:ramp(X,ray,z);
++          auto shade=std::abs(z-q)<=tolerance?ink:ramp(X+(k<j+width?shift:-shift),ray,z);
+           if(shade)apply(k,shade);
+         };
+         if(x+1<width)neighbour(j+1,x+1,row);

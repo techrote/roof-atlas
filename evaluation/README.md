@@ -1,5 +1,9 @@
 # Salt Choir development builds
 
+## Sampling Room · synchronized browser comparison
+
+[**Offline viewer**](sampling-room/Salt-Choir-Sampling-Room.zip) · [SHA-256](sampling-room/SHA256SUMS.txt) · [Methods, results and source](../tools/sampling/README.md). Extract and open **Sampling-Room.html**. Use Play or step through two recorded sequences from Grow Ladder. The separate playable browser edition remains below.
+
 ## Adaptive steering · experimental CYD a46d331
 
 [**Hybrid for COM19**](a46d331/roof-atlas-cyd-010-dev-hybrid.zip) · [Stone](a46d331/roof-atlas-cyd-010-dev-stone.zip) · [Neon](a46d331/roof-atlas-cyd-010-dev-neon.zip) · [Checksums](a46d331/SHA256SUMS.txt) · [Source](https://github.com/techrote/roof-atlas/tree/a46d331be4f101d6c175239f2b968ba764c21b15) · [Measurements and image comparison](../docs/salt-choir/adaptive.md) · [Install and recover](../docs/CYD-010.md)

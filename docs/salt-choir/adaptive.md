@@ -4,6 +4,8 @@
 
 **Use Auto for walking.** On 29 December, COM19 reached 14.20 FPS walking through Grow Ladder and 17.71 FPS in a fast turn. Native at every step improved by 23% but still took 144 ms per walking frame. Fixed Half through the fast turn gave 14.32 FPS.
 
+[Sampling Room](../../tools/sampling/README.md) compares four experimental alternatives with Half and Native. The synchronized clips are host renders, separate from the board timings below.
+
 ## What changes with steering
 
 | Third · 107 × 80 | Half · 160 × 120 | Native · 320 × 240 |

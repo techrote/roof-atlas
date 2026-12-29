@@ -581,10 +581,10 @@ inline void growDetail(Trim& d,int fx,float beat,bool stableGrowth=false,bool ex
   if(plants.visible({13,14,35},9,12))orchardTrees(plants);
   if(plants.visible({15,8,44},10,11))northGrove(plants);
   if(d.near({15,8,16},26)){
-    breach::loom(d,fx&1);
+    breach::loom(plants.extended?plants:d,fx&1);
     breach::drain(d,fx&2,beat,plants.extended);
-    breach::spillway(d,fx&2,beat);
-    if(d.near({7,7,13},13)){
+    breach::spillway(d,fx&2,beat,plants.extended?&plants:nullptr);
+    if(d.near({7,7,13},plants.extended?23.f:13.f)){
       tassels(plants,{5.03f,8,13},.96f,7,true);
       tassels(plants,{7.31f,8,13},.77f,4,true);
     }

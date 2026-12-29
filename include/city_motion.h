@@ -34,8 +34,8 @@ struct MotionOptions {
     else if(!std::strcmp(p,"auto"))adaptive=true;
     else if(!std::strcmp(p,"rates")&&route==11)adaptive=rates=true;
     else if((route==11||route==13)&&mode==15){
-      constexpr const char* names[]={"half","edge","weave","stagger","temporal"};
-      for(int i=1;i<5;++i)if(!std::strcmp(p,names[i])){
+      constexpr const char* names[]={"half","edge","weave","stagger","temporal","contour","current","ripple"};
+      for(int i=1;i<8;++i)if(!std::strcmp(p,names[i])){
         sampling=uint8_t(i);quality=Half;return true;
       }
       return false;

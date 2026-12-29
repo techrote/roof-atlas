@@ -363,7 +363,10 @@ void present(bool allowYield=false) {
   app->submitScaled=scaledStrip;
   const bool garden=app->handheld&&app->world.wing==1&&app->faceMode>=15;
   activeSampling=garden&&app->divisor()==2&&!app->menu&&!app->map&&!app->journal?app->sampling:0;
-  app->samplePhase=0;
+  // Pulse on the simulation clock. Menus and paused scenes do not
+  // advance the pattern. Only Ripple uses the tagged visible surfaces.
+  app->ripple=activeSampling==7?&halfStream.wet:nullptr;
+  app->samplePhase=activeSampling>=6&&app->fx&&app->animation?uint8_t(app->artTime/6):0;
   if(activeSampling==4){
     auto* tail=dmaCapacity>=BandPixels?dma+dmaCapacity-atlas::Temporal::Words:nullptr;
     if(history.reserve(tail))app->samplePhase=history.begin(app->world,app->landscape);
@@ -381,7 +384,7 @@ void present(bool allowYield=false) {
   app->bandDepth=app->flushBand&&app->faceMode>=15&&app->world.wing==1&&app->landscape&&!history.usingTail()
                  ?dma+dmaCapacity-atlas::App::DepthWords:nullptr;
   app->render(strip,nullptr);
-  app->bandDepth=nullptr;
+  app->bandDepth=nullptr;app->ripple=nullptr;
   const uint32_t finish=micros();
   sendBand();
   lcd.waitDMA();
@@ -649,7 +652,7 @@ void command(const char* cmd) {
     }
     fence();app->world.berth(1);app->idle=0;
     app->menu=app->map=app->journal=app->paused=false;lastUs=micros();
-  } else if(n==10&&!strncmp(cmd,"sampling ",9)&&arg>=0&&arg<=4){
+  } else if(n==10&&!strncmp(cmd,"sampling ",9)&&arg>=0&&arg<=7){
     if(app->held||last.down||count){Serial.println("ERR finish interaction");return;}
     atlas::releaseFittings();history.release();
     app->sampling=uint8_t(arg);
@@ -730,6 +733,7 @@ void setup() {
   if (!app || !selectBuffer(false)) { Serial.println("ERR startup memory"); return; }
   app->init(atlas::Style(ATLAS_MODE));
   app->pack=1;
+  app->quality=atlas::Half;app->sampling=2; // fixed Half, Weave in Grow Ladder
   journal.begin(app->world);
   ready=true;
   lastRead=micros();

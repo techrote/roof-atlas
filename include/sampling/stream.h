@@ -2,6 +2,9 @@
 #include "sampling/edge.h"
 #include "sampling/weave.h"
 #include "sampling/stagger.h"
+#include "sampling/contour.h"
+#include "sampling/current.h"
+#include "sampling/ripple.h"
 #include <cstring>
 
 namespace atlas {
@@ -9,6 +12,7 @@ namespace atlas {
 // at y=0. Coordinates and dimensions are physical. src begins at y/2 in
 // the finished, post-bloom scene. Only carry[] survives a strip boundary.
 struct HalfStream {
+  RippleMask wet;
   alignas(4) uint16_t carry[320]; // previous two 160-wide source rows at most
   alignas(4) uint16_t pair[640];  // two reconstructed host-order panel rows
 
@@ -19,7 +23,7 @@ struct HalfStream {
             int mode,int flip,Emit emit){
     const int w=width/2,first=y&~1,end=(y+rows)&~1;
     if(first==end)return; // wait for the second half of a split sample
-    const bool vertical=mode==1||mode>=3;
+    const bool vertical=mode==1||(mode>=3&&mode<=6);
     auto draw=[&](int py,const uint16_t* up,const uint16_t* row,const uint16_t* down){
       if(mode==1){
         edgeRow(pair,up,row,down,w,false);
@@ -27,6 +31,14 @@ struct HalfStream {
       }else if(mode==2){
         weaveRow(pair,up,row,down,w,false,py);
         weaveRow(pair+width,up,row,down,w,true,py+1);
+      }else if(mode==5){
+        contourRow(pair,up,row,down,w,py);
+        contourRow(pair+width,up,row,down,w,py+1);
+      }else if(mode==6){
+        currentRow(pair,up,row,down,w,py,flip);
+        currentRow(pair+width,up,row,down,w,py+1,flip);
+      }else if(mode==7){
+        wet.draw(pair,row,w,py/2,flip);
       }else if(mode>=3){
         staggerRow(pair,up,row,down,w,py,height,flip);
         staggerRow(pair+width,up,row,down,w,py+1,height,flip);

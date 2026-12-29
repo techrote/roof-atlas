@@ -211,7 +211,7 @@ void App::pointer(bool down,int x,int y){
       case 2:style=Style((style+1)%3);break;
       case 3:
 #if defined(ATLAS_HANDHELD)
-        if(longPress&&world.wing==1){sampling=(sampling+1)%5;break;}
+        if(longPress&&world.wing==1){sampling=(sampling+1)%8;break;}
 #endif
         quality=Quality((quality+1)%4);break;
       case 4:rotate();break;
@@ -436,9 +436,9 @@ void App::overlay(int y,int rows,uint16_t* pixels,bool wirePrompt)const{
       s.rect(cx-W/4+6,top,W/2-12,20,0x1168);
 #if defined(ATLAS_HANDHELD)
       if(i==3&&w.wing==1){
-        static constexpr const char* halfNames[]={"HOLD / NEAREST","HOLD / EDGE","HOLD / WEAVE","HOLD / STAGGER","HOLD / TEMPORAL"};
+        static constexpr const char* halfNames[]={"HOLD / NEAREST","HOLD / EDGE","HOLD / WEAVE","HOLD / STAGGER","HOLD / TEMPORAL","HOLD / CONTOUR","HOLD / CURRENT","HOLD / RIPPLE"};
         s.center(cx,top+2,labels[i],1,gold);
-        s.center(cx,top+11,halfNames[sampling%5],1,cyan);
+        s.center(cx,top+11,halfNames[sampling%8],1,cyan);
         continue;
       }
 #endif

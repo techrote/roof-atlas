@@ -173,7 +173,7 @@ void plantContinuity(Frame& live,Frame& reference){
   pan.quality=Native;
   for(int i=0;i<24;i++){
     motionFrame(pan,6,i);live.draw(pan,true);
-    assert(!pan.replayed && pan.cachedFacets<=19*64);
+    assert(!pan.replayed && pan.cachedFacets<=24*64);
   }
 }
 
@@ -266,7 +266,30 @@ void sampledStrips(Frame& live,Frame& reference){
   MotionOptions options;
   assert(options.parse("motion 13 15 temporal")&&options.quality==Half&&options.sampling==4);
   assert(options.parse("motion 11 15 edge")&&options.sampling==1);
+  assert(options.parse("motion 11 15 contour")&&options.sampling==5);
+  assert(options.parse("motion 13 15 current")&&options.sampling==6);
+  assert(options.parse("motion 11 15 ripple")&&options.sampling==7);
   assert(!options.parse("motion 1 15 weave"));
+  // A moving glint must conserve each RGB565 channel over the pair.
+  // Even a wet neighbouring pixel cannot move an unmarked column.
+  for(int w:{120,160}){
+    RippleMask wet;
+    uint16_t line[160],base[640],out[640];
+    for(int x=0;x<w;x++)line[x]=uint16_t(x*25457u);
+    wet.draw(base,line,w,33,0);
+    std::fill_n(wet.beginRow(33),w/8,0x55);
+    int edits=0;
+    for(int phase=0;phase<16;phase++){
+      wet.draw(out,line,w,33,phase);
+      for(int x=0;x<2*w;x++){
+        if(x&2)assert(out[x]==base[x]&&out[2*w+x]==base[2*w+x]);
+        edits+=out[x]!=base[x];
+        for(unsigned mask:{31u,2016u,63488u})
+          assert((out[x]&mask)+(out[2*w+x]&mask)==(base[x]&mask)+(base[2*w+x]&mask));
+      }
+    }
+    assert(edits);
+  }
   static HalfStream stream;
   static Temporal bounded;
   static History oracle;
@@ -290,7 +313,7 @@ void sampledStrips(Frame& live,Frame& reference){
     live.draw(a,true);
     for(int y=0;y<120;++y)for(int x=0;x<160;++x)
       src[160*y+x]=live.pixels[640*y+2*x];
-    for(int mode=1;mode<=4;++mode){
+    for(int mode=1;mode<=7;++mode){
       int expected=0;
       for(int y=0;y<240;y+=8)
         stream.push(y,8,src+80*y,320,240,mode,phase,[&](int py,uint16_t* pair,const uint16_t* row){
@@ -302,8 +325,10 @@ void sampledStrips(Frame& live,Frame& reference){
             const auto* down=j>=238?p:p+160;
             uint16_t full[320]{};
             if(mode==1)edgeRow(full,up,p,down,160,j&1);
-            if(mode==2)weaveRow(full,up,p,down,160,j&1,j);
-            if(mode>=3)staggerRow(full,up,p,down,160,j,240,phase);
+            if(mode==2||mode==7)weaveRow(full,up,p,down,160,j&1,j);
+            if(mode==5)contourRow(full,up,p,down,160,j);
+            if(mode==6)currentRow(full,up,p,down,160,j,phase);
+            if(mode==3||mode==4)staggerRow(full,up,p,down,160,j,240,phase);
             if(mode==4){
               oracle.resolve(a.world,full,p,phase,j);
               bounded.resolve(pair+k*320,row,j);

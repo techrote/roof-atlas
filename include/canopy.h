@@ -1,4 +1,5 @@
 #pragma once
+#include <algorithm>
 #include "ship.h"
 
 namespace atlas::glasshouse {
@@ -17,15 +18,46 @@ inline unsigned blade(int index) {
   return shade[index&7];
 }
 
+// Keep the silhouette under the main crossing and at the lip of the
+// falls locked while the camera approaches. Secondary beds taper earlier.
+inline float leafRange(const Trim& d,Vec p){
+  if(!d.extended)return 0;
+  const float r=d.distance2(p);
+  if(p.x<9.95f||p.x>19.6f||p.z>17.5f)return r;
+  return p.z>15.9f&&p.x>11&&p.x<19?r*.25f:r*.47f;
+}
+
+// Fold the fine detail back into the leaf axis over several metres.
+// Use squared eye distance so the blade, colour and stem share one cue.
+inline float fold(float r2,float full,float limit){
+  if(r2<=full*full)return 1;
+  if(r2>=limit*limit)return 0;
+  return (limit*limit-r2)/(limit*limit-full*full);
+}
+inline Vec toward(Vec a,Vec b,float t){
+  if(t>=1)return b;
+  return v(a,(b.x-a.x)*t,(b.y-a.y)*t,(b.z-a.z)*t);
+}
+inline unsigned tint(unsigned a,unsigned b,float t){
+  if(t>=1)return b;
+  const int f=int(t*256),g=256-f;
+  return ((((a&0xff00ff)*g+(b&0xff00ff)*f)>>8)&0xff00ff)|
+         ((((a&0x00ff00)*g+(b&0x00ff00)*f)>>8)&0x00ff00);
+}
+
 // Slit leaves of the ship's giant taro. Crown leaves aim up, the older
 // blades point down from the rim. A single rib connects each to the stem.
 inline void taro(Trim& d,Vec root,int a,float r,int seed){
-  bool close=d.near(root,7.f);
+  bool close=d.extended?leafRange(d,root)<49:d.near(root,7.f);
   Vec fork=rim(root,a,r*.37f,r*.92f),tip=rim(root,a,r*1.28f,r*.29f);
   Vec mid=rim(root,a,r*.83f,r*.69f);
+  if(d.extended&&d.distance2(root)>=121){
+    const float spread=fold(d.distance2(root),13,28)*.46f*r;
+    if(spread>0)d.quad(fork,rim(mid,a-4,spread,0),tip,rim(mid,a+4,spread,0),blade(seed+2));
+    return;
+  }
   d.line(root,fork,Lime,5);d.line(fork,tip,Lime,4);
   for(int s:{-4,4}){
-    if(d.extended&&!d.near(root,s<0?14.f:12.f))continue;
     Vec lobe=rim(fork,a+s,.35f*r,.16f*r),edge=rim(mid,a+s,.48f*r,-.09f*r);
     d.quad(fork,lobe,edge,mid,blade(s<0?seed+2:seed+1));
     d.tri(mid,tip,rim(mid,a+s,.38f*r,-.21f*r),blade(s<0?seed:seed+2));
@@ -38,25 +70,42 @@ inline void taro(Trim& d,Vec root,int a,float r,int seed){
 inline void ivy(Trim& d,Vec a,Vec b,int seed,float width) {
   const bool close=d.near(a,5.f)||d.near(b,5.f);
   const int n=d.extended?6:close?(d.detail==2?6:4):3;
+  const float dist=std::min(leafRange(d,a),leafRange(d,b));
+  if(d.extended&&dist>=100){
+    float span=width*fold(dist,15,27);
+    if(span>0){
+      Vec mid=toward(a,b,.54f);
+      d.quad(a,rim(mid,seed+5,span,.11f),b,rim(mid,seed-3,span,-.11f),blade(seed+4));
+    }
+    return;
+  }
   Vec prev=a;
   for(int j=1;j<=n;++j){
     float t=float(j)/n;
     const int k=seed+3*j;
     // Keep the six leaf sites fixed. At distance, bridge adjacent
     // links one by one so the vine never breaks or spins in place.
-    if(d.extended&&!close){
-      if((j&1)&&!d.near(a,6.25f+.69f*((k/2)&3)))continue;
-      if(j==2&&!d.near(a,10.f+.6f*(seed&3)))continue;
-    }
+    float sprout=d.extended&&(j&1)?fold(dist,5.4f,7.f+.67f*((k/2)&3)):1;
+    if(d.extended&&(j==2||j==4))sprout=fold(dist,6.8f,10);
+    if(sprout<=0)continue;
     Vec p=v(a,(b.x-a.x)*t,(b.y-a.y)*t,(b.z-a.z)*t);
     if(j!=n)p=rim(p,k,width*.22f,0);
-    float w=width*(1.22f-.57f*t);
+    if(sprout<1)p=toward(prev,p,sprout);
+    const float join=d.extended&&j==6?1-fold(dist,8,10):0;
+    float w=width*(1.22f-.57f*t)*sprout;
     Vec left=rim(p,k+3,w,.26f*w),right=rim(p,k-3,w*.89f,.17f*w);
     Vec tip=rim(p,k,w*.42f,-w*.89f);
-    d.quad(prev,left,tip,right,blade(k));
-    if((j+seed)%3==0)d.line(prev,p,Lime,3);
-    if((j&1)&&d.detail==2&&(close||(d.extended&&d.near(a,5.3f+.36f*j)))){
-      Vec end=rim(p,k+7,w,-.43f*w);
+    if(join>0){
+      Vec mid=toward(a,b,.54f);
+      left=toward(left,rim(mid,seed+5,width,.11f),join);
+      right=toward(right,rim(mid,seed-3,width,-.11f),join);
+      tip=toward(tip,b,join);
+    }
+    d.quad(prev,left,tip,right,join>0?tint(blade(k),blade(seed+4),join):blade(k));
+    if((j+seed)%3==0&&join<.5f)d.line(prev,p,Lime,3);
+    if((j&1)&&d.detail==2&&(close||(d.extended&&dist<39))){
+      float lobe=d.extended?w*fold(dist,5.1f,6.24f):w;
+      Vec end=rim(p,k+7,lobe,-.43f*lobe);
       d.tri(prev,p,end,blade(k+1));
     }
     prev=p;
@@ -67,18 +116,23 @@ inline void ivy(Trim& d,Vec a,Vec b,int seed,float width) {
 // clusters grow at pipe joints, well away from the cyan lift markers.
 inline void pendant(Trim& d,Vec p,float length,int seed){
   Vec end=rim(p,seed,.19f,-length);
-  d.line(p,end,Amber,8,2);
-  bool near=d.near(p,d.detail==2?8.f:5.f);
+  const float dist=d.extended?d.distance2(p):0;
+  if(dist>=28*28)return;
+  if(dist<=144)d.line(p,end,Amber,8,2);
+  else d.line(p,end,Amber,4);
+  bool near=d.extended?dist<64:d.near(p,d.detail==2?8.f:5.f);
   int n=near||d.extended?6:4;
   for(int i=0;i<n;++i) {
-    if(d.extended&&!near&&!d.near(p,14.f-1.11f*i))continue;
+    const float f=d.extended?fold(dist,8,i==0?28.f:14.f-.81f*i):1;
+    if(f<=0)continue;
     int a=i*7+seed;
-    float t=float(i)/n,r=length*(.24f-.12f*t);
+    float t=float(i)/n,r=length*(.24f-.12f*t)*f;
     Vec stem=rim(p,seed,.19f*t,-length*t);
     Vec bell=rim(stem,a,r,-r*.76f);
     Vec l=rim(bell,a-4,.58f*r,0),q=rim(bell,a+4,.58f*r,0);
     d.tri(stem,l,q,i<3?0xdf2047:0xff7742);
-    if(near||(d.extended&&d.near(p,9.f-.19f*i)))d.tri(l,rim(bell,a,.31f*r,-.52f*r),q,i<3?0xff9932:0xffda73);
+    float lip=d.extended?fold(dist,8,9.8f-.28f*i):float(near);
+    if(lip>0)d.tri(l,rim(bell,a,.31f*r*lip,-.52f*r*lip),q,i<3?0xff9932:0xffda73);
   }
 }
 
@@ -89,12 +143,13 @@ inline void veil(Trim& d,Vec p,int along,int seed,float span,float fall){
   const bool close=d.near(p,5);
   int n=close||d.extended?4:3;
   for(int i=0;i<n;++i){
-    if(d.extended&&!d.near(p,8.f+.78f*((seed+3*i)&7)))continue;
+    float weight=d.extended?fold(d.distance2(p),7,i==1?26.f:11.f+.62f*((seed+3*i)&7)):1;
+    if(weight<=0)continue;
     const int k=seed+i*3;
     float t=float(i)/(n-1)-.5f;
     float h=fall*(.56f+.14f*(k&3));
     Vec a=rim(p,along,t*span,0),b=rim(a,k,.31f,-h);
-    ivy(d,a,b,k,.41f+.11f*(k%3));
+    ivy(d,a,b,k,(.41f+.11f*(k%3))*weight);
     if(close){
       Vec twig=rim(b,k+3,.17f,-.21f*h);
       d.line(b,twig,Lime,6);
@@ -106,20 +161,36 @@ inline void veil(Trim& d,Vec p,int along,int seed,float span,float fall){
 // Arching bird's-nest fern. The outside leaves hang over the steelwork.
 // Two planes per close leaf give it a dark back and a lit ridge.
 inline void rosette(Trim& d,Vec p,float r,int seed,int n=8){
-  const bool close=d.near(p,d.detail==2?5.6f:4.3f);
+  const bool close=d.extended?leafRange(d,p)<31.36f:d.near(p,d.detail==2?5.6f:4.3f);
   if(n>8)n=8;
+  const float dist=leafRange(d,p);
   // Keep the same radial axes across all bands. The outer ring keeps
   // alternate leaves first, with individual buds filling the gaps.
   if(!close&&!d.extended&&n>5)n=d.near(p,7)?6:5;
   for(int j=0;j<n;++j){
-    if(d.extended&&!close&&!d.near(p,((j&1)?7.4f:12.7f)+.48f*((seed+3*j)&7)))continue;
     int a=seed+16*j/n,k=(seed+3*j)&7;
+    // Opposing main blades carry the outline for the entire doubled
+    // range. Interleaved leaves taper before them, never changing axis.
+    const bool main=j==0||j==n/2;
+    float span=d.extended?fold(dist,main?13.f:6.f,main?25.4f+.96f*k:8.5f+.34f*k):1;
+    if(span<=0)continue;
     float h=(.29f+.052f*k)*r,reach=r*(1.16f-.065f*k);
     Vec mid=rim(p,a,reach*.55f,h);
     // Keep each blade in its own radial wedge. Distant blades flatten
     // into a single planar lozenge instead of a folded, self-crossing quad.
     Vec tip=rim(p,a,reach,1.56f*h-r*.72f);
-    if(j<6&&(close||(d.extended&&d.near(p,5.8f+.37f*k)))){
+    if(d.extended&&j<6&&!close){
+      const float crease=fold(dist,5.6f,7.4f+.15f*k);
+      Vec base=toward(p,tip,.55f);
+      Vec b=rim(base,a-4,reach*.235f*span,0),c=rim(base,a+4,reach*.226f*span,0);
+      unsigned color=blade(2*k);
+      if(crease>0){
+        b=toward(b,rim(mid,a-4,reach*.204f,-r*.036f),crease);
+        c=toward(c,rim(mid,a+4,reach*.19f,r*.034f),crease);
+        d.tri(p,b,c,color);
+        d.tri(b,tip,c,tint(color,blade(k+1),crease));
+      }else d.quad(p,b,tip,c,color);
+    }else if(j<6&&close){
       Vec b=rim(mid,a-4,reach*.204f,-r*.036f),c=rim(mid,a+4,reach*.19f,r*.034f);
       d.tri(p,b,c,blade(2*k));
       d.tri(b,tip,c,blade(k+1));
@@ -131,7 +202,7 @@ inline void rosette(Trim& d,Vec p,float r,int seed,int n=8){
     }else{
       if(!d.extended||j>=6)tip.y=p.y+1.7f*h-.21f*r;
       mid.y=p.y+.55f*(tip.y-p.y);
-      d.quad(p,rim(mid,a-4,reach*.235f,0),tip,rim(mid,a+4,reach*.226f,0),blade(k));
+      d.quad(p,rim(mid,a-4,reach*.235f*span,0),tip,rim(mid,a+4,reach*.226f*span,0),blade(k));
     }
   }
 }
@@ -139,8 +210,13 @@ inline void rosette(Trim& d,Vec p,float r,int seed,int n=8){
 // Narrow swept pairs on a curved spine distinguish the fern from the
 // broad elephant ears. Preserve the notched silhouette at every resolution.
 inline void feather(Trim& d,Vec p,int a,float r,float lift,int seed){
-  const bool close=d.near(p,d.detail==2?7.f:5.f);
+  const bool close=d.extended?leafRange(d,p)<49:d.near(p,d.detail==2?7.f:5.f);
   Vec mid=rim(p,a,.5f*r,.38f*r+lift*.5f),tip=rim(p,a,r,lift);
+  if(d.extended&&!close&&!d.near(p,11)){
+    float w=.19f*r*fold(d.distance2(p),14,27);
+    if(w>0)d.quad(p,rim(mid,a+4,w,-.13f*r),tip,rim(mid,a-4,w,-.16f*r),blade(seed));
+    return;
+  }
   d.line(p,mid,Lime,3);d.line(mid,tip,Lime,4);
   if(!close){
     Vec l=rim(mid,a+4,.19f*r,-.13f*r),b=rim(mid,a-4,.19f*r,-.16f*r);
@@ -164,13 +240,18 @@ inline void feather(Trim& d,Vec p,int a,float r,float lift,int seed){
 // ends trail below their leaves and do not read as straight metal rods.
 inline void runner(Trim& d,Vec top,float drop,int a,int n=5){
   Vec b=rim(top,a,.13f*drop,-drop*.56f),tip=rim(b,a+6,.095f*drop,-drop*.44f);
+  if(d.extended&&d.distance2(top)>=144){
+    if(d.near(top,22))d.line(top,tip,Lime,3);
+    return;
+  }
   d.line(top,b,Lime,6);d.line(b,tip,Amber,4);
   for(int i=0;i<n;++i) {
-    if(d.extended&&!d.near(top,8.25f+.83f*((a+3*i)&3)))continue;
+    float spread=d.extended?fold(leafRange(d,top),6,8.f+.7f*((a+3*i)&3)):1;
+    if(spread<=0)continue;
     const float t=float(i+1)/float(n+1);
     Vec p=t<.56f?rim(top,a,.23f*t*drop,-t*drop):rim(b,a+6,.22f*(t-.56f)*drop,(.56f-t)*drop);
     int k=(i&1?8:0)+a+i;
-    float r=(.47f-.23f*t)*(.81f+.12f*((i+a)&3));
+    float r=(.47f-.23f*t)*(.81f+.12f*((i+a)&3))*spread;
     Vec centre=rim(p,k,.54f*r,-.14f*r);
     d.quad(p,rim(centre,k-4,.44f*r,-.31f*r),rim(p,k,r,-r),rim(centre,k+4,.47f*r,0),blade(i+a));
   }
@@ -180,31 +261,44 @@ inline void runner(Trim& d,Vec top,float drop,int a,int n=5){
 // edges remain visible on the hardware's smaller moving frames.
 inline void lobster(Trim& d,Vec p,int seed,float h) {
   Vec stem=rim(p,seed,.21f*h,.46f*h);
-  d.line(p,stem,Lime,8,2);d.line(stem,v(stem,0,h*.57f,0),Red,8);
+  const float dist=d.extended?d.distance2(p):0;
+  if(dist>=28*28)return;
+  if(dist<144){d.line(p,stem,Lime,8,2);d.line(stem,v(stem,0,h*.57f,0),Red,8);}
+  else d.line(p,stem,Lime,4);
   for(int j=0;j<6;++j){
-    if(d.extended&&!d.near(p,14.f-1.01f*j))continue;
+    float spread=d.extended?fold(dist,8,j==0?28.f:12.4f-.57f*j):1;
+    if(spread<=0)continue;
     int a=seed+(j%2)*8;
-    Vec base=v(stem,0,j*.10f*h,0),tip=rim(base,a,h*(.26f-.02f*j),h*.22f);
-    Vec l=rim(base,a,.19f*h,.01f*h);
-    d.quad(base,l,tip,rim(base,a+4,.056f*h,.12f*h),j<3?0xe22d28:0xfa7622);
-    d.line(tip,v(tip,0,.06f*h,0),Gold,8,2);
+    Vec base=v(stem,0,j*.10f*h,0),tip=rim(base,a,h*(.26f-.02f*j)*spread,h*.22f);
+    Vec l=rim(base,a,.19f*h*spread,.01f*h);
+    d.quad(base,l,tip,rim(base,a+4,.056f*h*spread,.12f*h),j<3?0xe22d28:0xfa7622);
+    if(spread>.26f&&dist<144)d.line(tip,v(tip,0,.06f*h,0),Gold,int(8*spread),2);
   }
 }
 
 // The footprint sits on top of the load-bearing bed. Branches start inside
 // the bent trunk so neither an open root nor an unsupported tip is visible.
 inline void fig(Trim& d,Vec base,Vec crown,int seed,float r){
-  const bool close=d.near(base,d.detail==2?8.2f:6.6f);
+  const bool close=d.near(base,d.extended?13.f:d.detail==2?8.2f:6.6f);
   float h=crown.y-base.y;
   Vec bend=rim(base,seed,r*.32f,h*.38f);
   Vec shoulder=rim(v(base,.46f*(crown.x-base.x),h*.65f,.46f*(crown.z-base.z)),
                    seed-5,r*.56f,0);
   for(int i=0;i<16;i+=4){
+    // Each two adjacent points on the diamond cross-section satisfy
+    // nx*x+nz*z=radius in local space. The closed trunk hides its back.
+    auto exposed=[&](Vec lo,float a,Vec hi,float b){
+      if(!d.extended)return true;
+      float nx=(i==0||i==12)?1.f:-1.f,nz=i<8?1.f:-1.f;
+      float u=nx*(d.w.x-lo.x)+nz*(d.w.z-lo.z)-a;
+      float slope=nx*(hi.x-lo.x)+nz*(hi.z-lo.z)+b-a;
+      return (u+.02f)*(hi.y-lo.y)>=slope*(d.w.feet+1.43f-lo.y);
+    };
     Vec foot=rim(base,i,r,0),m=rim(bend,i,r*.71f,0);
     Vec knot=rim(shoulder,i,r*.63f,0),a=rim(crown,i,r*.34f,0);
-    d.quad(foot,rim(base,i+4,r,0),rim(bend,i+4,r*.71f,0),m,i&4?0x2c2421:0x493629);
-    d.quad(m,rim(bend,i+4,r*.71f,0),rim(shoulder,i+4,r*.63f,0),knot,i&4?0x382724:0x61412b);
-    d.quad(knot,rim(shoulder,i+4,r*.63f,0),rim(crown,i+4,r*.34f,0),a,i&4?0x29241c:0x4e3219);
+    if(exposed(base,r,bend,r*.71f))d.quad(foot,rim(base,i+4,r,0),rim(bend,i+4,r*.71f,0),m,i&4?0x2c2421:0x493629);
+    if(exposed(bend,r*.71f,shoulder,r*.63f))d.quad(m,rim(bend,i+4,r*.71f,0),rim(shoulder,i+4,r*.63f,0),knot,i&4?0x382724:0x61412b);
+    if(exposed(shoulder,r*.63f,crown,r*.34f))d.quad(knot,rim(shoulder,i+4,r*.63f,0),rim(crown,i+4,r*.34f,0),a,i&4?0x29241c:0x4e3219);
     if(close){
       // Strangler roots wind from ridge to ridge, ending at the base.
       Vec root=rim(base,i+2,r*.92f,0);
@@ -216,27 +310,30 @@ inline void fig(Trim& d,Vec base,Vec crown,int seed,float r){
       d.line(knee,q,Lime,3);
     }
   }
-  d.quad(rim(crown,0,r*.34f,0),rim(crown,4,r*.34f,0),
+  if(!d.extended||d.w.feet+1.43f>=crown.y)d.quad(rim(crown,0,r*.34f,0),rim(crown,4,r*.34f,0),
          rim(crown,8,r*.34f,0),rim(crown,12,r*.34f,0),0x805034);
   if((!close&&!d.extended)||crown.y-base.y<3)return;
   for(int i=0;i<3;++i){
-    if(!close&&!d.near(base,8.7f+.8f*i))continue;
+    float sprout=d.extended?fold(d.distance2(base),10.7f,13.f+.55f*i):1;
+    if(sprout<=0)continue;
     Vec q=rim(bend,seed+i*5,r*.17f,.06f*i);
-    Vec end=rim(q,seed+i*5,1.62f*r,1.06f*r);
+    Vec end=rim(q,seed+i*5,1.62f*r*sprout,1.06f*r*sprout);
     d.tri(q,v(q,0,.23f,0),end,0x664630);
-    rosette(d,end,1.49f*r,seed+i*5,6);
-    if(i==1)pendant(d,end,.95f*r,seed+5);
+    rosette(d,end,1.49f*r*sprout,seed+i*5,6);
+    if(i==1)pendant(d,end,.95f*r*sprout,seed+5);
   }
 }
 
 inline void crown(Trim& d,Vec p,float r,int seed) {
   if(!d.visible(p,r,16))return;
   for(int i=0;i<8;++i){
-    if(d.extended&&(i&1)&&!d.near(p,13.f+.61f*i))continue;
+    float frac=d.extended&&(i&1)?fold(d.distance2(p),10,26.f+1.22f*i):1;
+    if(frac<=0)continue;
     const int a=seed+i*2;
     float span=r*(.77f+.09f*(i%4)),h=r*(.16f+.085f*(i%4));
     Vec mid=rim(p,a,span*.55f,h),tip=rim(p,a,span,h-.58f*r);
-    Vec l=rim(mid,a+4,.21f*span,-.04f*r),q=rim(mid,a-4,.20f*span,.04f*r);
+    Vec l=rim(mid,a+4,.21f*span*frac,-.04f*r),q=rim(mid,a-4,.20f*span*frac,.04f*r);
+    if(d.extended&&!d.near(p,10)){d.quad(p,l,tip,q,blade(2*i+seed*2));continue;}
     d.tri(p,l,q,blade(2*i+seed*2));
     if(d.near(mid,6)) {
       d.line(p,mid,Lime,4);
@@ -287,16 +384,26 @@ inline void snag(Trim& d,Vec p,Vec knee,Vec tip,int dir){
 inline void shadeFan(Trim& d,Vec p,float reach,int seed){
   static constexpr unsigned pigment[]={0x102b24,0x245336,0x0d3b31,0x193823,
                                        0x376843,0x162d1c,0x4a652d,0x27543a};
-  const bool close=d.near(p,d.detail==2?7.f:5.5f);
+  const bool close=d.extended?leafRange(d,p)<49.f:d.near(p,d.detail==2?7.f:5.5f);
   for(int i=0;i<(close||d.extended?7:5);++i){
-    if(d.extended&&!close&&!d.near(p,9.f+.87f*((seed+i*5)&7)))continue;
     const int a=seed+(close||d.extended?2:3)*i,k=(seed+i*5)&7;
+    const float spread=d.extended?fold(leafRange(d,p),8,18.f+1.74f*k):1;
+    if(spread<=0)continue;
     const float length=reach*(.61f+k*.071f);
     Vec spine=rim(p,a,length*.61f,reach*(k%3)*.08f);
     Vec left=rim(spine,a+4,length*.221f,-.04f*reach);
     Vec right=rim(spine,a-4,length*.203f,.04f*reach);
     Vec end=rim(p,a+1,length,reach*(-.51f-.173f*((i+seed)%4)));
-    if(close||(d.extended&&d.near(p,7.1f+.54f*k))){
+    if(d.extended&&!close){
+      const float crease=fold(leafRange(d,p),7,10.f+.38f*k);
+      Vec c=toward(p,end,.46f);
+      Vec l=rim(c,a+4,length*.34f*spread,0),r=rim(c,a-4,length*.24f*spread,0);
+      if(crease>0){
+        l=toward(l,left,crease);r=toward(r,right,crease);
+        d.tri(p,l,r,pigment[k]);
+        d.tri(l,r,end,tint(pigment[k],pigment[(k+5)&7],crease));
+      }else d.quad(p,l,end,r,pigment[k]);
+    }else if(close){
       d.tri(p,left,right,pigment[k]);
       d.tri(left,right,end,pigment[(k+5)&7]);
       if(i==3||i==6)d.line(spine,end,Lime,3);
@@ -318,7 +425,8 @@ inline void beard(Trim& d,Vec p,float drop,int seed){
   d.quad(p,curl,q,edge,0x4b4b25);
   d.quad(curl,turn,r,q,0x403b1f);
   d.tri(turn,end,r,0x64482a);
-  if((seed&1)&&d.near(p,7))ivy(d,p,turn,seed,.47f);
+  if((seed&1)&&d.near(p,d.extended?14.f:7.f))
+    ivy(d,p,turn,seed,d.extended?.47f*fold(d.distance2(p),7,14):.47f);
   if(d.near(p,6)){
     d.tri(q,curl,v(turn,-.22f,-.12f,.13f),0x8a673b);
     d.tri(turn,r,v(end,.28f,.21f,-.12f),0x392821);
@@ -339,7 +447,7 @@ inline void courtyard(Trim& d){
     snag(d,end,{13.19f,8.42f,12.04f},{13.91f,8.49f,12.37f},1);
     rosette(d,stump,1.41f,6,6);
     feather(d,elbow,5,1.71f,.56f,9);
-    if(d.near(west,10)){
+    if(d.near(west,d.extended?20.f:10.f)){
       beard(d,end,1.19f,5);
       ivy(d,elbow,v(west,.67f,.24f,-.29f),6,.57f);
       taro(d,v(west,.36f,0,.83f),3,.98f,3);
@@ -389,7 +497,7 @@ inline void courtyard(Trim& d){
     beard(d,fork,1.36f,4);
     beard(d,knot,2.93f,5);
     beard(d,hook,.93f,7);
-    if(d.near(knot,d.extended?9.7f:6.5f)){
+    if(d.near(knot,d.extended?19.4f:6.5f)){
       taro(d,v(foot,-.68f,0,.24f),7,1.02f,5);
       ivy(d,knot,v(foot,-1.02f,-.63f,-.34f),6,.66f);
       feather(d,hinge,10,1.68f,-.22f,7);
@@ -431,7 +539,7 @@ inline void flume(Trim& d){
     ivy(d,v(anchor,0,0,-.2f),v(anchor,0,-3.68f,-.27f),side+4,.68f);
     taro(d,anchor,side<0?10:14,1.25f,4);
     pendant(d,v(anchor,-side*.21f,0,-.12f),side<0?1.96f:1.59f,side+2);
-    if(d.near(anchor,d.extended?10.f+side:7.f)){
+    if(d.near(anchor,d.extended?20.f+2*side:7.f)){
       runner(d,v(anchor,-side*.28f,0,-.06f),2.78f,side+8,6);
       feather(d,v(anchor,0,-1.83f,-.21f),side<0?11:13,1.56f,-.72f,4);
     }
@@ -444,7 +552,7 @@ inline void flume(Trim& d){
     if(!d.visible(p,1.7f,8))continue;
     if(k!=2||side<0)rosette(d,p,(k%3==1?1.32f:1.06f),seed,7);
     if((k+side+2)%3==0)lobster(d,p,seed,1.58f);
-    if(!d.near(p,d.extended?8.f+.67f*(seed&3):7.f))continue;
+    if(!d.near(p,d.extended?16.f+1.34f*(seed&3):7.f))continue;
     if(k%3==1)feather(d,p,side<0?9:15,1.42f,.81f,seed);
     Vec a=v(p,.43f*side,0,0);
     ivy(d,a,v(a,.13f*side,-.84f-(k%3)*.43f,-.23f),seed,.49f);
@@ -459,6 +567,10 @@ inline void flume(Trim& d){
   for(int side:{-1,1})for(float z:{20.7f,25.74f,30.46f}) {
     Vec p{15.5f+2.51f*side,7.29f,z};
     if(d.w.feet>10||!d.visible(p,1.55f,7,3))continue;
+    if(d.extended&&!d.near(p,12)){
+      ivy(d,p,v(p,.09f*side,-2.01f,.67f),4+side,.47f);
+      continue;
+    }
     rosette(d,p,1.12f,3*int(z),8);
     ivy(d,p,v(p,.09f*side,-2.01f,.67f),4+side,.47f);
     runner(d,v(p,0,0,.51f),1.26f,2+side,4);
@@ -472,6 +584,10 @@ inline void flume(Trim& d){
 // at the shelves, then send glossy leaves back up into the light.
 inline void seam(Trim& d,Vec p,int side,int k){
   if(!d.visible(v(p,0,-1,0),2.3f,7,2))return;
+  if(d.extended&&!d.near(p,12)){
+    ivy(d,p,v(p,.12f*side,-2.48f,-.22f),k,.61f);
+    return;
+  }
   Vec knee=v(p,.14f*side,-.81f,.76f),foot=v(p,.12f*side,-2.48f,-.22f);
   ivy(d,p,knee,k,.59f);ivy(d,knee,foot,k+3,.61f);
   taro(d,knee,side>0?2:6,1.03f,k&6);
@@ -512,7 +628,7 @@ inline void westBeds(Trim& d){
     if(d.w.feet<11&&d.visible(q,2,8,3)){
       rosette(d,q,1.38f,j*3);
       runner(d,v(q,.36f,0,-.65f),1.67f,j);
-      rosette(d,v(q,.92f,-1.98f,-.21f),.98f,5+j);
+      if(!d.extended||d.near(q,12))rosette(d,v(q,.92f,-1.98f,-.21f),.98f,5+j);
       feather(d,q,1,1.82f,-.46f,3);
       if(j>0)veil(d,{11.97f,8.95f,z+.78f},4,j+2,2.6f,2.23f);
     }
@@ -523,25 +639,33 @@ inline void westBeds(Trim& d){
     if(d.w.feet<7&&d.visible(pier,2.39f,9,1)){
       runner(d,pier,2.49f,2+j,7);
       runner(d,v(pier,.22f,0,.94f),1.61f,1,5);
-      rosette(d,pier,.98f,j,6);
-      rosette(d,v(pier,0,-1.28f,.84f),.74f,6+j);
-      taro(d,v(pier,0,-1.92f,-.34f),1,.83f,2+j);
+      const float taper=d.extended?fold(d.distance2(pier),8,12):1;
+      if(taper>0){
+        rosette(d,pier,.98f*taper,j,6);
+        rosette(d,v(pier,0,-1.28f,.84f),.74f*taper,6+j);
+        taro(d,v(pier,0,-1.92f,-.34f),1,.83f*taper,2+j);
+      }
       ivy(d,pier,v(pier,.11f,-2.78f,-.65f),j+5,.64f);
-      if(j%2==0)pendant(d,v(pier,.14f,-.28f,.08f),1.64f,4);
+      if(j%2==0&&taper>0)pendant(d,v(pier,.14f,-.28f,.08f),1.64f*taper,4);
     }
     Vec post{7.92f,7.83f,z+.3f};
     if(d.w.feet<7&&d.visible(post,1.82f,9,1.5f)){
       ivy(d,post,v(post,-.14f,-2.65f,.44f),8+j,.59f);
-      rosette(d,v(post,-.04f,-.85f,0),1.09f,j*3);
-      feather(d,post,10,1.59f,-.91f,4);
-      rosette(d,v(post,-.12f,-1.97f,-.13f),.84f,j+3,6);
-      if(j%2)lobster(d,v(post,-.19f,-2.53f,-.17f),5,1.12f);
+      const float taper=d.extended?fold(d.distance2(post),8,12):1;
+      if(taper>0){
+        rosette(d,v(post,-.04f,-.85f,0),1.09f*taper,j*3);
+        feather(d,post,10,1.59f*taper,-.91f*taper,4);
+        rosette(d,v(post,-.12f,-1.97f,-.13f),.84f*taper,j+3,6);
+        if(j%2)lobster(d,v(post,-.19f,-2.53f,-.17f),5,1.12f*taper);
+      }
     }
     if(d.w.feet<7&&d.visible({6.5f,7,z+1},2.4f,9,1)) {
       for(int i=0;i<4;++i){
         Vec hook{5.23f+.82f*i,7.97f,z+.98f+.11f*i};
-        rosette(d,hook,.75f+.17f*(i%2),i+j,5);
-        ivy(d,hook,v(hook,.18f,i==0||i==3?-1.34f:-.5f,0),i+j,.41f);
+        float spread=d.extended&&i?fold(d.distance2(hook),7,11):1;
+        if(spread<=0)continue;
+        rosette(d,hook,(.75f+.17f*(i%2))*spread,i+j,5);
+        ivy(d,hook,v(hook,.18f,i==0||i==3?-1.34f:-.5f,0),i+j,.41f*spread);
       }
     }
   }
@@ -601,7 +725,7 @@ inline void eastBeds(Trim& d){
     Vec p{20.09f,8.96f,14.28f+6*j};
     if(d.visible(p,2.81f,9)){
       rosette(d,p,1.49f,j+2);
-      if(d.near(p,8))veil(d,v(p,-.12f,0,.91f),4,j+3,2.47f,2.34f);
+      if(d.near(p,d.extended?16.f:8.f))veil(d,v(p,-.12f,0,.91f),4,j+3,2.47f,2.34f);
       runner(d,v(p,-.1f,0,-.34f),1.98f,j);
       if(j%2==0)feather(d,p,7,1.85f,-1.28f,2+j);
       else pendant(d,v(p,-.23f,0,-.16f),1.68f,8+j);
@@ -610,6 +734,10 @@ inline void eastBeds(Trim& d){
     // grass on the fallen beams. Keep the break in the lintel visible.
     Vec q{29,7.74f,p.z};
     if(d.w.feet<7&&d.visible(q,2,11,1)){
+      if(d.extended&&!d.near(q,13)){
+        ivy(d,q,v(q,0,-2.62f,.19f),j+3,.61f);
+        continue;
+      }
       veil(d,q,4,6+j,1.92f,2.62f);
       rosette(d,v(q,0,-.19f,.4f),1.27f,j,8);
       feather(d,q,9,1.88f,-1.46f,j+4);

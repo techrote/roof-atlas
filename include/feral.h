@@ -65,10 +65,10 @@ inline void trellis(Trim& d){
     Vec base=v(a[3],-.12f,-.21f,-.14f);
     d.quad(a[3],base,v(base,.07f,0,-.04f),v(a[3],.1f,0,0),0x709134);
     torch(d,base,1,1.06f,4);
-    if(d.near(base,d.extended?10.7f:5.7f)){
+    if(d.near(base,d.extended?21.4f:5.7f)){
       Vec bud=v(base,-.54f,.32f,.01f);
       d.tri(base,bud,v(base,.02f,.16f,.04f),0x839336);
-      torch(d,bud,-1,.77f,3);
+      torch(d,bud,-1,d.extended?.77f*glasshouse::fold(d.distance2(base),13,21.4f):.77f,3);
     }
   }
   if(d.visible({17.3f,8.15f,8.27f},1.51f,8))
@@ -127,7 +127,7 @@ inline void pollen(Trim& d){
   }
 }
 inline void overgrowth(Trim& d,float beat,bool spray){
-  if(d.w.z<(d.extended?35:23))trellis(d);
+  if(d.w.z<(d.extended?50:23))trellis(d);
   if(spray&&d.w.z<41)cataract(d,beat);
 }
 }

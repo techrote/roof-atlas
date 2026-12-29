@@ -1,4 +1,4 @@
-"""Make a synchronized offline viewer for the 367fa9b hardware comparison."""
+"""Make a synchronized offline viewer for the fixed Half hardware comparison."""
 import base64
 import csv
 import io
@@ -9,20 +9,20 @@ import sys
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[2]
-data = json.loads((ROOT / "docs/salt-choir/growth-timings.json").read_text())
+data = json.loads((ROOT / "docs/salt-choir/scaling-timings.json").read_text())
 exe = Path(sys.argv[1]).resolve()
 out = exe.parent
 # Never label a new camera or renderer with old absolute times.
 subprocess.run(["git", "diff", "--exit-code", data["source"], "--", "src", "include"],
                cwd=ROOT, check=True)
-methods = ("half", "edge", "weave", "stagger", "temporal", "native")
+methods = ("half", "edge", "weave", "stagger", "temporal", "contour", "current", "ripple", "native")
 frames = {name: [] for name in methods}
 timing = {name: [] for name in methods}
 size = 320 * 240 * 2
-for route in (5, 6):
-    folder = out / ("walk" if route == 5 else "pan")
+for route in (5, 6, 0):
+    folder = out / ("walk" if route == 5 else "pan" if route == 6 else "fixed")
     folder.mkdir(exist_ok=True)
-    subprocess.run([exe, "walk"] if route == 5 else [exe], cwd=folder, check=True)
+    subprocess.run([exe, "walk"] if route == 5 else [exe] if route else [exe, "fixed"], cwd=folder, check=True)
     with (folder / "poses.csv").open() as stream:
         poses = list(csv.DictReader(stream))
     for i in range(1, 25):
@@ -30,10 +30,11 @@ for route in (5, 6):
         assert {r["method"] for r in group} == set(methods)
         assert len({(r["x"], r["z"], r["yaw"], r["pitch"], r["tick"]) for r in group}) == 1
     for name in methods:
-        run, = [r for r in data["runs"]["COM19"] if r["route"] == route and
-                r["method"] == name and r["dma_pixels"] == 23040]
-        times = run["render_us"]
-        assert not run["fallbacks"] and len(times) == 24
+        if route:
+            run, = [r for r in data["runs"]["COM19"] if r["route"] == route and
+                    r["method"] == name and r["dma_pixels"] == 23040]
+            times = run["render_us"]
+            assert not run["fallbacks"] and len(times) == 24
         raw = (folder / (name + ".rgb565")).read_bytes()
         assert len(raw) == 24 * size
         for i in range(24):
@@ -41,6 +42,9 @@ for route in (5, 6):
             buf = io.BytesIO()
             image.save(buf, format="PNG", compress_level=3)
             frames[name].append("data:image/png;base64," + base64.b64encode(buf.getvalue()).decode())
+            if not route:
+                timing[name].append("phase only · host")
+                continue
             if route == 6:
                 part, label = times, "pan"
             elif i < 12:

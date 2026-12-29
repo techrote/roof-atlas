@@ -48,24 +48,30 @@ void scaled(void*,int y,int rows,const uint16_t* src,int div){
 }
 
 int main(int argc,char** argv){
-  check(argc==1||(argc==2&&!std::strcmp(argv[1],"walk")),"usage: canopy [walk]");
-  const int route=argc==2?5:6;
+  const bool fixed=argc==2&&!std::strcmp(argv[1],"fixed");
+  check(argc==1||fixed||(argc==2&&!std::strcmp(argv[1],"walk")),"usage: canopy [walk|fixed]");
+  const int route=argc==2&&!fixed?5:6;
   check(initRenderer(),"renderer initialization");
   auto* poses=std::fopen("poses.csv","w");
   check(poses,"poses.csv");
   std::fprintf(poses,"method,frame,tick,x,feet,z,yaw,pitch,phase,facets,replay\n");
-  constexpr const char* methods[]={"half","edge","weave","stagger","temporal","native"};
-  for(int m=0;m<6;++m){
+  constexpr const char* methods[]={"half","edge","weave","stagger","temporal","contour","current","ripple","native"};
+  for(int m=0;m<9;++m){
     releaseFittings();
     history.release();
     a=App{};
     a.init(Hybrid);
     a.adaptiveTurns=false;a.fx=1;a.fxMask=63;a.stableGrowth=true;a.pack=1;
-    a.faceMode=15;a.handheld=true;a.quality=m==5?Native:Half;
+    a.faceMode=15;a.handheld=true;a.quality=m==8?Native:Half;
     a.service=[](){return false;};a.submitScaled=scaled;a.scaledPrompt=true;
-    a.flushBand=[](){};a.bandDepth=scratch;a.sampling=uint8_t(m==5?0:m);
+    a.flushBand=[](){};a.bandDepth=scratch;a.sampling=uint8_t(m==8?0:m);
     check(motionStart(a,route),"route");
+    // Isolate reconstruction from actual water animation. Freeze both the
+    // world and artwork clocks and advance only the sampling phase.
+    if(fixed){a.world.yaw=.02f;a.world.z=10.05f;a.world.pitch=.06f;
+      check(a.world.stand(a.world.x,a.world.feet,a.world.z),"fixed pose");}
     a.world.geometry=100+m;
+    a.ripple=m==7?&stream.wet:nullptr;
     if(m==4)check(history.reserve(),"Temporal allocation");
     char name[32];
     std::snprintf(name,sizeof name,"%s.rgb565",methods[m]);
@@ -73,13 +79,13 @@ int main(int argc,char** argv){
     check(file,name);
     // Prime history with the stationary frame used in the CYD motion test.
     for(int i=-1;i<24;++i){
-      if(i>=0)motionFrame(a,route,i);
+      if(!fixed&&i>=0)motionFrame(a,route,i);
       auto& w=a.world;
-      a.samplePhase=uint8_t(m==4?history.begin(w,true):0);
+      a.samplePhase=uint8_t(m==4?history.begin(w,true):m==6||m==7?(fixed?i+1:a.artTime/6):0);
       expected=0;
       a.render(panel,nullptr);
       check(expected==H&&!a.stats.overflow&&!a.stats.dropped&&!w.contacts,"render");
-      check(a.stats.divisor==(m==5?1:2)&&a.assisted,"sampling rate");
+      check(a.stats.divisor==(m==8?1:2)&&a.assisted,"sampling rate");
       if(i<0)continue;
       check(std::fwrite(frame,sizeof(uint16_t),H*W,file)==H*W,name);
       std::fprintf(poses,"%s,%d,%u,%.4f,%.4f,%.4f,%.8f,%.8f,%u,%d,%d\n",methods[m],

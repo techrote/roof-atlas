@@ -10,6 +10,7 @@
 #include <new>
 #if defined(ATLAS_HANDHELD)
 #include "strip_worker.h"
+#include "sampling/ripple.h"
 #if defined(ARDUINO)
 #include <esp32-hal.h>
 #else
@@ -267,7 +268,7 @@ struct Renderer {
   // Half samples a fixed staggered lattice in Grow Ladder. The first
   // source row sits on even display columns, the next on odd columns.
   // Global source y makes the pattern identical on guards and both cores.
-  const bool stagger=fast&&w.wing==1&&a.sampling>=3&&div==2;
+  const bool stagger=fast&&w.wing==1&&(a.sampling==3||a.sampling==4)&&div==2;
   const int phaseBit=stagger?a.samplePhase:0;
   bool boundsFast()const{return spansFast&&a.faceMode>=5;}
   // A voxel rectangle's maximum signed distance to a side plane is the
@@ -989,6 +990,7 @@ struct Renderer {
       if(!(y&7))service();
       const float up=(cy-y-.5f)*invF,forward=cp-up*sp;
       const float center=cx-sampleX(y);
+      auto* wet=a.ripple&&div==2&&width<=160?a.ripple->beginRow(y):nullptr;
       int x=0,j=(y-first)*width;
       while(x<width){
         if(!m.depth[j]){if(earlyGarden)m.color[j]=0x08a3;x++;j++;continue;}
@@ -998,6 +1000,7 @@ struct Renderer {
         // high byte from the glow lane, which remains black for solid steel.
         if constexpr(tuned){
           if(id&0x4000){
+            if(wet&&(id&0x100))wet[x>>3]|=uint8_t(1u<<(x&7));
             m.color[j]=uint16_t((m.glow[j]<<8)|(id&255));m.glow[j]=0;
             x++;j++;continue;
           }
@@ -1465,9 +1468,10 @@ struct Renderer {
   // points keep the common facet and color kernels resident on both cores.
   void ATLAS_HOT frontFacet(const Stamp& s){facet<true>(s);}
   void ATLAS_HOT gardenFacets(){
+    int start=0;
     if(nativeMasks){
       const auto* words=nativeMasks+((first+2)/NativeRows)*MaskWords;
-      for(int j=0;j*16<used;++j){
+      for(int j=0;j<MaskWords && j*16<used;++j){
         if(!(j&7))service();
         unsigned bits=words[j];
         for(int i=j*16;bits;i++,bits>>=1)if(bits&1){
@@ -1475,9 +1479,8 @@ struct Renderer {
           if(s.low<end&&s.high>firstNew)frontFacet(s);
         }
       }
-      return;
+      start=MaskWords*16;
     }
-    int start=0;
     if(facetRows){
       const auto* list=facetList((first+2)/facetStep());
       const int n=list[0];

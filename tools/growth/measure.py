@@ -20,14 +20,14 @@ with tempfile.TemporaryDirectory(dir=out) as folder:
     shutil.copytree(ROOT / "include", tmp / "include")
     ship = tmp / "include" / "ship.h"
     source = ship.read_text(encoding="utf-8")
-    gate = "bool near(Vec p,float radius)const {"
+    gate = "float distance2(Vec p)const {"
     assert source.count(gate) == 1
     ship.write_text(source.replace(gate, gate + """
     extern Vec previousEye;
     extern bool holdDistance;
     if(holdDistance){
       float a=previousEye.x-p.x,b=previousEye.y-p.y,c=previousEye.z-p.z;
-      return a*a+b*b+c*c<radius*radius;
+      return a*a+b*b+c*c;
     }"""), encoding="utf-8")
     exe = tmp / "walk.exe"
     subprocess.run([args.compiler, "-std=c++17", "-O2", "-ffp-contract=off",

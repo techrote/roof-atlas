@@ -66,6 +66,7 @@ footer .mono{letter-spacing:.09em;font-size:11px}
 @media(max-width:710px){
  main{padding:13px 12px}.meta,.side{display:none}.bar{gap:8px}.bar nav{width:100%;justify-content:space-between}.bar .group:first-child{width:100%}.bar button{padding:0 10px;flex:1}.grid{gap:10px}.frames{grid-template-columns:1fr}.picker{padding:0 0 10px}.picker select{width:100%;min-width:0;font-size:13px;padding:0 5px}.transport{gap:4px;padding:6px;margin-top:4px}.transport button{padding:0 7px}#play{min-width:42px}#playLabel{display:none}.copy{font-size:12px}.mark{width:38px;height:38px}footer{gap:6px}
 }
+[hidden]{display:none!important}
 </style>
 </head>
 <body>
@@ -79,7 +80,7 @@ footer .mono{letter-spacing:.09em;font-size:11px}
 </header>
 <div class="bar">
 <div class="group" role="group" aria-label="Sequence">
-<button id="walk" aria-pressed="true">Grow walk + turn</button><button id="canopy" aria-pressed="false">Canopy</button>
+<button id="walk" aria-pressed="true">Grow walk + turn</button><button id="canopy" aria-pressed="false">Canopy</button><button id="fixed" hidden aria-pressed="false">Frozen scene</button>
 </div>
 <nav aria-label="Display">
 <div class="group" role="group" aria-label="Comparison layout">
@@ -131,14 +132,17 @@ const info={
  weave:['Weave','Horizontal quarter steps use complementary rounding on alternate rows.'],
  stagger:['Staggered','Fixed horizontal sample positions alternate by row. Vertical and horizontal neighbors fill the gaps.'],
  temporal:['Temporal','Alternating anchors borrow color from the last frame after a rotation estimate and local color checks.'],
+ contour:['Contour','Keeps the blocky leaf clusters. Softens corners when two neighbors support the same diagonal.'],
+ current:['Current','Cross-shaped filter with a one-code change in rounding on bright spray and leaf clusters.'],
+ ripple:['Ripple','Weave with paired glints on visible leaf and water surfaces. The two rows keep the same total light.'],
  native:['Native','The renderer samples all 320 × 240 pixels directly.']
 };
 for(const id of ['left','right']){
- for(const [key,[name]] of Object.entries(info))$(id).add(new Option(name,key));
+ for(const [key,[name]] of Object.entries(info))if(frames[key])$(id).add(new Option(name,key));
  $(id).onchange=paint;
 }
 $('left').value=payload.timing?'weave':'half';
-$('right').value='stagger';
+$('right').value=frames.contour?'contour':'stagger';
 let first=0,pos=0,playing=false,token=0,deadline=0,cut=50;
 const cache=new Map();
 function get(key,frame){
@@ -194,9 +198,13 @@ function choose(a,b,second){
  $(a).setAttribute('aria-pressed',String(!second));
  $(b).setAttribute('aria-pressed',String(second));
 }
-function loop(second){
- first=second?24:0;
- choose('walk','canopy',second);
+function loop(second,frozen=false){
+ first=frozen?48:second?24:0;
+ for(const [id,index] of [['walk',0],['canopy',24],['fixed',48]])
+   $(id).setAttribute('aria-pressed',String(first===index));
+ if(payload.timing)document.querySelector('footer p').textContent=frozen?
+   'Held camera and artwork. Only the sampling phase advances. Host simulation at 10 steps per second.':
+   'Host renders, synchronized at 10 FPS. COM19 · measured phase speed and individual frame time.';
  deadline=performance.now()+100;
  setPosition(0);
 }
@@ -216,6 +224,10 @@ $('play').onclick=()=>play(!playing);
 $('time').oninput=e=>seek(+e.target.value);
 $('walk').onclick=()=>loop(false);
 $('canopy').onclick=()=>loop(true);
+if(frames.ripple?.length===72){
+ $('fixed').hidden=false;
+ $('fixed').onclick=()=>loop(false,true);
+}
 $('wipe').onclick=()=>layout(true);
 $('side').onclick=()=>layout(false);
 $('one').onclick=()=>zoom(false);

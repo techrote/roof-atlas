@@ -1,5 +1,5 @@
 // Host reference. Hold the pose, artwork tick and view frustum fixed.
-// Only Trim::near (also the distance term of visible) sees the prior eye.
+// Only Trim::distance2 (including near and visible) sees the prior eye.
 #include "atlas.h"
 #include <algorithm>
 #include <array>

@@ -32,7 +32,9 @@ struct Trim {
   // Only the plant copy in the handheld garden pass requests extended range.
   bool extended=false;
   bool visible(Vec p,float radius,float maxDistance,float extra=5.f)const{
-    return near(p,maxDistance+radius+(extended?extra:0.f))&&(!inView||inView(context,p,radius));
+    // A zero extension marks non-plant spray that shares the same trim.
+    const float reach=extended&&extra?2*(maxDistance+radius+extra):maxDistance+radius;
+    return near(p,reach)&&(!inView||inView(context,p,radius));
   }
   void line(Vec a,Vec b,Ink ink,int energy=10,int width=1)const{
     if(emit)emit(context,a,b,ink,uint8_t(energy),uint8_t(width));
@@ -41,9 +43,12 @@ struct Trim {
     if(plate)plate(context,a,b,c,e,color);
   }
   void tri(Vec a,Vec b,Vec c,unsigned color)const{quad(a,b,c,c,color);}
-  bool near(Vec p,float radius)const {
+  float distance2(Vec p)const {
     const float x=w.x-p.x,y=w.feet+1.43f-p.y,z=w.z-p.z;
-    return x*x+y*y+z*z<radius*radius;
+    return x*x+y*y+z*z;
+  }
+  bool near(Vec p,float radius)const {
+    return distance2(p)<radius*radius;
   }
 };
 }

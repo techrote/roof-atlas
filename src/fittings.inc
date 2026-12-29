@@ -3,9 +3,9 @@
   // framebuffer. If heap is tight replay only the unbuffered tail per strip.
   struct Stamp {
 #if defined(ATLAS_HANDHELD)
-    int16_t x[6],y[6];uint16_t q[4],ink;
-    uint16_t low:9,n:3,shift:3;
-    uint16_t high:9,cutMask:6;
+    int16_t x[4],y[4];uint16_t q[4],ink;
+    uint16_t low:9,n:3,shift:3,wet:1;
+    uint16_t high:9,extra:7;
 #else
     int16_t x[6],y[6];uint16_t q[6],ink;
     uint8_t n,shift;
@@ -13,12 +13,16 @@
 #endif
   };
   // A temporary route player splits the classic board's free heap.
-  // Acquire only the pages used by visible polygons. Each CYD page is 2432 B
+  // Acquire only the pages used by visible polygons. Each CYD page is 1920 B
   // and no individual contiguous 31 KiB allocation is required.
-  static constexpr int Pages=20,PerPage=64;
 #if defined(ATLAS_HANDHELD)
-  static_assert(sizeof(Stamp)==38 && Span<512);
-  static_assert(19*PerPage*sizeof(Stamp)<=17*2816);
+  // Only near-plane clipping can turn a four-vertex plate into five or
+  // six vertices. Store those extra corners separately, at full precision.
+  struct Extra {int16_t x[2],y[2];uint16_t q[2];};
+  static constexpr int Pages=25,PerPage=64,ExtraMain=64,ExtraLimit=96;
+  int extraCount=0;
+  static_assert(sizeof(Stamp)==30 && Span<512 && ExtraLimit<128);
+  static_assert(24*PerPage*sizeof(Stamp)+(ExtraLimit+1)*sizeof(Extra)<=17*2816);
   // Borrow the final six existing pages for machinery. Reserve them
   // before launching the worker, so neither core touches the other's pages.
   static constexpr int TailPages=6,TailStart=(Pages-TailPages)*PerPage;
@@ -43,8 +47,13 @@
   bool offside(Vec v)const{
     return v.x*planeNormal.x+v.y*planeNormal.y+v.z*planeNormal.z<planeCut;
   }
+#else
+  static constexpr int Pages=20,PerPage=64;
 #endif
   struct Store {
+#if defined(ATLAS_HANDHELD)
+    Extra clips[ExtraLimit+1];
+#endif
     Stamp* page[Pages]{};
     int allocated=0;
 #if defined(ATLAS_HANDHELD)
@@ -110,7 +119,7 @@
   static_assert(6*ListWords+161<=Band*Span-36*120);
   static_assert(4*ListWords+81<=Band*Span-32*107);
   static_assert(5*ListWords+108<=Band*Span-32*80);
-  static_assert(Pages*PerPage*48<65536);
+  static_assert(Pages*PerPage*(4+160/8)<65536);
   // Shorter bands start the first DMA sooner. On the 320x240 garden,
   // six 40-row writes or five 48-row writes cover the panel evenly.
   static_assert(6*ListWords+121<=Band*Span-28*160);
@@ -118,7 +127,7 @@
   // At Native the 16 fresh rows per strip fit in NextStrip exactly.
   // The 20-row working set leaves four rows for guarded colours and
   // four more for one 1280-bit polygon mask per strip, in draw order.
-  static constexpr int NativeRows=16,NativeBands=240/NativeRows,MaskWords=Pages*PerPage/16;
+  static constexpr int NativeRows=16,NativeBands=240/NativeRows,MaskWords=80;
   static_assert(NativeBands==15 && NativeBands*NativeRows==240 && Pages*PerPage%16==0);
   static_assert(NativeRows*Span<=NextStrip::Capacity);
   static_assert(NativeBands*MaskWords<=(Band-NativeRows-8)*Span);
@@ -131,6 +140,7 @@
     m.color+(facetStep()+4)*width:nullptr;
   uint16_t* facetList(int band)const{return facetRows+height+1+band*ListWords;}
   void indexNative(int lo,int hi){
+    if(used>MaskWords*16)return; // scan the uncached suffix in draw order
     const uint16_t bit=uint16_t(1u<<((used-1)&15));
     for(int band=(lo-2)/NativeRows;band<=(hi-3)/NativeRows;++band)
       nativeMasks[band*MaskWords+((used-1)>>4)]|=bit;
@@ -142,8 +152,8 @@
       return;
     }
     // A row has a fixed edge cost and a smaller per-pixel term. Use
-    // unsigned differences so even 1280 full-width plates fit in a row.
-    const int cost=8+(span>>2);
+    // unsigned differences so even 1600 full-width plates fit in a row.
+    const int cost=4+(span>>3);
     facetRows[lo]+=cost;
     facetRows[hi]-=cost;
     // Row b*step+2 begins band b. The preceding four rows are already
@@ -167,7 +177,7 @@
         sum+=weight;
       }
       int cut=start;
-      if(sum>=768){
+      if(sum>=384){
         int remaining=sum;
         while(cut<stop&&remaining>facetRows[cut])
           remaining-=2*facetRows[cut++];
@@ -189,14 +199,14 @@
 #endif
     if(s.low>=end||s.high<=start)return;
     const uint16_t* depthAt=s.q;
+    const int16_t *xs=s.x,*ys=s.y;
 #if defined(ATLAS_HANDHELD)
-    uint16_t expanded[6];
+    int16_t px[6],py[6];uint16_t pq[6];
     if(s.n>4){
-      // A clipped quad with five or six corners has at most three
-      // original vertices. Every cut shares the same near-plane depth.
-      int j=0;
-      for(int i=0;i<s.n;i++)expanded[i]=s.q[(s.cutMask>>i)&1?3:j++];
-      depthAt=expanded;
+      const auto& more=stamps.clips[s.extra];
+      for(int i=0;i<4;++i){px[i]=s.x[i];py[i]=s.y[i];pq[i]=s.q[i];}
+      for(int i=4;i<s.n;++i){px[i]=more.x[i-4];py[i]=more.y[i-4];pq[i]=more.q[i-4];}
+      xs=px;ys=py;depthAt=pq;
     }
 #endif
     static constexpr float units[]={1,.5f,.25f,.125f,.0625f,.03125f,.015625f};
@@ -231,8 +241,8 @@
       const unsigned pair=pairs[index];
       auto hit=[&](int k,int j,float& x,float& q){
         // Crossings cannot be horizontal. Endpoints give 0 or 1 exactly.
-        const float t=float(row-s.y[k])/(s.y[j]-s.y[k]);
-        x=(s.x[k]+t*(s.x[j]-s.x[k]))*inv;
+        const float t=float(row-ys[k])/(ys[j]-ys[k]);
+        x=(xs[k]+t*(xs[j]-xs[k]))*inv;
         q=depthAt[k]+t*(depthAt[j]-depthAt[k]);
       };
       if(pair){
@@ -241,7 +251,7 @@
         if(l>r){std::swap(l,r);std::swap(ql,qr);}
       }else{
         for(int j=0,k=s.n-1;j<s.n;k=j++){
-          if((row<s.y[k])==(row<s.y[j]))continue;
+          if((row<ys[k])==(row<ys[j]))continue;
           float x,q;hit(k,j,x,q);
           if(x<l){l=x;ql=q;}if(x>r){r=x;qr=q;}
         }
@@ -262,7 +272,7 @@
             const int id=m.color[i]&0x7fff;
             behindTrim[id>>3]|=uint8_t(1u<<(id&7));
           }
-          m.color[i]=uint16_t(0x4000|(s.ink&255));
+          m.color[i]=uint16_t(0x4000|(s.wet<<8)|(s.ink&255));
           m.glow[i]=uint8_t(s.ink>>8);
           m.depth[i]=uint16_t(depth);
           continue;
@@ -310,9 +320,6 @@
     Point p[]={camera(A),camera(B),camera(C),{}},poly[6];
     if(vertices==4)p[3]=camera(D);
     int n=0;
-#if defined(ATLAS_HANDHELD)
-    unsigned cuts=0;
-#endif
     // Most plates need no cuts. Do not walk all adjoining pairs for them.
     if(p[0].q>=Near&&p[1].q>=Near&&p[2].q>=Near&&(vertices==3||p[3].q>=Near)){
       n=vertices;
@@ -322,9 +329,6 @@
         const Point s=p[i],t=p[i+1==vertices?0:i+1];
         if(s.q>=Near)poly[n++]=project(s);
         if((s.q>=Near)!=(t.q>=Near)){
-#if defined(ATLAS_HANDHELD)
-          cuts|=1u<<n;
-#endif
           poly[n++]=project(cut(s,t));
         }
       }
@@ -348,6 +352,14 @@
     const int lo=bound(top),hi=std::min(height,bound(bottom));
     if(lo>=hi || (stagger?missesStagger(left,right,shift):bound(left)>=bound(right)))return;
     if(replay && (lo>=end||hi<=first))return;
+#if defined(ATLAS_HANDHELD)
+    // The worker and the main producer have disjoint clip ranges.
+    // A full range takes the ordinary ordered replay path. Replayed
+    // plates use one scratch entry and are consumed synchronously.
+    if(!replay && n>4 && extraCount>=(tail?ExtraLimit-ExtraMain:ExtraMain)){
+      replayFrom=id;return;
+    }
+#endif
     Stamp local;
     Stamp* slot=replay?&local:reserveStamp(id);
     if(!slot)return;
@@ -360,19 +372,22 @@
     out.n=uint8_t(n);out.shift=uint8_t(shift);
     out.low=int16_t(lo);out.high=int16_t(hi);
 #if defined(ATLAS_HANDHELD)
-    // Keep the ordinary triangle and quad layout, even after clipping.
-    if(n>4)out.cutMask=cuts;
-    else cuts=0;
-    int original=0;
+    out.wet=a.ripple&&RippleMask::accepts(hex);
+    if(n>4){
+      out.extra=replay?ExtraLimit:(tail?ExtraMain:0)+extraCount++;
+      auto& more=stamps.clips[out.extra];
+      for(int j=4;j<n;++j){
+        more.x[j-4]=int16_t(cap(int(poly[j].x*scale),-32767,32767));
+        more.y[j-4]=int16_t(cap(int(poly[j].y*scale),-32767,32767));
+        more.q[j-4]=uint16_t(cap(int(poly[j].q),1,62501));
+      }
+      n=4;
+    }
 #endif
     for(int i=0;i<n;i++){
       out.x[i]=int16_t(cap(int(poly[i].x*(1<<shift)),-32767,32767));
       out.y[i]=int16_t(cap(int(poly[i].y*(1<<shift)),-32767,32767));
-#if defined(ATLAS_HANDHELD)
-      out.q[(cuts>>i)&1?3:original++]=uint16_t(cap(int(poly[i].q),1,62501));
-#else
       out.q[i]=uint16_t(cap(int(poly[i].q),1,62501));
-#endif
     }
     out.ink=rgb((hex>>16)&255,(hex>>8)&255,hex&255);
     if(replay){
@@ -438,7 +453,7 @@
     if(r.nativeMasks)r.indexNative(lo,hi);
     else if(r.facetRows)r.indexFacet(lo,hi,int(std::min(right,float(r.width))-std::max(left,0.f)));
     out.low=int16_t(lo);out.high=int16_t(hi);
-    out.n=quad?4:3;out.shift=6;
+    out.n=quad?4:3;out.shift=6;out.wet=r.a.ripple&&RippleMask::accepts(hex);
     auto write=[&](int j,const Point& v){
       out.x[j]=int16_t(int(v.x*64));
       out.y[j]=int16_t(int(v.y*64));
@@ -461,6 +476,7 @@
   void rig(bool again){
     replay=again;submitted=0;
 #if defined(ATLAS_HANDHELD)
+    extraCount=0;
     if(nativeMasks&&!again)std::fill_n(nativeMasks,NativeBands*MaskWords,uint16_t(0));
     if(facetRows&&!again){
       std::fill_n(facetRows,height+1,uint16_t(0));

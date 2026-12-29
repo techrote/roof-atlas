@@ -8,10 +8,10 @@ using glasshouse::rim;
 // The pipe tore away from its flange and slid down the cradle. Its open
 // end faces the arriving traveller. Set the throat back inside the bore
 // so the leak, the rim and the broken teeth separate as you walk past.
-inline void scupper(Trim& d,bool spray,float beat){
+inline void scupper(Trim& d,bool spray,float beat,bool extended){
   constexpr Vec root{18.83f,6.63f,13.45f};
   if(!d.visible(root,2.9f,15))return;
-  const bool close=d.near(root,9);
+  const bool close=d.near(root,extended?14.f:9.f);
   auto point=[&](int i,float r,float depth){
     auto a=rim({},i,r,0);
     return v(root,.88f*a.x+depth*.47f,a.z+depth*.18f,-.47f*a.x+.88f*depth);
@@ -86,7 +86,7 @@ inline void loom(Trim& d,bool lit){
 // walkable steel and below the guidance arrows at the west crossing.
 inline void drain(Trim& d,bool spray,float beat,bool extended=false){
   if(!d.visible({15,5,12},6,11))return;
-  scupper(d,spray,beat);
+  scupper(d,spray,beat,extended);
   struct Edge{float left,right,z;};
   constexpr Edge cut[]={{14.12f,15.35f,15.7f},{13.46f,16.57f,14.78f},
     {14.83f,17.05f,14.06f},{14.2f,17.79f,12.93f},{13.95f,18.86f,12.24f},
@@ -182,7 +182,7 @@ inline void curtain(Trim& d){
 
 // Water follows the torn retaining wall, changing banks as the metal
 // folds across it. Each row shares its toe with the reach below it.
-inline void spillway(Trim& d,bool spray,float beat){
+inline void spillway(Trim& d,bool spray,float beat,Trim* vines=nullptr){
   curtain(d);
   constexpr float bank[]={14.13f,14.29f,15.46f,15.07f,16.14f,15.61f,14.64f,14.16f};
   constexpr float span[]={1.22f,.68f,1.35f,.9f,.68f,1.61f,.86f,1.04f};
@@ -217,8 +217,8 @@ inline void spillway(Trim& d,bool spray,float beat){
     d.quad(edge,end,v(end,0,-.16f,0),v(edge,0,-.22f,0),k%3?0x733519:0x3f3023);
     d.tri(edge,v(edge,.59f*side,-.21f,0),v(edge,.41f*side,-.88f,0),0x56271a);
     d.line(edge,end,Amber,4);
-    if(k<5 && d.near(edge,14)){
-      glasshouse::ivy(d,v(edge,.55f*side,0,-.04f),v(edge,.88f*side,-.74f,-.15f),7+k,.45f);
+    if(k<5 && d.near(edge,vines?28.f:14.f)){
+      glasshouse::ivy(vines?*vines:d,v(edge,.55f*side,0,-.04f),v(edge,.88f*side,-.74f,-.15f),7+k,.45f);
     }
   }
 }

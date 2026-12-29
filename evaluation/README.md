@@ -1,10 +1,10 @@
 # Salt Choir development builds
 
-## Flowering · Browser and experimental CYD · d096452
+## Flowering · Browser dade72e and experimental CYD d096452
 
-[**Portable browser ZIP**](d096452/Salt-Choir-010-web.zip) · [Source](https://github.com/techrote/roof-atlas/tree/d096452202b35febaae2bb8529dfec44fb76cb6d) · [Gallery and hardware results](../docs/salt-choir/flowering.md) · [ZIP checksums](d096452/SHA256SUMS.txt)
+[**Portable browser ZIP**](dade72e/Salt-Choir-010-web.zip) · [Browser source](https://github.com/techrote/roof-atlas/tree/dade72ea8a78111315e85ba922d1a36c3b5d29fc) · [Browser SHA-256](dade72e/SHA256SUMS.txt) · [CYD source](https://github.com/techrote/roof-atlas/tree/d096452202b35febaae2bb8529dfec44fb76cb6d) · [Gallery and hardware results](../docs/salt-choir/flowering.md) · [CYD and original ZIP checksums](d096452/SHA256SUMS.txt)
 
-Extract the two pages together, open **index.html** and select **Board Salt Choir**. Hold FX in the garden menu to compare the new detail.
+Extract the two pages together, open **index.html** and select **Board Salt Choir**. Hold FX in the garden menu to compare the new detail. This web revision keeps the two page switches in sync with a hold in the game. It uses the same renderer as the handheld.
 
 [**Hybrid**](d096452/roof-atlas-cyd-010-dev-hybrid.zip) · [Stone](d096452/roof-atlas-cyd-010-dev-stone.zip) · [Neon](d096452/roof-atlas-cyd-010-dev-neon.zip) · [Install and recover](../docs/CYD-010.md)
 

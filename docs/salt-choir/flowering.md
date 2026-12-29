@@ -1,6 +1,6 @@
 # Grow Ladder · Flowering at the broken landing
 
-[Play offline](https://github.com/techrote/roof-atlas/raw/refs/heads/feature/salt-choir-010/evaluation/d096452/Salt-Choir-010-web.zip) · [Watch the walk](bloom/flowering.mp4) · [Experimental firmware](../../evaluation/d096452/) · [Checksums](../../evaluation/d096452/SHA256SUMS.txt) · [Source](https://github.com/techrote/roof-atlas/tree/d096452202b35febaae2bb8529dfec44fb76cb6d) · [Board timings](flowering-timings.json)
+[Play offline](https://github.com/techrote/roof-atlas/raw/refs/heads/feature/salt-choir-010/evaluation/dade72e/Salt-Choir-010-web.zip) · [Web SHA-256](../../evaluation/dade72e/SHA256SUMS.txt) · [Watch the walk](bloom/flowering.mp4) · [Experimental firmware](../../evaluation/d096452/) · [CYD checksums](../../evaluation/d096452/SHA256SUMS.txt) · [CYD source](https://github.com/techrote/roof-atlas/tree/d096452202b35febaae2bb8529dfec44fb76cb6d) · [Board timings](flowering-timings.json)
 
 Extract both pages and open **index.html**. Choose **Board Salt Choir**. Walk beneath the hanging vine, turn left at the amber lamp and take the west lift. Below the grating, follow the arrows to the orange valve. Prime irrigation and look back up the spillway. The flow reaches four more chutes and the flower spike under the torn pipe grows longer.
 
@@ -61,7 +61,7 @@ COM14 matched the previously recorded chip, flash layout, selector, Rootbound ap
 
 All three experimental profiles passed package verification and 18 invalid-image checks each. Only the Hybrid application was installed. Clean full-image installation, physical rollback and Stone and Neon startup remain untested. Follow the [install and recovery guide](../CYD-010.md) with your own backup. The [previous Rootbound application](../../evaluation/0686194/roof-atlas-cyd-010-dev-hybrid.zip) is retained for compatible boards. A full image overwrites saves.
 
-The ZIPs contain the tested revision. A subsequent [build and telemetry change](https://github.com/techrote/roof-atlas/commit/c2ade95d45724237909f0bf4ea45846f7b88defd) pins the same LovyanGFX 1.2.32 sources from upstream after the registry stopped resolving them. It also reports stamp usage on serial fallback. In these captures only worker-enabled draws have meaningful cache and replay counters.
+The firmware ZIPs contain the tested revision. The [browser update](https://github.com/techrote/roof-atlas/commit/dade72ea8a78111315e85ba922d1a36c3b5d29fc) synchronizes the page switches with the in-game FX hold. The compiled browser engine is unchanged. A subsequent [build and telemetry change](https://github.com/techrote/roof-atlas/commit/c2ade95d45724237909f0bf4ea45846f7b88defd) pins the same LovyanGFX 1.2.32 sources from upstream after the registry stopped resolving them. It also reports stamp usage on serial fallback. In these captures only worker-enabled draws have meaningful cache and replay counters.
 
 ## Reproduce the artwork
 

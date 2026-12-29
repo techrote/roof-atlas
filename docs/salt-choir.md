@@ -51,7 +51,7 @@ The three short films cut between real walking views and the action that changes
 
 **Handheld** · [COM14 Hybrid d096452](../evaluation/d096452/roof-atlas-cyd-010-dev-hybrid.zip) · [All profiles](../evaluation/README.md) · [Checksums](../evaluation/d096452/SHA256SUMS.txt) · [Install and recover](CYD-010.md) · [Lighting, timing and visual comparison](salt-choir/flowering.md). Start with Hybrid for the same lighting as the COM14 run. Auto still uses Half for walking, Third for turns and Native at rest. A second core can prepare the next strip while the main core draws lines, processes bloom and feeds the panel.
 
-**Browser** · Extract [Flowering](../evaluation/d096452/Salt-Choir-010-web.zip) and open **index.html**. In Grow Ladder, open **Compare effects** to toggle the two new layers separately.
+**Browser** · Extract [Flowering](../evaluation/dade72e/Salt-Choir-010-web.zip) and open **index.html**. In Grow Ladder, open **Compare effects** to toggle the two new layers separately.
 
 The Breach [portable ZIP and experimental device packages](../evaluation/f23aec0/) use [f23aec0](https://github.com/techrote/roof-atlas/commit/f23aec01e3659882d5eec53d8145b32d34ee4efb). Check [SHA-256 digests](../evaluation/f23aec0/SHA256SUMS.txt) after downloading.
 

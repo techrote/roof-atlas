@@ -4,7 +4,7 @@
 
 Board Salt Choir from the north end of Tideworks. At the Grow Ladder hatch, flowering vines hang from the torn feed and pollen drifts beneath the work lamp. Water from a broken return line runs under the grating toward the west lift. Follow water through Grow Ladder, release the pressure lock beneath Greenglass and start the spindle in the Instrument Wells.
 
-[**Download the portable browser evaluator**](https://github.com/techrote/roof-atlas/raw/refs/heads/feature/salt-choir-010/evaluation/d096452/Salt-Choir-010-web.zip) · [Chapter guide](docs/salt-choir.md) · [Gallery](docs/salt-choir/README.md) · [Integration walk](docs/salt-choir/walk.mp4) · [Save and reopen](docs/salt-choir/reopen.mp4) · [CYD measurements](docs/salt-choir/hardware.md)
+[**Download the portable browser evaluator**](https://github.com/techrote/roof-atlas/raw/refs/heads/feature/salt-choir-010/evaluation/dade72e/Salt-Choir-010-web.zip) · [Chapter guide](docs/salt-choir.md) · [Gallery](docs/salt-choir/README.md) · [Integration walk](docs/salt-choir/walk.mp4) · [Save and reopen](docs/salt-choir/reopen.mp4) · [CYD measurements](docs/salt-choir/hardware.md)
 
 Extract the ZIP and open **index.html**. Select **Board Salt Choir** or walk north from Flood Street. Open a view below for a short film of the machinery in use.
 

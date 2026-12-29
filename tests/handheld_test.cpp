@@ -2,6 +2,9 @@
 #include "city_motion.h"
 #include "textures.h"
 #include "transfer.h"
+#include "sampling/stream.h"
+#include "sampling/temporal.h"
+#include "../tools/sampling/history.h"
 #include <algorithm>
 #include <array>
 #include <cassert>
@@ -129,6 +132,33 @@ constexpr View views[]={
   {16.5f,13,35.5f,3.141f,.06f}, {16.5f,13,35.5f,-1.83f,-.75f}
 };
 
+// Compare the same camera and tick at either side of an Auto change.
+// At these distances the old Half/Third cutoffs removed hanging leaves.
+void plantContinuity(Frame& live,Frame& reference){
+  constexpr View poses[]={{16.60f,5,7.61f,-.86f,.12f},{15.52f,5,3.80f,.03f,.12f}};
+  App a;a.init(Hybrid);a.pack=1;a.service=sample;
+  assert(motionStart(a,5)&&a.stableGrowth);
+  auto& w=a.world;
+  for(const auto& p:poses)for(int fx:{0,1,2}){
+    assert(w.stand(p.x,p.y,p.z));
+    w.x=p.x;w.feet=p.y;w.z=p.z;w.yaw=p.yaw;w.pitch=p.pitch;
+    a.fx=uint8_t(fx);a.quality=Auto;a.idle=a.turnIdle=500;
+    for(int div:{1,2,3}){
+      if(div==2)a.idle=0;
+      if(div==3)a.turnIdle=0;
+      a.quality=Auto;a.stableGrowth=false;reference.draw(a,true);
+      const int coarse=a.cachedFacets;
+      a.stableGrowth=true;live.draw(a,true);
+      assert(a.stats.divisor==div&&!a.replayed);
+      if(div==1)assert(live.pixels==reference.pixels);
+      else assert(a.cachedFacets>coarse&&live.pixels!=reference.pixels);
+      a.quality=div==1?Native:div==2?Half:Third;
+      reference.draw(a,false);
+      assert(live.pixels==reference.pixels);
+    }
+  }
+}
+
 // Preserve the original camera and simulation. Only the sampled tier may
 // differ. Test both real finger displacement and fixed-tick control input.
 void adaptiveMotion(Frame& live){
@@ -210,6 +240,67 @@ void motionSampling(Frame& live,Frame& reference){
       assert(live.pixels==reference.pixels);
     }
   }
+}
+
+// Full-frame oracle for the two-row panel stream. The live path may
+// keep only the final two source rows across a delayed strip boundary.
+void sampledStrips(Frame& live,Frame& reference){
+  MotionOptions options;
+  assert(options.parse("motion 13 15 temporal")&&options.quality==Half&&options.sampling==4);
+  assert(options.parse("motion 11 15 edge")&&options.sampling==1);
+  assert(!options.parse("motion 1 15 weave"));
+  static HalfStream stream;
+  static Temporal bounded;
+  static History oracle;
+  static uint16_t src[160*120];
+  App a;a.init(Hybrid);a.pack=1;a.service=sample;
+  assert(motionStart(a,6)&&bounded.reserve());
+  for(int i=0;i<6;++i){
+    motionFrame(a,6,i);a.quality=Half;
+    const int phase=bounded.begin(a.world,true);
+    assert(phase==(i&1));
+    a.sampling=4;a.samplePhase=uint8_t(phase);
+    live.draw(a,true);
+    for(int y=0;y<120;++y)for(int x=0;x<160;++x)
+      src[160*y+x]=live.pixels[640*y+2*x];
+    for(int mode=1;mode<=4;++mode){
+      int expected=0;
+      for(int y=0;y<240;y+=8)
+        stream.push(y,8,src+80*y,320,240,mode,phase,[&](int py,uint16_t* pair,const uint16_t* row){
+          assert(expected==py&&row[0]==src[py*80]);
+          for(int k=0;k<2;++k){
+            int j=expected++;
+            const uint16_t* p=src+160*(j/2);
+            const auto* up=j<2?p:p-160;
+            const auto* down=j>=238?p:p+160;
+            uint16_t full[320]{};
+            if(mode==1)edgeRow(full,up,p,down,160,j&1);
+            if(mode==2)weaveRow(full,up,p,down,160,j&1,j);
+            if(mode>=3)staggerRow(full,up,p,down,160,j,240,phase);
+            if(mode==4){
+              oracle.resolve(a.world,full,p,phase,j);
+              bounded.resolve(pair+k*320,row,j);
+            }
+            assert(std::equal(full,full+320,pair+k*320));
+          }
+        });
+      assert(expected==240);
+    }
+    oracle.record(a.world,src);
+    // Cached winners must never cross the two lattice phases.
+    a.samplePhase^=1;live.draw(a,true);
+    ++a.world.geometry;reference.draw(a,true);
+    assert(live.pixels==reference.pixels);
+    --a.world.geometry;
+  }
+  bounded.release();
+  a.quality=Auto;a.turnIdle=500;a.idle=0;
+  live.draw(a,true);
+  a.service=waiting;a.idle=500;
+  const auto before=a.idleYields;
+  live.row=0;a.render(Frame::put,&live);
+  assert(a.idleYields==before+1&&live.row==0);
+  releaseFittings();
 }
 
 void motionRoutes(Frame& reference){
@@ -413,6 +504,8 @@ int main(){
   live.row=0;a.render(Frame::put,&live);
   assert(a.idleYields==yields+1 && live.row==0);
   a.service=sample;compare();
+  sampledStrips(live,reference);
+  plantContinuity(live,reference);
   adaptiveMotion(live);
   motionSampling(live,reference);
   motionRoutes(reference);

@@ -91,6 +91,9 @@ using Sink=void(*)(void*,int y,int rows,const uint16_t* pixels); // host-endian 
 struct App {
 #if defined(ATLAS_HANDHELD)
   bool handheld=true;
+  bool stableGrowth=true; // same plant groups in motion and at rest
+  uint8_t sampling=0; // Half reconstruction in Grow Ladder, 0 nearest to 4 Temporal
+  uint8_t samplePhase=0;
   bool adaptiveTurns=true; // controlled motion runs can retain the original tier schedule
   uint16_t motionRemainder=0; // microseconds between touch samples, modulo one millisecond
   uint8_t faceMode=15; // 12 even bands, 13 Native staging, 14 tint lookup, 15 panel scratch
@@ -114,6 +117,10 @@ struct App {
   bool landscape=true,menu=false,map=false,journal=false,paused=false,animation=true;
   float sensitivity=1;
   Stats stats;
+  int divisor()const{
+    return quality==Third?3:quality==Half?2:quality==Native?1:
+           (turnIdle<90?3:idle<220||held?2:1);
+  }
   int width()const{return landscape?320:240;}
   int height()const{return landscape?240:320;}
   void init(Style mode=Hybrid,uint32_t seed=1);

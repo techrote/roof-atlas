@@ -169,6 +169,11 @@
     }
   }
 #endif
+  // Keep the fallback polygon loop out of draw's register-heavy body.
+#if defined(ARDUINO)
+  __attribute__((noinline))
+#endif
+  void finalFacet(const Stamp& s){facet<false>(s);}
   template<bool beforeShade=false> ATLAS_INLINE void facet(const Stamp& s){
     int start=first;
 #if defined(ATLAS_HANDHELD)
@@ -222,6 +227,7 @@
           if(x<l){l=x;ql=q;}if(x>r){r=x;qr=q;}
         }
       }
+      const float offset=sampleX(y);l-=offset;r-=offset;
       const int x0=std::max(0,edge(l)),x1=std::min(width,edge(r));
       if(x0>=x1)continue;
       float dq=qr==ql?0.f:(qr-ql)/(r-l),q=ql+(x0-l)*dq;
@@ -260,6 +266,16 @@
     }
     return &stamps[used++];
   }
+  // In doubled coordinates both stagger phases lie on integers. Cull
+  // a narrow stamp only if *neither* phase has a quantized sample.
+  bool missesStagger(float left,float right,int shift)const{
+    const int scale=1<<shift;
+    auto bound=[&](float x){
+      int q=cap(int(x*scale),-32767,32767);
+      return cap((4*q+3*scale-1)>>(shift+1),0,width*2);
+    };
+    return bound(left)>=bound(right);
+  }
   void ATLAS_HOT submit(Vec A,Vec B,Vec C,Vec D,unsigned hex){
     int id=submitted++;
 #if defined(ATLAS_HANDHELD)
@@ -292,7 +308,7 @@
       left=std::min(left,poly[i].x);right=std::max(right,poly[i].x);
       top=std::min(top,poly[i].y);bottom=std::max(bottom,poly[i].y);
     }
-    if(left>=width||right<0||top>=height||bottom<0)return;
+    if(left>=width||right<(stagger?-.25f:0.f)||top>=height||bottom<0)return;
     // An extreme coordinate already carries the largest magnitude.
     const float extent=std::max(std::max(-left,right),std::max(-top,bottom));
     int shift=6;
@@ -303,7 +319,7 @@
     const int scale=1<<shift;
     auto bound=[=](float v){return (cap(int(v*scale),0,32767)+scale-1)>>shift;};
     const int lo=bound(top),hi=std::min(height,bound(bottom));
-    if(lo>=hi || bound(left)>=bound(right))return;
+    if(lo>=hi || (stagger?missesStagger(left,right,shift):bound(left)>=bound(right)))return;
     if(replay && (lo>=end||hi<=first))return;
     Stamp local;
     Stamp* slot=replay?&local:reserveStamp(id);
@@ -326,7 +342,7 @@
 #if defined(ATLAS_HANDHELD)
       if(earlyGarden){frontFacet(out);return;}
 #endif
-      facet(out);
+      finalFacet(out);
     }
   }
   static void ATLAS_HOT submitTrim(void* ctx,Vec A,Vec B,Vec C,Vec D,unsigned hex){
@@ -361,7 +377,7 @@
     const float right=std::max(std::max(p.x,q.x),std::max(s.x,t.x));
     const float top=std::min(std::min(p.y,q.y),std::min(s.y,t.y));
     const float bottom=std::max(std::max(p.y,q.y),std::max(s.y,t.y));
-    const bool outside=left>=r.width||right<=0||top>=r.height||bottom<=0;
+    const bool outside=left>=r.width||right<=(r.stagger?-.25f:0.f)||top>=r.height||bottom<=0;
     constexpr float limit=32760.f/64;
     if((!outside||r.a.faceMode<11)&&(left< -limit||right>limit||top< -limit||bottom>limit)){
       r.submit(A,B,C,D,hex);
@@ -371,14 +387,14 @@
     if(!(id&127))r.service();
     if(outside){
       if(r.a.faceMode>=11){
-        if(left>=r.width||right<=0)r.rememberPlane(left>=r.width?-1.f:1.f,0,(r.cx+1)/r.f);
+        if(left>=r.width||right<=(r.stagger?-.25f:0.f))r.rememberPlane(left>=r.width?-1.f:1.f,0,(r.cx+1)/r.f);
         else r.rememberPlane(0,top>=r.height?1.f:-1.f,(r.cy+1)/r.f);
       }
       return;
     }
     auto bound=[](float x){return (std::max(int(x*64),0)+63)>>6;};
     const int lo=bound(top),hi=std::min(r.height,bound(bottom));
-    if(lo>=hi||bound(left)>=bound(right))return;
+    if(lo>=hi||(r.stagger?r.missesStagger(left,right,6):bound(left)>=bound(right)))return;
     Stamp* slot=r.reserveStamp(id);
     if(!slot)return;
     Stamp& out=*slot;
@@ -417,7 +433,7 @@
     Trim d{w,w.shipActive(),2-(div-1),this,again?nullptr:emit,submitTrim,sphere};
 #if defined(ATLAS_HANDHELD)
     if(a.faceMode>=8&&!again)d.plate=submitFront;
-    fittings(d,effects()|(a.fxMask&16),splitRig&&!again);
+    fittings(d,effects()|(a.fxMask&16),splitRig&&!again,a.stableGrowth);
     if(facetRows&&!again&&!splitRig)balanceFacets();
 #else
     fittings(d,effects()|(a.fxMask&16));
@@ -444,7 +460,7 @@
       const float fall=7.68f-eye.y-t*(sp+up*cp);
       if(fall<0||fall>2.74f)continue;
       const float scale=f/t;
-      const float mid=cx-.5f+scale*side,radius=scale*(.19f+.39f*fall);
+      const float mid=cx-sampleX(y)-.5f+scale*side,radius=scale*(.19f+.39f*fall);
       const float fade=gain*(1.f-fall/2.74f);
       const int depth=int(Scale/t),last=std::min(width,int(mid+radius+1));
       const float inverse=1.f/radius;
@@ -600,7 +616,7 @@
       const float up=(cy-y-.5f)*inv,forward=cp-up*sp;
       return Vec{sh*forward,sp+up*cp,ch*forward};
     };
-    auto sample=[&](int x,const Vec& dir,int q,bool anchor=false)->unsigned{
+    auto sample=[&](float x,const Vec& dir,int q,bool anchor=false)->unsigned{
       if(!q||q==65535)return 0;
       const float t=q<4096?distances.values[q]:Scale/q;
       const float off=(x+.5f-cx)*inv;
@@ -613,16 +629,17 @@
     for(int y=firstNew;y<end;y+=2){
       if(!(y&7))service();
       const Vec row=ray(y),next=ray(y+1);
+      const float shift=sampleX(y);
       const int limit=y+1<end?width&~1:0;
       int x=0,j=(y-first)*width;
       for(;x<limit;x+=2,j+=2){
         const int q=m.depth[j];
-        const unsigned ink=sample(x,row,q,true);
+        const unsigned ink=sample(x+shift,row,q,true);
         if(ink)m.color[j]=litGardenPixel(m.color[j],ink);
         auto use=[&](int k,int at,const Vec& dir){
           const int z=m.depth[k];
           // Equivalent to abs(z-q) <= floor(q/48) without a division.
-          const unsigned s=std::abs(z-q)*48<=q?ink:sample(at,dir,z);
+          const unsigned s=std::abs(z-q)*48<=q?ink:sample(at+(k<j+width?shift:-shift),dir,z);
           if(s)m.color[k]=litGardenPixel(m.color[k],s);
         };
         use(j+1,x+1,row);
@@ -632,12 +649,12 @@
       // Third may end in a single column or row, including portrait.
       for(;x<width;x+=2,j+=2){
         const int q=m.depth[j];
-        const unsigned ink=sample(x,row,q);
+        const unsigned ink=sample(x+shift,row,q);
         if(ink)m.color[j]=litGardenPixel(m.color[j],ink);
         if(x+1<width||y+1<end){
           const bool across=x+1<width;
           const int k=j+(across?1:width),z=m.depth[k];
-          const unsigned s=std::abs(z-q)*48<=q?ink:sample(x+across,across?row:next,z);
+          const unsigned s=std::abs(z-q)*48<=q?ink:sample(x+across+(across?shift:-shift),across?row:next,z);
           if(s)m.color[k]=litGardenPixel(m.color[k],s);
         }
       }
@@ -662,7 +679,7 @@
       const float up=(cy-y-.5f)*inv,forward=cp-up*sp;
       return Vec{sh*forward,sp+up*cp,ch*forward};
     };
-    auto ramp=[&](int x,const Vec& ray,int q)->unsigned{
+    auto ramp=[&](float x,const Vec& ray,int q)->unsigned{
         if(q<(garden?1:245)||q==65535)return 0;
 #if defined(ATLAS_HANDHELD)
         const float t=q<4096?distances.values[q]:Scale/q;
@@ -732,15 +749,16 @@
 #endif
       int base=(y-first)*width;
       const auto row=beam(y),next=beam(y+1);
+      const float shift=sampleX(y);
       for(int x=0;x<width;x+=step){
         int j=base+x,q=m.depth[j];
-        const auto ink=ramp(x,row,q);
+        const auto ink=ramp(x+shift,row,q);
         if(ink)apply(j,ink);
         if(step==1)continue;
         const int tolerance=q/48;
         auto neighbour=[&](int k,int X,const Vec& ray){
           const int z=m.depth[k];
-          auto shade=std::abs(z-q)<=tolerance?ink:ramp(X,ray,z);
+          auto shade=std::abs(z-q)<=tolerance?ink:ramp(X+(k<j+width?shift:-shift),ray,z);
           if(shade)apply(k,shade);
         };
         if(x+1<width)neighbour(j+1,x+1,row);

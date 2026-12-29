@@ -563,29 +563,34 @@ inline void rail(Trim& d,float x,float h,float z,int n,bool along){
 }
 }
 
-inline void growDetail(Trim& d,int fx,float beat) {
+inline void growDetail(Trim& d,int fx,float beat,bool stableGrowth=false) {
   using namespace glasshouse;
-  if(d.w.feet<3){hollows(d);rootGarden(d);return;}
-  if(fx&16)feral::overgrowth(d,beat,fx&2);
+  // Keep rosettes, fronds, hanging flowers and vines on the same distance
+  // thresholds through Auto resolution changes. The original detail still
+  // controls the spillway, machinery, architectural fittings and lighting.
+  Trim plants=d;
+  if(stableGrowth)plants.detail=2;
+  if(d.w.feet<3){hollows(d);rootGarden(plants);return;}
+  if(fx&16)feral::overgrowth(plants,beat,fx&2);
   if((fx&33)==33)feral::pollen(d);
-  if(d.visible({15,8,11},10,13))courtyard(d);
-  if(d.visible({15,9,23},9,14))flume(d);
-  if(d.visible({7,9,25},13,11))westBeds(d);
-  if(d.visible({25,8,26},14,12))eastBeds(d);
-  if(d.visible({13,14,35},9,12))orchardTrees(d);
-  if(d.visible({15,8,44},10,11))northGrove(d);
+  if(d.visible({15,8,11},10,13))courtyard(plants);
+  if(d.visible({15,9,23},9,14))flume(plants);
+  if(d.visible({7,9,25},13,11))westBeds(plants);
+  if(d.visible({25,8,26},14,12))eastBeds(plants);
+  if(d.visible({13,14,35},9,12))orchardTrees(plants);
+  if(d.visible({15,8,44},10,11))northGrove(plants);
   if(d.near({15,8,16},26)){
     breach::loom(d,fx&1);
     breach::drain(d,fx&2,beat);
     breach::spillway(d,fx&2,beat);
     if(d.near({7,7,13},13)){
-      tassels(d,{5.03f,8,13},.96f,7,true);
-      tassels(d,{7.31f,8,13},.77f,4,true);
+      tassels(plants,{5.03f,8,13},.96f,7,true);
+      tassels(plants,{7.31f,8,13},.77f,4,true);
     }
   }
   if(d.visible({25,10,26},13,14))gallery(d);
-  if(d.visible({13,14,35},9,14))orchard(d);
-  nursery(d);
+  if(d.visible({13,14,35},9,14))orchard(plants);
+  nursery(plants);
   rail(d,8.9f,9,13,6,true);rail(d,11.9f,9,25,8,true);
   rail(d,20.1f,9,14,8,true);rail(d,20.1f,9,24,10,true);
   rail(d,10,9,36.08f,10,false);

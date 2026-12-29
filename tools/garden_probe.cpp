@@ -73,6 +73,9 @@ static int differences(const Screen& a,const Screen& b){
   return n;
 }
 static void test(App& app,const std::string& label,std::ofstream& csv){
+#if defined(PROBE_BREACH_PLANTS)
+  app.stableGrowth=false;
+#endif
   const auto& w=app.world;
 #if defined(PROBE_FLOWERS) && !defined(PROBE_WORKER)
   app.faceMode=4;

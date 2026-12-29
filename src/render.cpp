@@ -264,6 +264,11 @@ struct Renderer {
       b[0]=corner(i,j,d);b[1]=corner(I,j,d);b[2]=corner(I,J,d);b[3]=corner(i,J,d);
     }
   }
+  // Half samples a fixed staggered lattice in Grow Ladder. The first
+  // source row sits on even display columns, the next on odd columns.
+  // Global source y makes the pattern identical on guards and both cores.
+  const bool stagger=fast&&w.wing==1&&a.sampling>=3&&div==2;
+  const int phaseBit=stagger?a.samplePhase:0;
   bool boundsFast()const{return spansFast&&a.faceMode>=5;}
   // A voxel rectangle's maximum signed distance to a side plane is the
   // sum of its three origin terms and the positive parts of its two spans.
@@ -323,6 +328,11 @@ struct Renderer {
     return ((lr&bt)&0x80008000u)!=0x80008000u;
   }
 #endif
+#if !defined(ATLAS_HANDHELD)
+  static constexpr bool stagger=false;
+  static constexpr int phaseBit=0;
+#endif
+  float sampleX(int y)const{return stagger?(((y^phaseBit)&1)?.25f:-.25f):0.f;}
   Renderer(App& app,int d):a(app),w(a.world),m(*mem),div(d),width((a.width()+d-1)/d),height((a.height()+d-1)/d){
     f=183.f/d;cx=width*.5f;cy=height*.5f;
     eye={w.x,w.feet+1.43f,w.z};
@@ -367,7 +377,10 @@ struct Renderer {
     p=r.project(p);b=r.project(b);
     float dx=b.x-p.x,dy=b.y-p.y,dq=b.q-p.q,s=0,t=1;
     if(!clip(p.x,dx,float(r.width-1),s,t)||!clip(p.y,dy,float(r.height-1),s,t))return;
-    const Line out{int16_t(p.x+s*dx+.5f),int16_t(p.y+s*dy+.5f),int16_t(p.x+t*dx+.5f),int16_t(p.y+t*dy+.5f),
+    // Keep the horizontal phase of thin vines until their sample row
+    // is known. At Half even the far edge fits in signed Q6.
+    auto lineX=[&](float x){return int16_t((r.stagger?x*64:x)+.5f);};
+    const Line out{lineX(p.x+s*dx),int16_t(p.y+s*dy+.5f),lineX(p.x+t*dx),int16_t(p.y+t*dy+.5f),
       uint16_t(p.q+s*dq),uint16_t(p.q+t*dq),uint8_t(ink),energy,pen};
 #if defined(ATLAS_HANDHELD)
     if(r.tail){
@@ -504,16 +517,19 @@ struct Renderer {
   }
   void ATLAS_HOT segment(const Line& s){
     if(std::max(s.y,s.Y)<first-1||std::min(s.y,s.Y)>=end+1)return;
-    int dx=s.X-s.x,dy=s.Y-s.y,n=std::max(1,std::max(std::abs(dx),std::abs(dy)));
-    int x=s.x*4096+2048,y=s.y*4096+2048,q=s.q*4096;
-    int ix=dx*4096/n,iy=dy*4096/n,iq=(int(s.Q)-s.q)*4096/n;
+    const int scale=stagger?64:4096,dx=(s.X-s.x)*scale,dy=(s.Y-s.y)*4096;
+    const int n=std::max(1,(std::max(std::abs(dx),std::abs(dy))+4095)>>12);
+    int x=s.x*scale+2048,y=s.y*4096+2048,q=s.q*4096;
+    int ix=dx/n,iy=dy/n,iq=(int(s.Q)-s.q)*4096/n;
     int e=s.energy*(a.style==Stone?8:16);
     uint16_t col=light(Ink(s.ink),e),low=light(Ink(s.ink),e/3);
     for(int i=0;i<=n;i++,x+=ix,y+=iy,q+=iq){
-      point(x>>12,y>>12,q>>12,col,e);
+      const int phase=stagger?(((y>>12)^phaseBit)&1?-1024:1024):0;
+      const int colX=(x+phase)>>12;
+      point(colX,y>>12,q>>12,col,e);
       if(s.width>div){
-        if(std::abs(dx)>std::abs(dy))point(x>>12,(y>>12)+1,q>>12,low,0);
-        else point((x>>12)+1,y>>12,q>>12,low,0);
+        if(std::abs(dx)>std::abs(dy))point((x-phase)>>12,(y>>12)+1,q>>12,low,0);
+        else point(colX+1,y>>12,q>>12,low,0);
       }
     }
   }
@@ -544,6 +560,7 @@ struct Renderer {
         float l=e.s.x+e.dx*a0,r=g.s.x+g.dx*a1,ql=e.s.q+e.dq*a0,qr=g.s.q+g.dq*a1;
         float lt=e.thick,rt=g.thick;
         if(l>r){std::swap(l,r);std::swap(ql,qr);std::swap(lt,rt);}
+        const float shift=sampleX(y);l-=shift;r-=shift;
         const int x0=std::max(0,ceilInt(l)),x1=std::min(width,ceilInt(r));
         if(x0>=x1)continue;
         const float grad=ql==qr?0.f:(qr-ql)/(r-l);
@@ -712,7 +729,8 @@ struct Renderer {
         // polygon, edge tests and draw order for every surviving sample.
         // Even at Near, |projected X| < 75000 on this map. An eighth
         // of a sample covers float error in the edge interpolation.
-        const int l=std::max(0,roundUp(minX-.125f)),r=std::min(width,roundUp(maxX+.125f));
+        const float guard=stagger?.375f:.125f;
+        const int l=std::max(0,roundUp(minX-guard)),r=std::min(width,roundUp(maxX+guard));
         if(l>=r)return;
         float peak=poly[0].q;
         for(int i=1;i<n;++i)peak=std::max(peak,poly[i].q);
@@ -779,6 +797,7 @@ struct Renderer {
         if(x<left){left=x;ql=q;lt=thick;}if(x>right){right=x;qr=q;rt=thick;}
       }
 #if defined(ATLAS_HANDHELD)
+      const float shift=sampleX(y);left-=shift;right-=shift;
       const int xl=std::max(0,roundUp(left)),xr=std::min(width,roundUp(right));
       if(xl>=xr)continue;
       const float grad=spans&&qr==ql?0.f:(qr-ql)/(right-left);
@@ -873,9 +892,11 @@ struct Renderer {
     stride=(m.faceCount+7)/8;
     const size_t occupied=m.faceCount*sizeof(Face),bytes=stride*((height+step-1)/step);
     if(!fast||!m.complete||!stride){m.resident=false;return;}
+    // A changed lattice can expose a different set of depth winners.
+    const int cacheKey=stagger?16+phaseBit:a.faceMode;
     const bool samePose=m.resident && m.previous.x==eye.x && m.previous.y==eye.y && m.previous.z==eye.z
       && m.yaw==w.yaw && m.pitch==w.pitch && m.width==a.width()
-      && m.style==a.style && m.pack==a.pack && m.faceMode==a.faceMode;
+      && m.style==a.style && m.pack==a.pack;
     refining=samePose && m.divisor>1 && div==1 && w.wing;
     if(occupied+bytes<=sizeof m.faces){
       bins=reinterpret_cast<uint8_t*>(&m.faces)+occupied;
@@ -892,8 +913,10 @@ struct Renderer {
       if(!w.wing||!stamps.masks){m.resident=false;return;}
       bins=stamps.masks;
     }
-    cached=m.resident && samePose && m.divisor==div;
-    m.style=a.style;m.pack=a.pack;m.faceMode=a.faceMode;
+    // releaseFittings() may have discarded the old masks at this pose.
+    // Acquiring replacement bins above invalidates their contents.
+    cached=m.resident && samePose && m.divisor==div && m.faceMode==cacheKey;
+    m.style=a.style;m.pack=a.pack;m.faceMode=cacheKey;
     m.previous=eye;m.yaw=w.yaw;m.pitch=w.pitch;m.width=a.width();m.divisor=div;
     if(!cached)std::memset(bins,0,bytes);
     if(a.faceMode>=3&&!cached){
@@ -965,6 +988,7 @@ struct Renderer {
     for(int y=firstNew;y<end;y++){
       if(!(y&7))service();
       const float up=(cy-y-.5f)*invF,forward=cp-up*sp;
+      const float center=cx-sampleX(y);
       int x=0,j=(y-first)*width;
       while(x<width){
         if(!m.depth[j]){if(earlyGarden)m.color[j]=0x08a3;x++;j++;continue;}
@@ -1015,7 +1039,7 @@ struct Renderer {
               }
               int value=d;
               if(samples){
-                const float across=x+.5f-cx;
+                const float across=x+.5f-center;
                 const unsigned tu=unsigned(int((originU+(rayU+stepU*across)*distance)*64));
                 const unsigned tv=unsigned(int((originV+(rayV+stepV*across)*distance)*64));
                 value+=mix[samples[(((tv>>shift)&mask)<<bits)+((tu>>shift)&mask)]];
@@ -1054,7 +1078,7 @@ struct Renderer {
               }
               int value=d;
               if(level<32){
-                const float across=x+.5f-cx;
+                const float across=x+.5f-center;
                 const int tu=int((originU+(rayU+stepU*across)*distance)*64);
                 const int tv=int((originV+(rayV+stepV*across)*distance)*64);
                 value+=spansFast&&!level?nearRelief(tile,tu,tv,repeat,contrast):
@@ -1087,7 +1111,7 @@ struct Renderer {
             }
             col=lut[cap(d,0,15)];
             if((def&&level<32)||(signal&&z>660*div)||(!def&&!signal)){
-              const float across=x+.5f-cx;
+              const float across=x+.5f-center;
               const int tu=int((originU+(rayU+stepU*across)*distance)*64);
               const int tv=int((originV+(rayV+stepV*across)*distance)*64);
               if(def){
@@ -1681,7 +1705,7 @@ struct Renderer {
           if(!earlyGarden)
 #endif
           {
-            for(int i=0;i<used;++i)facet(stamps[i]);
+            for(int i=0;i<used;++i)finalFacet(stamps[i]);
             if(replayFrom>=0){w.tick=a.artTime;rig(true);w.tick=saved;}
           }
         }
@@ -1823,8 +1847,7 @@ void App::render(Sink sink,void* context){
     stats.frames++;
     return;
   }
-  int d=quality==Third?3:quality==Half?2:quality==Native?1:
-    (turnIdle<90?3:idle<220||held?2:1);
+  const int d=divisor();
   stats.divisor=d;
   Renderer r(*this,d);
 #if defined(ATLAS_HANDHELD)

@@ -7,6 +7,8 @@
 #include "preview.h"
 #include "textures.h"
 #include "transfer.h"
+#include "sampling/stream.h"
+#include "sampling/temporal.h"
 #include <Arduino.h>
 #include <SPI.h>
 #include <LovyanGFX.hpp>
@@ -296,11 +298,29 @@ void beginStrip(int n) {
     app->timing.wireWait+=micros()-now;
   }
 }
+atlas::HalfStream halfStream;
+atlas::Temporal history;
+uint8_t activeSampling=0;
+uint32_t sampleFallbacks=0;
 void endStrip(int n) {
   staged+=n;
-  if (!app->flushBand) sendBand();
+  if (!app->flushBand && (!activeSampling||staged>=8*app->width())) sendBand();
 }
+void strip(void*,int,int,const uint16_t*);
 void scaledStrip(void*,int y,int rows,const uint16_t* src,int div) {
+  if(activeSampling&&div==2){
+    const int w=app->width(),h=app->height();
+    halfStream.push(y,rows,src,w,h,activeSampling,app->samplePhase,
+      [w,h](int py,uint16_t* pair,const uint16_t* row){
+        if(activeSampling==4){
+          history.resolve(pair,row,py);
+          history.resolve(pair+w,row,py+1);
+        }
+        if(py+2>h-29)app->overlay(py,2,pair);
+        strip(nullptr,py,2,pair);
+      });
+    return;
+  }
   const int width=app->width(),n=width*rows;
   beginStrip(n);
   if(app->scaledPrompt){
@@ -337,6 +357,14 @@ void present(bool allowYield=false) {
   const uint32_t frames=app->stats.frames;
   app->service=allowYield?sampleDuringDraw:sampleOnly;
   app->submitScaled=scaledStrip;
+  const bool garden=app->handheld&&app->world.wing==1&&app->faceMode>=15;
+  activeSampling=garden&&app->divisor()==2&&!app->menu&&!app->map&&!app->journal?app->sampling:0;
+  app->samplePhase=0;
+  if(!garden||app->sampling!=4)history.release();
+  else if(activeSampling==4){
+    if(history.reserve())app->samplePhase=history.begin(app->world,app->landscape);
+    else {activeSampling=3;++sampleFallbacks;}
+  }else history.reset();
   app->scaledPrompt=app->faceMode>=10;
   app->flushBand=app->handheld && app->world.city && !app->menu && !app->map &&
                  !app->journal && dmaCapacity>=BandPixels ? sendBand : nullptr;
@@ -374,7 +402,8 @@ struct Benchmark {
   uint32_t drops=0, overflow=0;
   int probe=-1;
   bool rates=false;
-  char tiers[25]{};
+  char tiers[25]{},samples[25]{};
+  uint32_t fallbacks=0;
   struct Part {
     atlas::HandheldTiming total;
     uint32_t gap;
@@ -401,6 +430,8 @@ struct Benchmark {
   } parts[2]{};
   uint32_t lowHeap=0;
   void start(atlas::MotionOptions options={}) {
+    history.release();
+    fallbacks=sampleFallbacks;
     atlas::releaseFittings();
     auto* test=new(std::nothrow) atlas::App;
     if (!test) { Serial.println("ERR memory"); return; }
@@ -412,6 +443,7 @@ struct Benchmark {
       test->fx=app->fx;test->fxMask=app->fxMask;
       test->handheld=(probe&1)!=0;
       if (options.mode>=0) test->faceMode=uint8_t(options.mode);
+      test->sampling=options.sampling;
       test->adaptiveTurns=options.adaptive;
       test->quality=options.quality;
       if (!atlas::motionStart(*test,probe/2)) {
@@ -453,7 +485,7 @@ struct Benchmark {
       parts[0].report();
       Serial.print(',');
       parts[1].report();
-      Serial.printf("],\"tiers\":\"%s\",\"rates\":%d,\"render_us\":[",tiers,int(rates));
+      Serial.printf("],\"tiers\":\"%s\",\"rates\":%d,\"sampling\":%u,\"samples\":\"%s\",\"fallbacks\":%u,\"render_us\":[",tiers,int(rates),unsigned(app->sampling),samples,sampleFallbacks-fallbacks);
       for(int i=0;i<24;++i) Serial.printf("%s%u",i?",":"",time[i]);
       Serial.println("]}");
     } else if (complete) {
@@ -468,6 +500,7 @@ struct Benchmark {
       Serial.println("]}");
     } else Serial.println("BENCH CANCELLED");
     player->world.geometry=app->world.geometry+1;
+    history.release();
     delete app;
     app=player;
     player=nullptr;
@@ -486,6 +519,7 @@ struct Benchmark {
       else atlas::motionFrame(*app,probe/2,frame);
       present();
       overflow+=app->stats.overflow;
+      samples[frame]=char('0'+activeSampling);
       tiers[frame]=char('0'+app->stats.divisor);
       parts[frame/12].record(*app);
       const uint32_t heap=ESP.getFreeHeap();
@@ -535,7 +569,7 @@ void status() {
                 "\"free_heap\":%u,\"min_heap\":%u,\"largest_dma\":%u,\"stack_margin\":%u,"
                 "\"workspace\":%u,\"nvs\":%d,\"restored\":%d,\"pending\":%d,"
                 "\"wing\":%d,\"systems\":%d,\"ship_saved\":%d,\"ship_writes\":%u,"
-                "\"fx\":%d,\"mask\":%d,\"app_offset\":%u,\"slot\":\"%s\","
+                "\"fx\":%d,\"mask\":%d,\"sampling\":%u,\"sample_active\":%u,\"fallbacks\":%u,\"app_offset\":%u,\"slot\":\"%s\","
                 "\"save_seq\":%u,\"checkpoint\":\"%08x\","
                 "\"writes\":%u,\"save_errors\":%u,\"batches\":%u,\"input_p95_ms\":%u}\n",
                 identity,unsigned(app->pack),w.seed,app->menu||app->map||app->journal,
@@ -554,7 +588,7 @@ void status() {
                 unsigned(uxTaskGetStackHighWaterMark(nullptr)),unsigned(atlas::rendererBytes()),
                 journal.mounted,journal.restored,journal.pending,
                 int(w.wing),int(w.systems),int(journal.persisted),journal.shipWrites,
-                int(app->fx),int(app->fxMask),unsigned(slot?slot->address:0),slot?slot->label:"unknown",
+                int(app->fx),int(app->fxMask),unsigned(app->sampling),unsigned(activeSampling),sampleFallbacks,unsigned(slot?slot->address:0),slot?slot->label:"unknown",
                 journal.sequence(),journal.checkpointId(),
                 journal.writes,journal.errors,
                 batches,batches?age95():0u);
@@ -611,6 +645,10 @@ void command(const char* cmd) {
     }
     fence();app->world.berth(1);app->idle=0;
     app->menu=app->map=app->journal=app->paused=false;lastUs=micros();
+  } else if(n==10&&!strncmp(cmd,"sampling ",9)&&arg>=0&&arg<=4){
+    if(app->held||last.down||count){Serial.println("ERR finish interaction");return;}
+    atlas::releaseFittings();history.release();
+    app->sampling=uint8_t(arg);
   } else if(n==4&&!strncmp(cmd,"fx ",3)&&arg>=0&&arg<=2){
     app->fx=arg;
   } else if(n>=9&&n<=11&&!strncmp(cmd,"mask ",5)&&std::strspn(cmd+5,"01")==n-5){

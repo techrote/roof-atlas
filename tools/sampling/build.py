@@ -31,7 +31,7 @@ def main():
             z.extractall(tree)
         sp.run(["git","apply","--ignore-space-change",str(HERE/"stagger.patch")],check=True,cwd=tree)
         cmd=[args.compiler,"-std=c++17","-O2","-UNDEBUG","-ffp-contract=off",
-             "-DATLAS_HANDHELD=1","-Iinclude",str(HERE/"capture.cpp"),
+             "-DATLAS_HANDHELD=1","-Iinclude","-I"+str(ROOT/"include"/"sampling"),str(HERE/"capture.cpp"),
              "src/render.cpp","src/world.cpp","src/app.cpp","src/art.cpp","-o","sample.exe"]
         if os.name!="nt":
             cmd.append("-pthread")

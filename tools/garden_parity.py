@@ -29,6 +29,9 @@ def capture(cxx, folder, revision, route, worker, flowers):
         flags.append("-DPROBE_FLOWERS=1")
     if worker:
         flags.append("-DPROBE_WORKER=1")
+        # Retain the original geometry only in the historical Breach control.
+        if not flowers and "stableGrowth" in (folder / "include/atlas.h").read_text():
+            flags.append("-DPROBE_BREACH_PLANTS=1")
         if (folder / "include/transfer.h").exists():
             flags.append("-DPROBE_WIRE=1")
             if "directWire(" in (folder / "include/transfer.h").read_text():

@@ -92,7 +92,7 @@ void App::init(Style mode,uint32_t seed){
   landscape=animation=true;menu=map=journal=paused=false;page=-1;sensitivity=1;
   phase=artTime=0;idle=turnIdle=500;stats={};stop();
 #if defined(ATLAS_HANDHELD)
-  motionRemainder=0;
+  motionRemainder=0;sampling=samplePhase=0;
 #endif
 }
 void App::stop(){
@@ -209,7 +209,11 @@ void App::pointer(bool down,int x,int y){
       case 0:menu=false;break;
       case 1:menu=false;map=true;break;
       case 2:style=Style((style+1)%3);break;
-      case 3:quality=Quality((quality+1)%4);break;
+      case 3:
+#if defined(ATLAS_HANDHELD)
+        if(longPress&&world.wing==1){sampling=(sampling+1)%5;break;}
+#endif
+        quality=Quality((quality+1)%4);break;
       case 4:rotate();break;
       case 5:world.pitch=0;menu=false;break;
       case 6:sensitivity=sensitivity<1?1:sensitivity<1.4f?1.5f:.65f;break;
@@ -430,6 +434,14 @@ void App::overlay(int y,int rows,uint16_t* pixels,bool wirePrompt)const{
     for(int i=0;i<12;i++){
       int cx=W/4+(i%2)*W/2,top=30+rowHeight(H)*(i/2)+(rowHeight(H)-20)/2;
       s.rect(cx-W/4+6,top,W/2-12,20,0x1168);
+#if defined(ATLAS_HANDHELD)
+      if(i==3&&w.wing==1){
+        static constexpr const char* halfNames[]={"HOLD / NEAREST","HOLD / EDGE","HOLD / WEAVE","HOLD / STAGGER","HOLD / TEMPORAL"};
+        s.center(cx,top+2,labels[i],1,gold);
+        s.center(cx,top+11,halfNames[sampling%5],1,cyan);
+        continue;
+      }
+#endif
       if(i==11&&w.wing==1){
         s.center(cx,top+2,labels[i],1,gold);
         s.center(cx,top+11,fxMask&48?"HOLD / HIDE BLOOM":"HOLD / SHOW BLOOM",1,cyan);

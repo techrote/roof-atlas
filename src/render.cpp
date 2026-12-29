@@ -1352,6 +1352,11 @@ struct Renderer {
       if(w.city&&(w.wing||w.z>39))rig(false);
       w.tick=saved;
       a.stats.segments=count;
+#if defined(ATLAS_HANDHELD)
+      // Serial draws finish submitting here. The worker path records
+      // the same counters below, after the first strip joins the worker.
+      a.cachedFacets=used;a.replayed=replayFrom>=0;
+#endif
     }
     a.stats.faces=m.faceCount;
     // Strips overlap for bloom, and the 3x tier crops the last repeated sample.

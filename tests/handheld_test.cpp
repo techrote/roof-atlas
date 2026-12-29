@@ -190,6 +190,9 @@ void transitions(Frame& reference){
         Frame& frame=optimized?captured[i]:reference;
         frame.draw(*a,optimized);
         assert(a->assisted==(optimized&&mode>=5&&w.wing==1));
+        // The same visible garden needs stamp pages with or without
+        // a worker. A serial fallback must not silently report zero.
+        if(route==5)assert(a->cachedFacets>0 && !a->replayed);
         assert(a->stagedHull==(optimized&&mode>=6&&w.wing==1&&a->stats.divisor>1));
         if(route==5)assert(a->stats.divisor==(i<12?2:3));
         if(!optimized)assert(frame.pixels==captured[i].pixels);

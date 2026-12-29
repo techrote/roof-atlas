@@ -49,7 +49,7 @@ The three short films cut between real walking views and the action that changes
 
 ## Evaluate this build
 
-**Handheld** · [COM14 Hybrid d096452](../evaluation/d096452/roof-atlas-cyd-010-dev-hybrid.zip) · [All profiles](../evaluation/README.md) · [Checksums](../evaluation/d096452/SHA256SUMS.txt) · [Install and recover](CYD-010.md) · [Lighting, timing and visual comparison](salt-choir/flowering.md). Start with Hybrid for the same lighting as the COM14 run. Auto still uses Half for walking, Third for turns and Native at rest. A second core can prepare the next strip while the main core draws lines, processes bloom and feeds the panel.
+**Handheld** · [COM19 Hybrid a46d331](../evaluation/a46d331/roof-atlas-cyd-010-dev-hybrid.zip) · [All profiles](../evaluation/README.md) · [Checksums](../evaluation/a46d331/SHA256SUMS.txt) · [Install and recover](CYD-010.md) · [Adaptive steering, three boards and Native measurements](salt-choir/adaptive.md). Auto holds Half through gentle turns, uses Third when turning rapidly and returns to Native at rest.
 
 **Browser** · Extract [Flowering](../evaluation/dade72e/Salt-Choir-010-web.zip) and open **index.html**. In Grow Ladder, open **Compare effects** to toggle the two new layers separately.
 

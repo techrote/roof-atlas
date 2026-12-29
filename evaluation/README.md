@@ -1,5 +1,11 @@
 # Salt Choir development builds
 
+## Adaptive steering · experimental CYD a46d331
+
+[**Hybrid for COM19**](a46d331/roof-atlas-cyd-010-dev-hybrid.zip) · [Stone](a46d331/roof-atlas-cyd-010-dev-stone.zip) · [Neon](a46d331/roof-atlas-cyd-010-dev-neon.zip) · [Checksums](a46d331/SHA256SUMS.txt) · [Source](https://github.com/techrote/roof-atlas/tree/a46d331be4f101d6c175239f2b968ba764c21b15) · [Measurements and image comparison](../docs/salt-choir/adaptive.md) · [Install and recover](../docs/CYD-010.md)
+
+Use Auto on the classic 4 MiB ESP32-2432S028R. Half now holds through gentle turns. The [COM9 control kits](9e9d254/) and [checksums](9e9d254/SHA256SUMS.txt) retain the earlier steering policy. Only the Hybrid applications were tested on boards. Full images erase saves. Keep a verified private recovery image.
+
 ## Flowering · Browser dade72e and experimental CYD d096452
 
 [**Portable browser ZIP**](dade72e/Salt-Choir-010-web.zip) · [Browser source](https://github.com/techrote/roof-atlas/tree/dade72ea8a78111315e85ba922d1a36c3b5d29fc) · [Browser SHA-256](dade72e/SHA256SUMS.txt) · [CYD source](https://github.com/techrote/roof-atlas/tree/d096452202b35febaae2bb8529dfec44fb76cb6d) · [Gallery and hardware results](../docs/salt-choir/flowering.md) · [CYD and original ZIP checksums](d096452/SHA256SUMS.txt)

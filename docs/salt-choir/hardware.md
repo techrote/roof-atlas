@@ -1,8 +1,14 @@
 # Salt Choir on the classic CYD · 29 December 2026
 
+[**Adaptive steering and Native on COM19**](adaptive.md) · [Three-board timings](adaptive-timings.json) · [Current CYD kits](../../evaluation/README.md)
+
+The latest session left COM19 on a46d331, COM9 on 9e9d254 and COM14 on 4293dfd. Grow Ladder on COM19 reached 14.20 FPS walking and 17.71 FPS turning rapidly. Native walking reached 6.93 FPS. All three finished at the garden with the normal panel allocation.
+
+## Earlier Flowering comparison
+
 **Flowering on COM14** · [Gallery and measurements](flowering.md) · [Frame data](flowering-timings.json) · [Profile downloads](../../evaluation/d096452/) · [Install and recover](../CYD-010.md)
 
-The board on COM14 started this session with Rootbound and its irrigation save. It now runs Hybrid d096452. Grow Ladder reached 13.12 FPS on entry, 13.00 walking and 16.04 turning. The forced small buffer gave 11.22 / 13.63 FPS in motion. COM19 retained 009.1 for the parallel Tideworks control. The original checkpoints survived. The older port labels below describe the connections on each test date.
+The board on COM14 started this session with Rootbound and its irrigation save. It ran Hybrid d096452 in that comparison. Grow Ladder reached 13.12 FPS on entry, 13.00 walking and 16.04 turning. The forced small buffer gave 11.22 / 13.63 FPS in motion. COM19 retained 009.1 for the parallel Tideworks control. The original checkpoints survived. The older port labels below describe the connections on each test date.
 
 ## Lighting on 28 December
 

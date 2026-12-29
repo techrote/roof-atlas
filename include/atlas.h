@@ -91,7 +91,7 @@ using Sink=void(*)(void*,int y,int rows,const uint16_t* pixels); // host-endian 
 struct App {
 #if defined(ATLAS_HANDHELD)
   bool handheld=true;
-  uint8_t faceMode=10; // 7 Flowering, 8 fast loops, 9 shared first strip, 10 paired color
+  uint8_t faceMode=12; // 9 split, 10 paired color, 11 shared clip plane, 12 even bands
   bool assisted=false,stagedHull=false; // actual path on the last draw
   int cachedFacets=0;
   bool replayed=false;

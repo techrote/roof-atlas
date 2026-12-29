@@ -75,7 +75,7 @@ void flushed(){
 bool pressAfterBand(){++polls;return flushes>0;}
 
 void bandPreemption(Frame& live,Frame& reference){
-  App a;a.init(Hybrid);a.pack=1;a.faceMode=10;
+  App a;a.init(Hybrid);a.pack=1;a.faceMode=12;
   assert(a.world.cityTrip());
   panel=&live;
   auto full=[&](Quality quality,int rows){
@@ -91,8 +91,8 @@ void bandPreemption(Frame& live,Frame& reference){
     a.flushBand=flushed;
     a.service=sample;
     full(Native,24);
-    full(Half,56);
-    full(Third,72);
+    full(Half,wing&&landscape?40:56);
+    full(Third,wing&&landscape?48:72);
     full(Auto,24);
 
     // Only a repeated native Auto refresh may yield. A new style or
@@ -137,7 +137,7 @@ void motionRoutes(Frame& reference){
   // Keep the handheld renderer warm for a complete route. Alternating
   // players after each draw would invalidate its visibility history.
   std::vector<Frame> captured(24);
-  for(uint8_t mode=0;mode<=10;mode++)for(int route=0;route<3;++route){
+  for(uint8_t mode=0;mode<=12;mode++)for(int route=0;route<3;++route){
     App fast,base;
     for(App* a:{&fast,&base}){
       const bool optimized=a==&fast;
@@ -169,7 +169,7 @@ void motionRoutes(Frame& reference){
 
 void transitions(Frame& reference){
   std::vector<Frame> captured(24);
-  for(int route:{3,4,5})for(int mode:{2,3,4,5,6,7,8,9,10}){
+  for(int route:{3,4,5})for(int mode:{2,3,4,5,6,7,8,9,10,11,12}){
     App fast,base;
     for(App* a:{&fast,&base}){
       const bool optimized=a==&fast;
@@ -210,7 +210,7 @@ void transitions(Frame& reference){
 }
 
 int main(){
-  App a;a.init();a.service=sample;a.faceMode=10;
+  App a;a.init();a.service=sample;a.faceMode=12;
   static Frame reference,live;
   unsigned compared=0;
   auto compare=[&](){
@@ -314,7 +314,7 @@ int main(){
   a.landscape=true;a.quality=Third;a.fx=1;a.fxMask=63;a.style=Hybrid;a.pack=1;
   a.faceMode=8;reference.draw(a,true);
   const int stamps=a.cachedFacets;
-  a.faceMode=10;live.draw(a,true);
+  a.faceMode=12;live.draw(a,true);
   assert(stamps>599 && a.assisted && !a.replayed && a.cachedFacets==stamps);
   assert(live.pixels==reference.pixels);
   compare();releaseFittings();
@@ -331,5 +331,5 @@ int main(){
   transitions(reference);
   bandPreemption(live,reference);
   std::printf("%u handheld frame groups identical, %zu workspace bytes\n",compared,rendererBytes());
-  std::puts("72 motion frames identical in modes 0 to 10, 72 lift/hatch/garden frames in modes 2 to 10");
+  std::puts("72 motion frames identical in modes 0 to 12, 72 lift/hatch/garden frames in modes 2 to 12");
 }

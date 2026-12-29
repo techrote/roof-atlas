@@ -21,8 +21,10 @@
 // The leaf projection and lighting loops run on both cores.
 #if defined(ATLAS_HANDHELD) && defined(ARDUINO)
 #define ATLAS_HOT IRAM_ATTR
+#define ATLAS_INLINE inline __attribute__((always_inline))
 #else
 #define ATLAS_HOT
+#define ATLAS_INLINE inline
 #endif
 
 namespace atlas {
@@ -354,6 +356,9 @@ struct Renderer {
   }
   static void ATLAS_HOT emit(void* ctx,Vec from,Vec to,Ink ink,uint8_t energy,uint8_t pen){
     auto& r=*static_cast<Renderer*>(ctx);
+#if defined(ATLAS_HANDHELD)
+    if(r.planeActive&&r.offside(from)&&r.offside(to))return;
+#endif
     Point p=r.camera(from),b=r.camera(to);
     if(p.q<Near&&b.q<Near)return;
     if(p.q<Near)p=cut(p,b);
@@ -497,7 +502,7 @@ struct Renderer {
 #endif
     }
   }
-  void segment(const Line& s){
+  void ATLAS_HOT segment(const Line& s){
     if(std::max(s.y,s.Y)<first-1||std::min(s.y,s.Y)>=end+1)return;
     int dx=s.X-s.x,dy=s.Y-s.y,n=std::max(1,std::max(std::abs(dx),std::abs(dy)));
     int x=s.x*4096+2048,y=s.y*4096+2048,q=s.q*4096;
@@ -516,7 +521,7 @@ struct Renderer {
   // Between successive projected vertices, a convex polygon crosses the
   // same two edges. Reuse their slopes and thickness, keeping precisely the
   // reference interpolation order rather than accumulating deltas per row.
-  bool sweep(const Point* p,int n,int y0,int y1,float top,float bottom,uint16_t id){
+  bool ATLAS_HOT sweep(const Point* p,int n,int y0,int y1,float top,float bottom,uint16_t id){
     struct Edge {Point s;float inverse,dx,dq,thick;};
     auto ceilInt=[](float x){return int(x)+(x>int(x));};
     for(int y=y0;y<y1;){
@@ -634,7 +639,15 @@ struct Renderer {
     if(n<3)return;
 #if defined(ATLAS_HANDHELD)
     auto roundUp=[](float x){
-      if constexpr(spans)return int(x)+(x>int(x));
+      if constexpr(spans){
+#if defined(__XTENSA__)
+        int out;
+        asm("ceil.s %0, %1, 0" : "=a"(out) : "f"(x));
+        return out;
+#else
+        return int(x)+(x>int(x));
+#endif
+      }
       return int(std::ceil(x));
     };
 #endif
@@ -906,7 +919,7 @@ struct Renderer {
       face<false,true,true>(g,0,step,nullptr);
     }
   }
-  void visibility(int band,int step){
+  void ATLAS_HOT visibility(int band,int step){
     auto drawFace=[&](Face& g,int b){
       if(a.faceMode>=2)face<false,true,true>(g,b,step,nullptr);
       else face<false,true>(g,b,step,nullptr);
@@ -939,7 +952,7 @@ struct Renderer {
   // The depth pass borrows the colour strip for a face ID and an edge bit.
   // Shade contiguous runs of the nearest surface once. A shared depth in a
   // span means the same reciprocal and mip footprint for every such sample.
-  template<bool tuned> void shade(int band){
+  template<bool tuned> ATLAS_INLINE void shade(int band){
     const bool paired=a.faceMode>=10&&pack&&skin::Oxide>=0&&pack==&skin::packs[skin::Oxide];
     uint8_t* winners=earlyGarden?behindTrim:(bins&&!cached?bins+band*stride:nullptr);
     if(winners&&!earlyGarden)std::memset(winners,0,stride);
@@ -1418,7 +1431,10 @@ struct Renderer {
       r.visibility(r.aheadBand,r.aheadStep);
     },partner);
   }
-  void gardenFacets(){
+  // GCC puts template specializations in flash. Concrete IRAM entry
+  // points keep the common facet and color kernels resident on both cores.
+  void ATLAS_HOT frontFacet(const Stamp& s){facet<true>(s);}
+  void ATLAS_HOT gardenFacets(){
     int start=0;
     if(facetRows){
       const auto* list=facetList((first+2)/facetStep());
@@ -1426,7 +1442,7 @@ struct Renderer {
       for(int j=0;j<n;++j){
         if(!(j&63))service();
         const auto& s=stamps[list[j+1]];
-        if(s.low<end&&s.high>firstNew)facet<true>(s);
+        if(s.low<end&&s.high>firstNew)frontFacet(s);
       }
       // A full list is still a sorted prefix. Scan only its omitted tail.
       if(n<ListWords-1)return;
@@ -1435,10 +1451,11 @@ struct Renderer {
     for(int i=start;i<used;++i){
       if(!(i&127))service();
       const auto& s=stamps[i];
-      if(s.low<end&&s.high>firstNew)facet<true>(s);
+      if(s.low<end&&s.high>firstNew)frontFacet(s);
     }
   }
-  void gardenShade(){shade<true>(0);}
+  void ATLAS_HOT tunedShade(int band){shade<true>(band);}
+  void gardenShade(){tunedShade(0);}
   // Facets, their winning surface colours and the local light depend on
   // at most two adjacent rows. One hand-off per strip keeps these rows
   // on the same core, without waiting between all three stages.
@@ -1510,10 +1527,12 @@ struct Renderer {
     }
     a.stats.faces=m.faceCount;
     // Strips overlap for bloom, and the 3x tier crops the last repeated sample.
-    int step=div==3?24:div==2?28:24;
 #if defined(ATLAS_HANDHELD)
+    const int step=facetStep();
     prepare(step);
     elapsed(a.timing.setup);
+#else
+    const int step=div==2?28:24;
 #endif
     for(int base=0,band=0;base<height;base+=step,++band){
       first=std::max(0,base-2);end=std::min(height,base+step+2);
@@ -1626,7 +1645,7 @@ struct Renderer {
           // Animated facets can uncover a different winner next frame.
           // Combine two private bitsets only after all writes have stopped.
           if(behindTrim)for(int j=0;j<stride;++j)behindTrim[j]|=lower[j];
-        }else if(a.faceMode>=3)shade<true>(band);
+        }else if(a.faceMode>=3)tunedShade(band);
         else shade<false>(band);
         elapsed(a.timing.shade);
       }else

@@ -574,13 +574,13 @@ void command(const char* cmd) {
   // Commands 10/11 start inside Grow Ladder, past the costly first rebuild.
   const bool doubleDigit=n>=9 && cmd[7]=='1' && (cmd[8]=='0'||cmd[8]=='1');
   const size_t stop=doubleDigit?9:8;
-  const bool paired=n==stop+3 && cmd[stop]==' ' && cmd[stop+1]=='1' && arg==0;
-  if ((n==stop || paired || (n==stop+2 && cmd[stop]==' ' && arg>=0 && arg<=9)) &&
+  const bool longMode=n==stop+3 && cmd[stop]==' ' && cmd[stop+1]=='1' && arg>=0 && arg<=2;
+  if ((n==stop || longMode || (n==stop+2 && cmd[stop]==' ' && arg>=0 && arg<=9)) &&
       !strncmp(cmd,"motion ",7) && cmd[7]>='0' && cmd[7]<='9') {
     if (visit.player || journal.pending || app->world.climbing || app->held ||
         last.down || count || app->menu || app->journal || app->map || app->paused)
       Serial.println("ERR finish interaction");
-    else bench.start(doubleDigit?10+cmd[8]-'0':cmd[7]-'0',paired?10:n==stop+2?arg:-1);
+    else bench.start(doubleDigit?10+cmd[8]-'0':cmd[7]-'0',longMode?10+arg:n==stop+2?arg:-1);
     return;
   }
   if (!strcmp(cmd,"wheel") || !strcmp(cmd,"pool")) {

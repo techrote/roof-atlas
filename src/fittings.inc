@@ -17,6 +17,24 @@
   static constexpr int SpanBase=8*Span-(Pages*PerPage-TailStart);
   bool splitRig=false,tail=false;
   uint32_t rigTime=0;
+  // Consecutive fittings often share the same offscreen side. Remember
+  // one world-space plane per producer. The hint is valid for this pose,
+  // and only rejects a primitive when every vertex is strictly outside.
+  Vec planeNormal{};
+  float planeCut=0;
+  bool planeActive=false;
+  void rememberPlane(float x,float y,float q){
+    const float t=q*cp-y*sp;
+    planeNormal={x*ch+t*sh,y*cp+q*sp,t*ch-x*sh};
+    const auto& n=planeNormal;
+    // An extra projected pixel and a world-space margin cover clipping
+    // ties and the different evaluation order of the dot product.
+    planeCut=eye.x*n.x+eye.y*n.y+eye.z*n.z-.02f;
+    planeActive=true;
+  }
+  bool offside(Vec v)const{
+    return v.x*planeNormal.x+v.y*planeNormal.y+v.z*planeNormal.z<planeCut;
+  }
 #endif
   struct Store {
     Stamp* page[Pages]{};
@@ -85,7 +103,14 @@
   static_assert(4*ListWords+81<=Band*Span-32*107);
   static_assert(5*ListWords+108<=Band*Span-32*80);
   static_assert(Pages*PerPage*48<65536);
-  int facetStep()const{return div==2?28:24;}
+  // Shorter bands start the first DMA sooner. On the 320x240 garden,
+  // six 40-row writes or five 48-row writes cover the panel evenly.
+  // Native, portrait and the other decks retain their previous schedule.
+  static_assert(6*ListWords+121<=Band*Span-28*160);
+  static_assert(5*ListWords+81<=Band*Span-24*107);
+  const int stepRows=earlyGarden&&w.wing==1&&a.landscape&&a.faceMode>=12&&div>1
+                   ?(div==2?20:16):(div==2?28:24);
+  int facetStep()const{return stepRows;}
   uint16_t* const facetRows=earlyGarden&&div>1&&a.faceMode>=6?
     m.color+(facetStep()+4)*width:nullptr;
   uint16_t* facetList(int band)const{return facetRows+height+1+band*ListWords;}
@@ -131,7 +156,7 @@
     }
   }
 #endif
-  template<bool beforeShade=false> void facet(const Stamp& s){
+  template<bool beforeShade=false> ATLAS_INLINE void facet(const Stamp& s){
     int start=first;
 #if defined(ATLAS_HANDHELD)
     if constexpr(beforeShade)start=firstNew;
@@ -285,7 +310,7 @@
     out.ink=rgb((hex>>16)&255,(hex>>8)&255,hex&255);
     if(replay){
 #if defined(ATLAS_HANDHELD)
-      if(earlyGarden){facet<true>(out);return;}
+      if(earlyGarden){frontFacet(out);return;}
 #endif
       facet(out);
     }
@@ -301,10 +326,20 @@
     auto& r=*static_cast<Renderer*>(ctx);
     if(r.replayFrom>=0){r.submit(A,B,C,D,hex);return;}
     const bool quad=C.x!=D.x||C.y!=D.y||C.z!=D.z;
+    if(r.planeActive){
+      if(r.offside(A)&&r.offside(B)&&r.offside(C)&&(!quad||r.offside(D))){
+        if(!(r.submitted++&127))r.service();
+        return;
+      }
+      r.planeActive=false;
+    }
     const Point a=r.camera(A),b=r.camera(B),c=r.camera(C),d=quad?r.camera(D):c;
     if(a.q<Near||b.q<Near||c.q<Near||d.q<Near){
       if(a.q>=Near||b.q>=Near||c.q>=Near||d.q>=Near)r.submit(A,B,C,D,hex);
-      else if(!(r.submitted++&127))r.service();
+      else{
+        if(r.a.faceMode>=11)r.rememberPlane(0,0,1);
+        if(!(r.submitted++&127))r.service();
+      }
       return;
     }
     const Point p=r.project(a),q=r.project(b),s=r.project(c),t=quad?r.project(d):s;
@@ -312,14 +347,21 @@
     const float right=std::max(std::max(p.x,q.x),std::max(s.x,t.x));
     const float top=std::min(std::min(p.y,q.y),std::min(s.y,t.y));
     const float bottom=std::max(std::max(p.y,q.y),std::max(s.y,t.y));
+    const bool outside=left>=r.width||right<=0||top>=r.height||bottom<=0;
     constexpr float limit=32760.f/64;
-    if(left< -limit||right>limit||top< -limit||bottom>limit){
+    if((!outside||r.a.faceMode<11)&&(left< -limit||right>limit||top< -limit||bottom>limit)){
       r.submit(A,B,C,D,hex);
       return;
     }
     const int id=r.submitted++;
     if(!(id&127))r.service();
-    if(left>=r.width||right<=0||top>=r.height||bottom<=0)return;
+    if(outside){
+      if(r.a.faceMode>=11){
+        if(left>=r.width||right<=0)r.rememberPlane(left>=r.width?-1.f:1.f,0,(r.cx+1)/r.f);
+        else r.rememberPlane(0,top>=r.height?1.f:-1.f,(r.cy+1)/r.f);
+      }
+      return;
+    }
     auto bound=[](float x){return (std::max(int(x*64),0)+63)>>6;};
     const int lo=bound(top),hi=std::min(r.height,bound(bottom));
     if(lo>=hi||bound(left)>=bound(right))return;

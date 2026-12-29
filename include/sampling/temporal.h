@@ -14,6 +14,7 @@ class Temporal {
   // source row never straddles allocations on a fragmented classic CYD.
   struct Page { uint16_t words[960]; };
   Page* pages[20]{};
+  uint16_t* borrowed=nullptr;
   uint16_t spare[160];
   uint8_t lookup[2][320];
   int width=160,height=120,origin=0,nextOrigin=0,phase=0,expected=-1;
@@ -26,6 +27,7 @@ class Temporal {
   uint16_t* line(int slot){
     if(slot==height)return spare;
     const int offset=slot*width;
+    if(borrowed)return borrowed+offset;
     return pages[offset/960]->words+offset%960;
   }
   int projected(int y)const{
@@ -71,7 +73,16 @@ public:
   Temporal(const Temporal&)=delete;
   Temporal& operator=(const Temporal&)=delete;
   ~Temporal(){release();}
-  bool reserve(){
+  static constexpr int Words=160*120;
+  bool usingTail()const{return borrowed!=nullptr;}
+  bool reserve(uint16_t* tail=nullptr){
+    // The adapter fences these last Words out of every display write
+    // until release. The caller retains ownership of the allocation.
+    if(tail!=borrowed){
+      release();
+      borrowed=tail;
+    }
+    if(borrowed)return true;
     if(pages[19])return true;
     for(auto& p:pages){
       p=new(std::nothrow) Page;
@@ -82,10 +93,11 @@ public:
   void reset(){expected=-1;origin=phase=0;ready=blend=false;}
   void release(){
     reset();
+    borrowed=nullptr;
     if(pages[0])for(auto& p:pages){delete p;p=nullptr;}
   }
   int begin(const World& w,bool landscape=true){
-    if(!pages[19])return 0;
+    if(!borrowed&&!pages[19])return 0;
     if(expected>=0||width!=(landscape?160:120)||geometry!=w.geometry||
        area!=w.area||city!=w.city||wing!=w.wing||seed!=w.seed||
        std::abs(w.x-x)>1||std::abs(w.z-z)>1||std::abs(w.feet-feet)>1)reset();

@@ -92,6 +92,7 @@ struct App {
 #if defined(ATLAS_HANDHELD)
   bool handheld=true;
   bool stableGrowth=true; // same plant groups in motion and at rest
+  bool extendedGrowth=true; // separate distance comparison with the first sampling build
   uint8_t sampling=0; // Half reconstruction in Grow Ladder, 0 nearest to 4 Temporal
   uint8_t samplePhase=0;
   bool adaptiveTurns=true; // controlled motion runs can retain the original tier schedule

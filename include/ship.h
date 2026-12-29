@@ -29,8 +29,10 @@ struct Trim {
   LineFn emit;
   PlateFn plate;
   bool (*inView)(void*,Vec,float)=nullptr;
-  bool visible(Vec p,float radius,float maxDistance)const{
-    return near(p,maxDistance+radius)&&(!inView||inView(context,p,radius));
+  // Only the plant copy in the handheld garden pass requests extended range.
+  bool extended=false;
+  bool visible(Vec p,float radius,float maxDistance,float extra=5.f)const{
+    return near(p,maxDistance+radius+(extended?extra:0.f))&&(!inView||inView(context,p,radius));
   }
   void line(Vec a,Vec b,Ink ink,int energy=10,int width=1)const{
     if(emit)emit(context,a,b,ink,uint8_t(energy),uint8_t(width));

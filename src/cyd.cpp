@@ -26,6 +26,7 @@ constexpr char firmware[]="atlas-fw:" ATLAS_FW_VERSION ":" ATLAS_FW_REVISION;
 constexpr int DmaPixels = 320 * 8;
 constexpr int BandPixels = 320 * 72; // largest Auto band, 24 rows expanded 3x
 static_assert(BandPixels-atlas::App::DepthWords>=320*48);
+static_assert(BandPixels-atlas::Temporal::Words>=DmaPixels);
 static_assert(ATLAS_MODE >= 0 && ATLAS_MODE <= 2, "Invalid renderer");
 constexpr auto identity = ATLAS_MODE == 0 ? "roof-atlas/stone" :
                           ATLAS_MODE == 1 ? "roof-atlas/neon" : "roof-atlas/hybrid";
@@ -259,9 +260,11 @@ void dispatch() {
   count=0;
 }
 
+atlas::Temporal history;
 bool selectBuffer(bool small) {
   const auto caps=MALLOC_CAP_DMA|MALLOC_CAP_INTERNAL;
   if (dma && forcedSmall==small && (small || dmaCapacity==BandPixels)) return true;
+  history.release();
   atlas::releaseFittings();
   uint16_t* next=nullptr;
   int capacity=BandPixels;
@@ -288,9 +291,11 @@ void sendBand() {
 }
 void beginStrip(int n) {
   acquire();
-  // A landscape Grow band is at most 48 physical rows. Fence the tail
-  // out of every transfer, even if the strip schedule changes later.
-  const int limit=dmaCapacity-(app->bandDepth?atlas::App::DepthWords:0);
+  // The tail has a single owner per frame. With history present the
+  // first 12 landscape rows (16 portrait) still hold a complete strip.
+  const int reserved=history.usingTail()?atlas::Temporal::Words:
+                     app->bandDepth?atlas::App::DepthWords:0;
+  const int limit=dmaCapacity-reserved;
   if (staged+n>limit) sendBand();
   if (!staged) {
     const uint32_t now=micros();
@@ -299,7 +304,6 @@ void beginStrip(int n) {
   }
 }
 atlas::HalfStream halfStream;
-atlas::Temporal history;
 uint8_t activeSampling=0;
 uint32_t sampleFallbacks=0;
 void endStrip(int n) {
@@ -360,11 +364,11 @@ void present(bool allowYield=false) {
   const bool garden=app->handheld&&app->world.wing==1&&app->faceMode>=15;
   activeSampling=garden&&app->divisor()==2&&!app->menu&&!app->map&&!app->journal?app->sampling:0;
   app->samplePhase=0;
-  if(!garden||app->sampling!=4)history.release();
-  else if(activeSampling==4){
-    if(history.reserve())app->samplePhase=history.begin(app->world,app->landscape);
+  if(activeSampling==4){
+    auto* tail=dmaCapacity>=BandPixels?dma+dmaCapacity-atlas::Temporal::Words:nullptr;
+    if(history.reserve(tail))app->samplePhase=history.begin(app->world,app->landscape);
     else {activeSampling=3;++sampleFallbacks;}
-  }else history.reset();
+  }else history.release();
   app->scaledPrompt=app->faceMode>=10;
   app->flushBand=app->handheld && app->world.city && !app->menu && !app->map &&
                  !app->journal && dmaCapacity>=BandPixels ? sendBand : nullptr;
@@ -374,7 +378,7 @@ void present(bool allowYield=false) {
   }
   lcd.startWrite();
   lcd.setAddrWindow(0,0,app->width(),app->height());
-  app->bandDepth=app->flushBand&&app->faceMode>=15&&app->world.wing==1&&app->landscape
+  app->bandDepth=app->flushBand&&app->faceMode>=15&&app->world.wing==1&&app->landscape&&!history.usingTail()
                  ?dma+dmaCapacity-atlas::App::DepthWords:nullptr;
   app->render(strip,nullptr);
   app->bandDepth=nullptr;

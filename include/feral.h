@@ -13,7 +13,7 @@ inline void stag(Trim& d,Vec p,float r,int side){
     Vec root=v(edge,-.26f*r*side*f,-.19f*r,.11f*r);
     Vec point=v(edge,r*side*(.63f*f-.12f),r*(.23f-.36f*(i%3)),-.24f*r);
     d.quad(p,v(root,-.16f*r,-.062f*r,0),point,v(root,.17f*r,.12f*r,0),leaf[i]);
-    if(i%2==0||d.detail==2){
+    if((i%2==0||d.detail==2)&&(!d.extended||d.near(p,10.f+.75f*i))){
       Vec fork=v(point,.32f*r*side,.22f*r,-.11f*r);
       d.tri(root,fork,v(root,side*.095f*r,-.13f*r,0),i%2?0x607d24:0xacc053);
     }
@@ -31,7 +31,7 @@ inline void torch(Trim& d,Vec p,int side,float scale,int n){
     Vec tip=v(node,.48f*s*r,.31f*r,-.31f*r);
     Vec lip=v(node,.23f*s*r,.26f*r,-.14f*r);
     d.tri(stem,node,keel,i%2?0xde2122:0xef260f);
-    d.tri(stem,lip,keel,i%2?0xff9829:0xff5c1d);
+    if(!d.extended||d.near(p,11.f+i))d.tri(stem,lip,keel,i%2?0xff9829:0xff5c1d);
     d.quad(lip,tip,v(tip,-.017f*s*r,-.16f*r,-.04f*r),keel,i%2?0xff4241:0xff7312);
     if(i<2+(d.active?1:0)){
       Vec heart=v(lip,.094f*s*r,-.02f*r,-.103f*r);
@@ -65,7 +65,7 @@ inline void trellis(Trim& d){
     Vec base=v(a[3],-.12f,-.21f,-.14f);
     d.quad(a[3],base,v(base,.07f,0,-.04f),v(a[3],.1f,0,0),0x709134);
     torch(d,base,1,1.06f,4);
-    if(d.near(base,5.7f)){
+    if(d.near(base,d.extended?10.7f:5.7f)){
       Vec bud=v(base,-.54f,.32f,.01f);
       d.tri(base,bud,v(base,.02f,.16f,.04f),0x839336);
       torch(d,bud,-1,.77f,3);
@@ -88,7 +88,7 @@ inline void cataract(Trim& d,float beat){
   constexpr float span[]={1.22f,.68f,1.35f,.9f,.68f,1.61f,.86f,1.04f};
   for(int k=0;k<(d.active?8:4);k++){
     Vec lip{bank[k],6.f+k,16.f+2*k};
-    if(!d.visible(lip,1.9f,18))continue;
+    if(!d.visible(lip,1.9f,18,0))continue;
     const float w=span[k];
     float f=beat+k*.37f;f-=int(f);
     Vec start=v(lip,w*(k%2?.21f:.44f),-.074f,-.116f);
@@ -127,7 +127,7 @@ inline void pollen(Trim& d){
   }
 }
 inline void overgrowth(Trim& d,float beat,bool spray){
-  if(d.w.z<23)trellis(d);
+  if(d.w.z<(d.extended?35:23))trellis(d);
   if(spray&&d.w.z<41)cataract(d,beat);
 }
 }

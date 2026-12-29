@@ -2,15 +2,23 @@
   // hull. Store a compact, variable-scale subpixel polygon, never a second
   // framebuffer. If heap is tight replay only the unbuffered tail per strip.
   struct Stamp {
+#if defined(ATLAS_HANDHELD)
+    int16_t x[6],y[6];uint16_t q[4],ink;
+    uint16_t low:9,n:3,shift:3;
+    uint16_t high:9,cutMask:6;
+#else
     int16_t x[6],y[6];uint16_t q[6],ink;
     uint8_t n,shift;
     int16_t low,high;
+#endif
   };
   // A temporary route player splits the classic board's free heap.
-  // Acquire only the pages used by visible polygons. Each page is 2816 B
+  // Acquire only the pages used by visible polygons. Each CYD page is 2432 B
   // and no individual contiguous 31 KiB allocation is required.
   static constexpr int Pages=20,PerPage=64;
 #if defined(ATLAS_HANDHELD)
+  static_assert(sizeof(Stamp)==38 && Span<512);
+  static_assert(19*PerPage*sizeof(Stamp)<=17*2816);
   // Borrow the final six existing pages for machinery. Reserve them
   // before launching the worker, so neither core touches the other's pages.
   static constexpr int TailPages=6,TailStart=(Pages-TailPages)*PerPage;
@@ -180,6 +188,17 @@
     if constexpr(beforeShade)start=firstNew;
 #endif
     if(s.low>=end||s.high<=start)return;
+    const uint16_t* depthAt=s.q;
+#if defined(ATLAS_HANDHELD)
+    uint16_t expanded[6];
+    if(s.n>4){
+      // A clipped quad with five or six corners has at most three
+      // original vertices. Every cut shares the same near-plane depth.
+      int j=0;
+      for(int i=0;i<s.n;i++)expanded[i]=s.q[(s.cutMask>>i)&1?3:j++];
+      depthAt=expanded;
+    }
+#endif
     static constexpr float units[]={1,.5f,.25f,.125f,.0625f,.03125f,.015625f};
     const float inv=units[s.shift];
     // Crossings are finite signed subpixels. Round directly to the
@@ -214,7 +233,7 @@
         // Crossings cannot be horizontal. Endpoints give 0 or 1 exactly.
         const float t=float(row-s.y[k])/(s.y[j]-s.y[k]);
         x=(s.x[k]+t*(s.x[j]-s.x[k]))*inv;
-        q=s.q[k]+t*(s.q[j]-s.q[k]);
+        q=depthAt[k]+t*(depthAt[j]-depthAt[k]);
       };
       if(pair){
         hit(pair>>12,(pair>>8)&15,l,ql);
@@ -291,6 +310,9 @@
     Point p[]={camera(A),camera(B),camera(C),{}},poly[6];
     if(vertices==4)p[3]=camera(D);
     int n=0;
+#if defined(ATLAS_HANDHELD)
+    unsigned cuts=0;
+#endif
     // Most plates need no cuts. Do not walk all adjoining pairs for them.
     if(p[0].q>=Near&&p[1].q>=Near&&p[2].q>=Near&&(vertices==3||p[3].q>=Near)){
       n=vertices;
@@ -299,7 +321,12 @@
       for(int i=0;i<vertices;i++){
         const Point s=p[i],t=p[i+1==vertices?0:i+1];
         if(s.q>=Near)poly[n++]=project(s);
-        if((s.q>=Near)!=(t.q>=Near))poly[n++]=project(cut(s,t));
+        if((s.q>=Near)!=(t.q>=Near)){
+#if defined(ATLAS_HANDHELD)
+          cuts|=1u<<n;
+#endif
+          poly[n++]=project(cut(s,t));
+        }
       }
       if(n<3)return;
     }
@@ -332,10 +359,20 @@
 #endif
     out.n=uint8_t(n);out.shift=uint8_t(shift);
     out.low=int16_t(lo);out.high=int16_t(hi);
+#if defined(ATLAS_HANDHELD)
+    // Keep the ordinary triangle and quad layout, even after clipping.
+    if(n>4)out.cutMask=cuts;
+    else cuts=0;
+    int original=0;
+#endif
     for(int i=0;i<n;i++){
       out.x[i]=int16_t(cap(int(poly[i].x*(1<<shift)),-32767,32767));
       out.y[i]=int16_t(cap(int(poly[i].y*(1<<shift)),-32767,32767));
+#if defined(ATLAS_HANDHELD)
+      out.q[(cuts>>i)&1?3:original++]=uint16_t(cap(int(poly[i].q),1,62501));
+#else
       out.q[i]=uint16_t(cap(int(poly[i].q),1,62501));
+#endif
     }
     out.ink=rgb((hex>>16)&255,(hex>>8)&255,hex&255);
     if(replay){
@@ -433,7 +470,7 @@
     Trim d{w,w.shipActive(),2-(div-1),this,again?nullptr:emit,submitTrim,sphere};
 #if defined(ATLAS_HANDHELD)
     if(a.faceMode>=8&&!again)d.plate=submitFront;
-    fittings(d,effects()|(a.fxMask&16),splitRig&&!again,a.stableGrowth);
+    fittings(d,effects()|(a.fxMask&16),splitRig&&!again,a.stableGrowth,a.extendedGrowth);
     if(facetRows&&!again&&!splitRig)balanceFacets();
 #else
     fittings(d,effects()|(a.fxMask&16));

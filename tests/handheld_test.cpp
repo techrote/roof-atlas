@@ -137,7 +137,8 @@ constexpr View views[]={
 void plantContinuity(Frame& live,Frame& reference){
   constexpr View poses[]={{16.60f,5,7.61f,-.86f,.12f},{15.52f,5,3.80f,.03f,.12f}};
   App a;a.init(Hybrid);a.pack=1;a.service=sample;
-  assert(motionStart(a,5)&&a.stableGrowth);
+  assert(motionStart(a,5)&&a.stableGrowth&&a.extendedGrowth);
+  a.extendedGrowth=false; // isolate the earlier Auto detail switch from range changes
   auto& w=a.world;
   for(const auto& p:poses)for(int fx:{0,1,2}){
     assert(w.stand(p.x,p.y,p.z));
@@ -156,6 +157,23 @@ void plantContinuity(Frame& live,Frame& reference){
       reference.draw(a,false);
       assert(live.pixels==reference.pixels);
     }
+  }
+  // Before the falls come into close range, both hanging banks should
+  // already have silhouettes. Preserve exact occlusion on the worker.
+  w.x=15.5f;w.feet=5;w.z=4.7f;w.yaw=0;w.pitch=.12f;
+  a.fx=1;a.quality=Half;
+  a.extendedGrowth=false;reference.draw(a,true);
+  a.extendedGrowth=true;live.draw(a,true);
+  assert(reference.pixels!=live.pixels && !a.replayed);
+  reference.draw(a,false);
+  assert(live.pixels==reference.pixels);
+  // The previous allocation hit a replay on the sixteenth pan frame.
+  App pan;pan.init(Hybrid);pan.pack=1;pan.service=sample;
+  assert(motionStart(pan,6));
+  pan.quality=Native;
+  for(int i=0;i<24;i++){
+    motionFrame(pan,6,i);live.draw(pan,true);
+    assert(!pan.replayed && pan.cachedFacets<=19*64);
   }
 }
 
@@ -253,9 +271,18 @@ void sampledStrips(Frame& live,Frame& reference){
   static Temporal bounded;
   static History oracle;
   static uint16_t src[160*120];
+  static uint16_t dma[320*72];
+  constexpr int first=320*72-Temporal::Words;
+  std::fill_n(dma,first,0x8765);
   App a;a.init(Hybrid);a.pack=1;a.service=sample;
   assert(motionStart(a,6)&&bounded.reserve());
   for(int i=0;i<6;++i){
+    if(i==2||i==4){
+      // Transition from paged memory to a fenced panel tail and back.
+      assert(bounded.reserve(i==2?dma+first:nullptr));
+      oracle.ready=false;
+    }
+    assert(bounded.usingTail()==(i==2||i==3));
     motionFrame(a,6,i);a.quality=Half;
     const int phase=bounded.begin(a.world,true);
     assert(phase==(i&1));
@@ -294,6 +321,7 @@ void sampledStrips(Frame& live,Frame& reference){
     --a.world.geometry;
   }
   bounded.release();
+  for(int i=0;i<first;++i)assert(dma[i]==0x8765);
   a.quality=Auto;a.turnIdle=500;a.idle=0;
   live.draw(a,true);
   a.service=waiting;a.idle=500;

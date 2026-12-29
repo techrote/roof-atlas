@@ -84,7 +84,7 @@ inline void loom(Trim& d,bool lit){
 
 // Slicks split around the riveted floor. Shared seams stay above the
 // walkable steel and below the guidance arrows at the west crossing.
-inline void drain(Trim& d,bool spray,float beat){
+inline void drain(Trim& d,bool spray,float beat,bool extended=false){
   if(!d.visible({15,5,12},6,11))return;
   scupper(d,spray,beat);
   struct Edge{float left,right,z;};
@@ -129,7 +129,9 @@ inline void drain(Trim& d,bool spray,float beat){
     }
     Vec a{12.08f,5.052f,10.66f},b{14.55f,5.11f,10.12f};
     d.quad(a,b,v(b,0,0,-.14f),v(a,0,0,-.14f),0x8b401f);
-    glasshouse::rosette(d,{13.19f,5.07f,11.62f},.79f,9,5);
+    Trim plant=d;
+    if(extended){plant.detail=2;plant.extended=true;}
+    glasshouse::rosette(plant,{13.19f,5.07f,11.62f},.79f,9,5);
   }
   // Torn expansion seam. The south landing is no longer a row of
   // unbroken tiles. The two lips leave the brass route inlays visible.

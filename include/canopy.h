@@ -25,6 +25,7 @@ inline void taro(Trim& d,Vec root,int a,float r,int seed){
   Vec mid=rim(root,a,r*.83f,r*.69f);
   d.line(root,fork,Lime,5);d.line(fork,tip,Lime,4);
   for(int s:{-4,4}){
+    if(d.extended&&!d.near(root,s<0?14.f:12.f))continue;
     Vec lobe=rim(fork,a+s,.35f*r,.16f*r),edge=rim(mid,a+s,.48f*r,-.09f*r);
     d.quad(fork,lobe,edge,mid,blade(s<0?seed+2:seed+1));
     d.tri(mid,tip,rim(mid,a+s,.38f*r,-.21f*r),blade(s<0?seed:seed+2));
@@ -36,11 +37,17 @@ inline void taro(Trim& d,Vec root,int a,float r,int seed){
 // backing carries the silhouette through the moving quality levels.
 inline void ivy(Trim& d,Vec a,Vec b,int seed,float width) {
   const bool close=d.near(a,5.f)||d.near(b,5.f);
-  const int n=close?(d.detail==2?6:4):3;
+  const int n=d.extended?6:close?(d.detail==2?6:4):3;
   Vec prev=a;
   for(int j=1;j<=n;++j){
     float t=float(j)/n;
     const int k=seed+3*j;
+    // Keep the six leaf sites fixed. At distance, bridge adjacent
+    // links one by one so the vine never breaks or spins in place.
+    if(d.extended&&!close){
+      if((j&1)&&!d.near(a,6.25f+.69f*((k/2)&3)))continue;
+      if(j==2&&!d.near(a,10.f+.6f*(seed&3)))continue;
+    }
     Vec p=v(a,(b.x-a.x)*t,(b.y-a.y)*t,(b.z-a.z)*t);
     if(j!=n)p=rim(p,k,width*.22f,0);
     float w=width*(1.22f-.57f*t);
@@ -48,7 +55,7 @@ inline void ivy(Trim& d,Vec a,Vec b,int seed,float width) {
     Vec tip=rim(p,k,w*.42f,-w*.89f);
     d.quad(prev,left,tip,right,blade(k));
     if((j+seed)%3==0)d.line(prev,p,Lime,3);
-    if(close&&(j&1)&&d.detail==2){
+    if((j&1)&&d.detail==2&&(close||(d.extended&&d.near(a,5.3f+.36f*j)))){
       Vec end=rim(p,k+7,w,-.43f*w);
       d.tri(prev,p,end,blade(k+1));
     }
@@ -62,15 +69,16 @@ inline void pendant(Trim& d,Vec p,float length,int seed){
   Vec end=rim(p,seed,.19f,-length);
   d.line(p,end,Amber,8,2);
   bool near=d.near(p,d.detail==2?8.f:5.f);
-  int n=near?6:4;
+  int n=near||d.extended?6:4;
   for(int i=0;i<n;++i) {
+    if(d.extended&&!near&&!d.near(p,14.f-1.11f*i))continue;
     int a=i*7+seed;
     float t=float(i)/n,r=length*(.24f-.12f*t);
     Vec stem=rim(p,seed,.19f*t,-length*t);
     Vec bell=rim(stem,a,r,-r*.76f);
     Vec l=rim(bell,a-4,.58f*r,0),q=rim(bell,a+4,.58f*r,0);
     d.tri(stem,l,q,i<3?0xdf2047:0xff7742);
-    if(near)d.tri(l,rim(bell,a,.31f*r,-.52f*r),q,i<3?0xff9932:0xffda73);
+    if(near||(d.extended&&d.near(p,9.f-.19f*i)))d.tri(l,rim(bell,a,.31f*r,-.52f*r),q,i<3?0xff9932:0xffda73);
   }
 }
 
@@ -79,8 +87,9 @@ inline void pendant(Trim& d,Vec p,float length,int seed){
 inline void veil(Trim& d,Vec p,int along,int seed,float span,float fall){
   if(!d.visible(v(p,0,-fall*.46f,0),span*.5f+fall*.52f,9))return;
   const bool close=d.near(p,5);
-  int n=close?4:3;
+  int n=close||d.extended?4:3;
   for(int i=0;i<n;++i){
+    if(d.extended&&!d.near(p,8.f+.78f*((seed+3*i)&7)))continue;
     const int k=seed+i*3;
     float t=float(i)/(n-1)-.5f;
     float h=fall*(.56f+.14f*(k&3));
@@ -99,15 +108,18 @@ inline void veil(Trim& d,Vec p,int along,int seed,float span,float fall){
 inline void rosette(Trim& d,Vec p,float r,int seed,int n=8){
   const bool close=d.near(p,d.detail==2?5.6f:4.3f);
   if(n>8)n=8;
-  if(!close&&n>5)n=d.near(p,7)?6:5;
+  // Keep the same radial axes across all bands. The outer ring keeps
+  // alternate leaves first, with individual buds filling the gaps.
+  if(!close&&!d.extended&&n>5)n=d.near(p,7)?6:5;
   for(int j=0;j<n;++j){
+    if(d.extended&&!close&&!d.near(p,((j&1)?7.4f:12.7f)+.48f*((seed+3*j)&7)))continue;
     int a=seed+16*j/n,k=(seed+3*j)&7;
     float h=(.29f+.052f*k)*r,reach=r*(1.16f-.065f*k);
     Vec mid=rim(p,a,reach*.55f,h);
     // Keep each blade in its own radial wedge. Distant blades flatten
     // into a single planar lozenge instead of a folded, self-crossing quad.
     Vec tip=rim(p,a,reach,1.56f*h-r*.72f);
-    if(close&&j<6){
+    if(j<6&&(close||(d.extended&&d.near(p,5.8f+.37f*k)))){
       Vec b=rim(mid,a-4,reach*.204f,-r*.036f),c=rim(mid,a+4,reach*.19f,r*.034f);
       d.tri(p,b,c,blade(2*k));
       d.tri(b,tip,c,blade(k+1));
@@ -117,7 +129,7 @@ inline void rosette(Trim& d,Vec p,float r,int seed,int n=8){
         d.line(mid,v(c,(tip.x-c.x)*.3f,(tip.y-c.y)*.3f,(tip.z-c.z)*.3f),Lime,3);
       }
     }else{
-      tip.y=p.y+1.7f*h-.21f*r;
+      if(!d.extended||j>=6)tip.y=p.y+1.7f*h-.21f*r;
       mid.y=p.y+.55f*(tip.y-p.y);
       d.quad(p,rim(mid,a-4,reach*.235f,0),tip,rim(mid,a+4,reach*.226f,0),blade(k));
     }
@@ -154,6 +166,7 @@ inline void runner(Trim& d,Vec top,float drop,int a,int n=5){
   Vec b=rim(top,a,.13f*drop,-drop*.56f),tip=rim(b,a+6,.095f*drop,-drop*.44f);
   d.line(top,b,Lime,6);d.line(b,tip,Amber,4);
   for(int i=0;i<n;++i) {
+    if(d.extended&&!d.near(top,8.25f+.83f*((a+3*i)&3)))continue;
     const float t=float(i+1)/float(n+1);
     Vec p=t<.56f?rim(top,a,.23f*t*drop,-t*drop):rim(b,a+6,.22f*(t-.56f)*drop,(.56f-t)*drop);
     int k=(i&1?8:0)+a+i;
@@ -169,6 +182,7 @@ inline void lobster(Trim& d,Vec p,int seed,float h) {
   Vec stem=rim(p,seed,.21f*h,.46f*h);
   d.line(p,stem,Lime,8,2);d.line(stem,v(stem,0,h*.57f,0),Red,8);
   for(int j=0;j<6;++j){
+    if(d.extended&&!d.near(p,14.f-1.01f*j))continue;
     int a=seed+(j%2)*8;
     Vec base=v(stem,0,j*.10f*h,0),tip=rim(base,a,h*(.26f-.02f*j),h*.22f);
     Vec l=rim(base,a,.19f*h,.01f*h);
@@ -204,8 +218,9 @@ inline void fig(Trim& d,Vec base,Vec crown,int seed,float r){
   }
   d.quad(rim(crown,0,r*.34f,0),rim(crown,4,r*.34f,0),
          rim(crown,8,r*.34f,0),rim(crown,12,r*.34f,0),0x805034);
-  if(!close||crown.y-base.y<3)return;
+  if((!close&&!d.extended)||crown.y-base.y<3)return;
   for(int i=0;i<3;++i){
+    if(!close&&!d.near(base,8.7f+.8f*i))continue;
     Vec q=rim(bend,seed+i*5,r*.17f,.06f*i);
     Vec end=rim(q,seed+i*5,1.62f*r,1.06f*r);
     d.tri(q,v(q,0,.23f,0),end,0x664630);
@@ -217,6 +232,7 @@ inline void fig(Trim& d,Vec base,Vec crown,int seed,float r){
 inline void crown(Trim& d,Vec p,float r,int seed) {
   if(!d.visible(p,r,16))return;
   for(int i=0;i<8;++i){
+    if(d.extended&&(i&1)&&!d.near(p,13.f+.61f*i))continue;
     const int a=seed+i*2;
     float span=r*(.77f+.09f*(i%4)),h=r*(.16f+.085f*(i%4));
     Vec mid=rim(p,a,span*.55f,h),tip=rim(p,a,span,h-.58f*r);
@@ -272,14 +288,15 @@ inline void shadeFan(Trim& d,Vec p,float reach,int seed){
   static constexpr unsigned pigment[]={0x102b24,0x245336,0x0d3b31,0x193823,
                                        0x376843,0x162d1c,0x4a652d,0x27543a};
   const bool close=d.near(p,d.detail==2?7.f:5.5f);
-  for(int i=0;i<(close?7:5);++i){
-    const int a=seed+(close?2:3)*i,k=(seed+i*5)&7;
+  for(int i=0;i<(close||d.extended?7:5);++i){
+    if(d.extended&&!close&&!d.near(p,9.f+.87f*((seed+i*5)&7)))continue;
+    const int a=seed+(close||d.extended?2:3)*i,k=(seed+i*5)&7;
     const float length=reach*(.61f+k*.071f);
     Vec spine=rim(p,a,length*.61f,reach*(k%3)*.08f);
     Vec left=rim(spine,a+4,length*.221f,-.04f*reach);
     Vec right=rim(spine,a-4,length*.203f,.04f*reach);
     Vec end=rim(p,a+1,length,reach*(-.51f-.173f*((i+seed)%4)));
-    if(close){
+    if(close||(d.extended&&d.near(p,7.1f+.54f*k))){
       d.tri(p,left,right,pigment[k]);
       d.tri(left,right,end,pigment[(k+5)&7]);
       if(i==3||i==6)d.line(spine,end,Lime,3);
@@ -372,7 +389,7 @@ inline void courtyard(Trim& d){
     beard(d,fork,1.36f,4);
     beard(d,knot,2.93f,5);
     beard(d,hook,.93f,7);
-    if(d.near(knot,6.5f)){
+    if(d.near(knot,d.extended?9.7f:6.5f)){
       taro(d,v(foot,-.68f,0,.24f),7,1.02f,5);
       ivy(d,knot,v(foot,-1.02f,-.63f,-.34f),6,.66f);
       feather(d,hinge,10,1.68f,-.22f,7);
@@ -414,7 +431,7 @@ inline void flume(Trim& d){
     ivy(d,v(anchor,0,0,-.2f),v(anchor,0,-3.68f,-.27f),side+4,.68f);
     taro(d,anchor,side<0?10:14,1.25f,4);
     pendant(d,v(anchor,-side*.21f,0,-.12f),side<0?1.96f:1.59f,side+2);
-    if(d.near(anchor,7)){
+    if(d.near(anchor,d.extended?10.f+side:7.f)){
       runner(d,v(anchor,-side*.28f,0,-.06f),2.78f,side+8,6);
       feather(d,v(anchor,0,-1.83f,-.21f),side<0?11:13,1.56f,-.72f,4);
     }
@@ -427,7 +444,7 @@ inline void flume(Trim& d){
     if(!d.visible(p,1.7f,8))continue;
     if(k!=2||side<0)rosette(d,p,(k%3==1?1.32f:1.06f),seed,7);
     if((k+side+2)%3==0)lobster(d,p,seed,1.58f);
-    if(!d.near(p,7))continue;
+    if(!d.near(p,d.extended?8.f+.67f*(seed&3):7.f))continue;
     if(k%3==1)feather(d,p,side<0?9:15,1.42f,.81f,seed);
     Vec a=v(p,.43f*side,0,0);
     ivy(d,a,v(a,.13f*side,-.84f-(k%3)*.43f,-.23f),seed,.49f);
@@ -441,7 +458,7 @@ inline void flume(Trim& d){
   // A rot-resistant planting basket clings to the rock above each arch.
   for(int side:{-1,1})for(float z:{20.7f,25.74f,30.46f}) {
     Vec p{15.5f+2.51f*side,7.29f,z};
-    if(d.w.feet>10||!d.visible(p,1.55f,7))continue;
+    if(d.w.feet>10||!d.visible(p,1.55f,7,3))continue;
     rosette(d,p,1.12f,3*int(z),8);
     ivy(d,p,v(p,.09f*side,-2.01f,.67f),4+side,.47f);
     runner(d,v(p,0,0,.51f),1.26f,2+side,4);
@@ -454,7 +471,7 @@ inline void flume(Trim& d){
 // Colonies follow bolt lines along the old lockers. Roots turn the corner
 // at the shelves, then send glossy leaves back up into the light.
 inline void seam(Trim& d,Vec p,int side,int k){
-  if(!d.visible(v(p,0,-1,0),2.3f,7))return;
+  if(!d.visible(v(p,0,-1,0),2.3f,7,2))return;
   Vec knee=v(p,.14f*side,-.81f,.76f),foot=v(p,.12f*side,-2.48f,-.22f);
   ivy(d,p,knee,k,.59f);ivy(d,knee,foot,k+3,.61f);
   taro(d,knee,side>0?2:6,1.03f,k&6);
@@ -468,7 +485,7 @@ inline void westBeds(Trim& d){
     if(d.w.feet<7)seam(d,{3.04f,7.81f,z+1.9f},1,5+j);
     else if(d.w.feet<12)seam(d,{1.96f,11.92f,z+2.2f},1,3+j);
     Vec p{8.15f,10,z+.53f};
-    if(d.visible(p,2.85f,10)&&(d.w.feet>=7||d.w.x>=9||d.w.z<12)){
+    if(d.visible(p,2.85f,10,3)&&(d.w.feet>=7||d.w.x>=9||d.w.z<12)){
       ivy(d,v(p,.81f,0,0),v(p,1.04f,-2.49f,.14f),j+1,.66f);
       if(j==0){
         Vec tall=v(p,-.42f,3.86f,1.37f);
@@ -492,7 +509,7 @@ inline void westBeds(Trim& d){
       veil(d,{1.93f,13,z+2},4,j+7,3.71f,3.04f);
     }
     Vec q{9.66f,7,z+2.44f};
-    if(d.w.feet<11&&d.visible(q,2,8)){
+    if(d.w.feet<11&&d.visible(q,2,8,3)){
       rosette(d,q,1.38f,j*3);
       runner(d,v(q,.36f,0,-.65f),1.67f,j);
       rosette(d,v(q,.92f,-1.98f,-.21f),.98f,5+j);
@@ -501,8 +518,9 @@ inline void westBeds(Trim& d){
     }
     // Shaded passages. Creepers wrap the pier above the visitor's head,
     // spilling down both sides of the passage without hiding the lifts.
+    // Shorter extensions here and in the dry bay behind solid piers.
     Vec pier{4.98f,7.87f,z+.53f};
-    if(d.w.feet<7&&d.visible(pier,2.39f,9)){
+    if(d.w.feet<7&&d.visible(pier,2.39f,9,1)){
       runner(d,pier,2.49f,2+j,7);
       runner(d,v(pier,.22f,0,.94f),1.61f,1,5);
       rosette(d,pier,.98f,j,6);
@@ -512,14 +530,14 @@ inline void westBeds(Trim& d){
       if(j%2==0)pendant(d,v(pier,.14f,-.28f,.08f),1.64f,4);
     }
     Vec post{7.92f,7.83f,z+.3f};
-    if(d.w.feet<7&&d.visible(post,1.82f,9)){
+    if(d.w.feet<7&&d.visible(post,1.82f,9,1.5f)){
       ivy(d,post,v(post,-.14f,-2.65f,.44f),8+j,.59f);
       rosette(d,v(post,-.04f,-.85f,0),1.09f,j*3);
       feather(d,post,10,1.59f,-.91f,4);
       rosette(d,v(post,-.12f,-1.97f,-.13f),.84f,j+3,6);
       if(j%2)lobster(d,v(post,-.19f,-2.53f,-.17f),5,1.12f);
     }
-    if(d.w.feet<7&&d.visible({6.5f,7,z+1},2.4f,9)) {
+    if(d.w.feet<7&&d.visible({6.5f,7,z+1},2.4f,9,1)) {
       for(int i=0;i<4;++i){
         Vec hook{5.23f+.82f*i,7.97f,z+.98f+.11f*i};
         rosette(d,hook,.75f+.17f*(i%2),i+j,5);
@@ -591,7 +609,7 @@ inline void eastBeds(Trim& d){
     // Dry bay. Spilling ivy at the light shafts gives way to rust-brown
     // grass on the fallen beams. Keep the break in the lintel visible.
     Vec q{29,7.74f,p.z};
-    if(d.w.feet<7&&d.visible(q,2,11)){
+    if(d.w.feet<7&&d.visible(q,2,11,1)){
       veil(d,q,4,6+j,1.92f,2.62f);
       rosette(d,v(q,0,-.19f,.4f),1.27f,j,8);
       feather(d,q,9,1.88f,-1.46f,j+4);
@@ -599,7 +617,7 @@ inline void eastBeds(Trim& d){
       if(j==2||j==4)lobster(d,v(q,0,-2.59f,0),11,1.64f);
     }
   }
-  if(d.w.feet<7&&d.visible({24,7,20},3,11)){
+  if(d.w.feet<7&&d.visible({24,7,20},3,11,1)){
     rosette(d,{22.87f,7.67f,20.35f},1.03f,9);
     runner(d,{22.58f,7.33f,20.25f},1.64f,4);
     runner(d,{27.31f,7.24f,20.13f},1.74f,11);

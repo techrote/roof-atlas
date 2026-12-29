@@ -286,7 +286,11 @@ void sendBand() {
 void beginStrip(int n) {
   acquire();
   if (staged+n>dmaCapacity) sendBand();
-  if (!staged) lcd.waitDMA();
+  if (!staged) {
+    const uint32_t now=micros();
+    lcd.waitDMA();
+    app->timing.wireWait+=micros()-now;
+  }
 }
 void endStrip(int n) {
   staged+=n;
@@ -343,7 +347,8 @@ void present(bool allowYield=false) {
   usedBand=app->flushBand!=nullptr;
   lastTransfers=transfers;
   lastPeak=peak;
-  app->timing.submit+=micros()-finish;
+  app->timing.wireDrain=micros()-finish;
+  app->timing.submit+=app->timing.wireDrain;
   lastRenderUs=micros()-start;
   if (lastRenderUs>worstRenderUs) worstRenderUs=lastRenderUs;
   overflows+=app->stats.overflow;
@@ -366,15 +371,19 @@ struct Benchmark {
       total.setup+=t.setup; total.faces+=t.faces; total.sky+=t.sky;
       total.lines+=t.lines; total.glow+=t.glow; total.submit+=t.submit;
       total.visibility+=t.visibility;total.shade+=t.shade;total.arches+=t.arches;
+      total.firstHull+=t.firstHull;total.rig+=t.rig;total.mainRig+=t.mainRig;
+      total.join+=t.join;total.merge+=t.merge;
+      total.wireWait+=t.wireWait;total.wireDrain+=t.wireDrain;
       gap=profileGap;assisted+=a.assisted;staged+=a.stagedHull;replays+=a.replayed;
       if(peakFacets<a.cachedFacets)peakFacets=a.cachedFacets;
       if (!divisor) divisor=a.stats.divisor;
       else if (divisor!=a.stats.divisor) divisor=-1;
     }
     void report() const {
-      Serial.printf("{\"div\":%d,\"worker_frames\":%d,\"prefetch_frames\":%d,\"replay_frames\":%d,\"peak_cached\":%d,\"gap_us\":%u,\"timing_us\":[%u,%u,%u,%u,%u,%u],\"face_us\":[%u,%u,%u]}",
+      Serial.printf("{\"div\":%d,\"worker_frames\":%d,\"prefetch_frames\":%d,\"replay_frames\":%d,\"peak_cached\":%d,\"gap_us\":%u,\"timing_us\":[%u,%u,%u,%u,%u,%u],\"face_us\":[%u,%u,%u],\"first_us\":[%u,%u,%u,%u,%u],\"dma_us\":[%u,%u]}",
                     divisor,assisted,staged,replays,peakFacets,gap,total.setup,total.faces,total.sky,total.lines,total.glow,total.submit,
-                    total.visibility,total.shade,total.arches);
+                    total.visibility,total.shade,total.arches,
+                    total.firstHull,total.rig,total.mainRig,total.join,total.merge,total.wireWait,total.wireDrain);
     }
   } parts[2]{};
   uint32_t lowHeap=0;
@@ -561,7 +570,7 @@ void command(const char* cmd) {
   // Commands 10/11 start inside Grow Ladder, past the costly first rebuild.
   const bool doubleDigit=n>=9 && cmd[7]=='1' && (cmd[8]=='0'||cmd[8]=='1');
   const size_t stop=doubleDigit?9:8;
-  if ((n==stop || (n==stop+2 && cmd[stop]==' ' && arg>=0 && arg<=7)) &&
+  if ((n==stop || (n==stop+2 && cmd[stop]==' ' && arg>=0 && arg<=9)) &&
       !strncmp(cmd,"motion ",7) && cmd[7]>='0' && cmd[7]<='9') {
     if (visit.player || journal.pending || app->world.climbing || app->held ||
         last.down || count || app->menu || app->journal || app->map || app->paused)

@@ -47,7 +47,7 @@ def capture(cxx, folder, revision, route, worker, flowers):
     if len(views) != COUNT or pixels.stat().st_size != FRAME * COUNT:
         raise ValueError("Incomplete frame stream")
     for v in views:
-        if int(v.pop("assisted")) != int(worker) or int(v.pop("face_mode")) not in ((5,6,7) if worker else (4,)):
+        if int(v.pop("assisted")) != int(worker) or int(v.pop("face_mode")) not in ((5,6,7,8,9) if worker else (4,)):
             raise ValueError("Unexpected renderer path")
     return views, pixels
 
@@ -57,7 +57,7 @@ def main():
     parser.add_argument("--compiler", default=os.environ.get("CXX", "clang++"))
     parser.add_argument("--candidate", default="HEAD", help="local Git revision with the strip worker")
     parser.add_argument("--flowers", action="store_true",
-                        help="compare new art in modes 4 and 7 on the candidate instead of comparing against Breach")
+                        help="compare new art in modes 4 and the current worker on the candidate instead of comparing against Breach")
     args = parser.parse_args()
     build = ROOT / "build"
     build.mkdir(exist_ok=True)

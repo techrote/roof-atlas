@@ -78,7 +78,11 @@ void drawArt(const World&,int detail,Style mode,LineFn,void*);
 struct Stats { uint32_t faces=0,segments=0,overflow=0,dropped=0,frames=0; int divisor=0; };
 #if defined(ATLAS_HANDHELD)
 unsigned workerMargin();
-struct HandheldTiming {uint32_t setup,faces,sky,lines,glow,submit,visibility,shade,arches;};
+struct HandheldTiming {
+  uint32_t setup,faces,sky,lines,glow,submit,visibility,shade,arches;
+  // Overlapping diagnostics. Never add these to the phase totals.
+  uint32_t firstHull,rig,mainRig,join,merge,wireWait,wireDrain;
+};
 #endif
 bool initRenderer();
 void releaseFittings();
@@ -87,7 +91,7 @@ using Sink=void(*)(void*,int y,int rows,const uint16_t* pixels); // host-endian 
 struct App {
 #if defined(ATLAS_HANDHELD)
   bool handheld=true;
-  uint8_t faceMode=7; // 4 serial, 5 parallel, 6 lookahead, 7 fused row passes
+  uint8_t faceMode=9; // 7 Flowering, 8 fast inner loops, 9 shared first strip
   bool assisted=false,stagedHull=false; // actual path on the last draw
   int cachedFacets=0;
   bool replayed=false;

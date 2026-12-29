@@ -7,7 +7,7 @@
 namespace atlas {
 // Boat builders mark circulation with brass corners, paired green chevrons
 // for lifts and a single orange wheel on the machine that can be operated.
-inline void fittings(Trim& d,int fx){
+inline void fittings(Trim& d,int fx,bool deferMachines=false){
   const World& w=d.w;
   const float beat=float((w.tick/5)%16)/16;
   for(int i=0;i<w.triggerCount;i++){
@@ -84,7 +84,9 @@ inline void fittings(Trim& d,int fx){
       }
     }
     growDetail(d,fx,beat);
-    salvage::works(d);
+    if(deferMachines){
+      if(w.feet>=4)for(int s:{-1,1})salvage::header(d,s);
+    }else salvage::works(d);
   }else if(w.wing==2){
     annexDetail(d);
     if(fx&4)for(int i=0;i<14;i++){

@@ -10,6 +10,14 @@
   // Acquire only the pages used by visible polygons. Each page is 2816 B
   // and no individual contiguous 31 KiB allocation is required.
   static constexpr int Pages=20,PerPage=64;
+#if defined(ATLAS_HANDHELD)
+  // Borrow the final four existing pages for machinery. Reserve them
+  // before launching the worker, so neither core touches the other's pages.
+  static constexpr int TailStart=(Pages-4)*PerPage;
+  static constexpr int SpanBase=8*Span-(Pages*PerPage-TailStart);
+  bool splitRig=false,tail=false;
+  uint32_t rigTime=0;
+#endif
   struct Store {
     Stamp* page[Pages]{};
     int allocated=0;
@@ -17,9 +25,25 @@
     uint8_t* masks=nullptr;
     NextStrip* ahead=nullptr;
     bool constrained=false;
+    void collectTail(){
+      // No job may still be using the tail. Recover every spare page,
+      // including a partial reservation, for ordered serial submission.
+      for(int i=allocated;i<Pages;++i)if(page[i]){
+        std::swap(page[allocated],page[i]);++allocated;
+      }
+    }
+    bool reserveTail(){
+      if(constrained)return false;
+      for(int i=TailStart/PerPage;i<Pages;++i){
+        if(!page[i])page[i]=new(std::nothrow) Stamp[PerPage];
+        if(!page[i]){collectTail();constrained=true;return false;}
+      }
+      return true;
+    }
 #endif
     bool extend(){
       if(allocated>=Pages)return false;
+      if(page[allocated]){++allocated;return true;}
       Stamp* next=new(std::nothrow) Stamp[PerPage];
 #if defined(ATLAS_HANDHELD)
       // Submit before any lookahead work. A visible stamp page takes
@@ -35,7 +59,8 @@
     }
     Stamp& operator[](int i){return page[i/PerPage][i%PerPage];}
     void clear(){
-      while(allocated)delete[] page[--allocated];
+      for(auto& p:page){delete[] p;p=nullptr;}
+      allocated=0;
 #if defined(ATLAS_HANDHELD)
       delete[] masks;masks=nullptr;
       delete ahead;ahead=nullptr;constrained=false;
@@ -63,6 +88,11 @@
     m.color+(facetStep()+4)*width:nullptr;
   uint16_t* facetList(int band)const{return facetRows+height+1+band*ListWords;}
   void indexFacet(int lo,int hi,int span){
+    if(tail){
+      // The last 256 words of the output strip are spare during setup.
+      m.out[SpanBase+used-1-TailStart]=uint16_t(span);
+      return;
+    }
     // A row has a fixed edge cost and a smaller per-pixel term. Use
     // unsigned differences so even 1280 full-width plates fit in a row.
     const int cost=8+(span>>2);
@@ -168,7 +198,20 @@
       }
     }
   }
-  void submit(Vec A,Vec B,Vec C,Vec D,unsigned hex){
+  Stamp* reserveStamp(int id){
+#if defined(ATLAS_HANDHELD)
+    if(tail){
+      if(used==Pages*PerPage){replayFrom=id;return nullptr;}
+      return &stamps[used++];
+    }
+    if(splitRig&&used==TailStart){replayFrom=id;return nullptr;}
+#endif
+    if(used==stamps.allocated*PerPage&&!stamps.extend()){
+      replayFrom=id;return nullptr;
+    }
+    return &stamps[used++];
+  }
+  void ATLAS_HOT submit(Vec A,Vec B,Vec C,Vec D,unsigned hex){
     int id=submitted++;
 #if defined(ATLAS_HANDHELD)
     // Replay still walks the generators to preserve emission order.
@@ -213,11 +256,10 @@
     const int lo=bound(top),hi=std::min(height,bound(bottom));
     if(lo>=hi || bound(left)>=bound(right))return;
     if(replay && (lo>=end||hi<=first))return;
-    if(!replay&&used==stamps.allocated*PerPage&&!stamps.extend()){
-      replayFrom=id;return;
-    }
     Stamp local;
-    Stamp& out=replay?local:stamps[used++];
+    Stamp* slot=replay?&local:reserveStamp(id);
+    if(!slot)return;
+    Stamp& out=*slot;
 #if defined(ATLAS_HANDHELD)
     if(facetRows&&!replay)
       indexFacet(lo,hi,int(std::min(right,float(width))-std::max(left,0.f)));
@@ -240,6 +282,52 @@
   static void ATLAS_HOT submitTrim(void* ctx,Vec A,Vec B,Vec C,Vec D,unsigned hex){
     static_cast<Renderer*>(ctx)->submit(A,B,C,D,hex);
   }
+#if defined(ATLAS_HANDHELD)
+  // Fast submission for the dominant case in a garden walk. A cut or
+  // a coordinate outside the six-bit subpixel range goes through the
+  // full clipper. Leave that path in charge of its own ID and poll.
+  static void ATLAS_HOT submitFront(void* ctx,Vec A,Vec B,Vec C,Vec D,unsigned hex){
+    auto& r=*static_cast<Renderer*>(ctx);
+    if(r.replayFrom>=0){r.submit(A,B,C,D,hex);return;}
+    const bool quad=C.x!=D.x||C.y!=D.y||C.z!=D.z;
+    const Point a=r.camera(A),b=r.camera(B),c=r.camera(C),d=quad?r.camera(D):c;
+    if(a.q<Near||b.q<Near||c.q<Near||d.q<Near){
+      if(a.q>=Near||b.q>=Near||c.q>=Near||d.q>=Near)r.submit(A,B,C,D,hex);
+      else if(!(r.submitted++&127))r.service();
+      return;
+    }
+    const Point p=r.project(a),q=r.project(b),s=r.project(c),t=quad?r.project(d):s;
+    const float left=std::min(std::min(p.x,q.x),std::min(s.x,t.x));
+    const float right=std::max(std::max(p.x,q.x),std::max(s.x,t.x));
+    const float top=std::min(std::min(p.y,q.y),std::min(s.y,t.y));
+    const float bottom=std::max(std::max(p.y,q.y),std::max(s.y,t.y));
+    constexpr float limit=32760.f/64;
+    if(left< -limit||right>limit||top< -limit||bottom>limit){
+      r.submit(A,B,C,D,hex);
+      return;
+    }
+    const int id=r.submitted++;
+    if(!(id&127))r.service();
+    if(left>=r.width||right<=0||top>=r.height||bottom<=0)return;
+    auto bound=[](float x){return (std::max(int(x*64),0)+63)>>6;};
+    const int lo=bound(top),hi=std::min(r.height,bound(bottom));
+    if(lo>=hi||bound(left)>=bound(right))return;
+    Stamp* slot=r.reserveStamp(id);
+    if(!slot)return;
+    Stamp& out=*slot;
+    if(r.facetRows)r.indexFacet(lo,hi,int(std::min(right,float(r.width))-std::max(left,0.f)));
+    out.low=int16_t(lo);out.high=int16_t(hi);
+    out.n=quad?4:3;out.shift=6;
+    auto write=[&](int j,const Point& v){
+      out.x[j]=int16_t(int(v.x*64));
+      out.y[j]=int16_t(int(v.y*64));
+      out.q[j]=uint16_t(cap(int(v.q),1,62501));
+    };
+    write(0,p);write(1,q);write(2,s);
+    if(quad)write(3,t);
+    out.ink=rgb((hex>>16)&255,(hex>>8)&255,hex&255);
+  }
+#endif
   static bool sphere(void* ctx,Vec center,float radius){
     auto& r=*static_cast<Renderer*>(ctx);
     const auto p=r.camera(center);
@@ -258,9 +346,12 @@
     }
 #endif
     Trim d{w,w.shipActive(),2-(div-1),this,again?nullptr:emit,submitTrim,sphere};
-    fittings(d,effects()|(a.fxMask&16));
 #if defined(ATLAS_HANDHELD)
-    if(facetRows&&!again)balanceFacets();
+    if(a.faceMode>=8&&!again)d.plate=submitFront;
+    fittings(d,effects()|(a.fxMask&16),splitRig&&!again);
+    if(facetRows&&!again&&!splitRig)balanceFacets();
+#else
+    fittings(d,effects()|(a.fxMask&16));
 #endif
   }
   // Light masks are evaluated at the first visible surface, inside finite
@@ -321,10 +412,11 @@
   // Oxide's openings are fixed in ship space. Project a point up the
   // oblique light direction onto two broken roof slots. Store the shade
   // factor above the additive RGB565 light for the existing sample pass.
+  template<bool autoRig>
 #if defined(ATLAS_HANDHELD) && defined(ARDUINO)
-  __attribute__((noinline))
+  __attribute__((always_inline))
 #endif
-  static unsigned ATLAS_HOT gardenLight(float x,float y,float z,float distance,int mode){
+  static inline unsigned gardenFactors(float x,float y,float z,float distance,int mode){
     int light=32,amber=0,blue=0;
     if(mode&1){
       if(y<4.6f){
@@ -338,18 +430,23 @@
         const float h=y-5,along=z-.21f*h;
         // Cold vestibule. The west lift is under an open grating.
         light=13+cap(int(along)-5,0,6);
-        if(x<14&&z<16){
+        // At z>=16 the lamp loses at least 22 units. Auto can skip
+        // that bound and clamp its nonnegative contribution directly.
+        if(x<14&&(autoRig||z<16)){
           const int lamp=22-int(3*std::abs(x-6.5f)+4*std::abs(z-10.5f));
-          if(lamp>0){light+=lamp;blue=lamp/2;}
+          light+=std::max(0,lamp);blue=std::max(0,lamp)>>1;
         }
-        if(along>7&&along<22&&x<26){
+        // Outside (7,22), the longitudinal falloff alone exceeds 31.
+        // For x>=26 and h>=-.4 the combined loss is at least 49,
+        // attained at along=14. The orchard similarly loses 27 at 38.
+        if(autoRig?along<=26:(along>7&&along<22&&x<26)){
           // Lost roof panels throw adjacent fingers of sunlight across
           // the drain and onto the lower lip of the damaged sluice.
           const float across=x+.54f*h+.43f*along-24.8f;
           const float band=std::min(std::abs(across)*7.f,std::abs(across+3.9f)*10.f);
           amber=std::max(0,31-int(band+4.5f*std::abs(along-14)));
           light+=amber/2;
-        }else if(along>26&&along<38){
+        }else if(autoRig||(along>26&&along<38)){
           // A narrower opening in the north orchard above the seed store.
           amber=std::max(0,27-int(5*std::abs(x+.48f*h-16)+4.5f*std::abs(along-32)));
           light+=amber/2;
@@ -359,19 +456,26 @@
     if(mode&2){
       // Cool damp air separates the distant structure from the leaves.
       const int fog=cap(int(distance)-7,0,20);
-      light-=fog/2;
+      light-=fog>>1;
       blue+=fog;
-      if(y>4.9f&&y<9&&z>11&&z<21){
+      // At z>=21 or y>=9, spray has already fallen to zero.
+      if(z>11&&y>4.9f&&(autoRig||(y<9&&z<21))){
         const int spray=25-int(5*std::abs(x-15.1f)+8*std::abs(y-5.5f)+5*std::abs(z-16));
-        if(spray>0)blue+=spray;
+        blue+=std::max(0,spray);
       }
     }
     // Leave just enough headroom for a tint, so addition cannot carry
     // into the next RGB565 channel. Green has twice the resolution.
     const int warm=amber>>2,cool=(blue+2)>>2;
-    light=cap(light,8,32-warm-cool-cool/2);
+    light=cap(light,8,32-warm-cool-(cool>>1));
     return (unsigned(light)<<16) + warm*0x0820 + cool*0x0041 +
-           ((cool>>2)<<11) + cool/2;
+           ((cool>>2)<<11) + (cool>>1);
+  }
+#if defined(ATLAS_HANDHELD) && defined(ARDUINO)
+  __attribute__((noinline))
+#endif
+  static unsigned ATLAS_HOT gardenLight(float x,float y,float z,float distance,int mode){
+    return gardenFactors<false>(x,y,z,distance,mode);
   }
   static uint16_t litGardenPixel(unsigned c,unsigned shade){
     // Three separate lanes multiply by the gain in one integer operation.
@@ -381,10 +485,30 @@
     return uint16_t((p|(p>>16))+shade);
   }
 #if defined(ATLAS_HANDHELD)
+  // Use concrete IRAM entry points. The ESP32 compiler otherwise folds
+  // the paired loop back into the much larger flash-resident lighting().
+#if defined(ARDUINO)
+  __attribute__((noinline))
+#endif
+  static unsigned ATLAS_HOT autoLight(float x,float y,float z,float distance){
+    return gardenFactors<true>(x,y,z,distance,3);
+  }
+#if defined(ARDUINO)
+  __attribute__((noinline))
+#endif
+  void ATLAS_HOT lightGardenAuto(){lightPairs<true>();}
+  void lightGardenPairs(){
+    if(a.faceMode>=8)lightGardenAuto();
+    else lightPairs<false>();
+  }
   // Same 2x2 anchors and discontinuity test as Auto. The common case is
   // a complete patch on one surface. Keep its four pixels in one pass,
   // and pay for another projection only where depth actually changes.
-  void ATLAS_HOT lightGardenPairs(){
+  template<bool tuned>
+#if defined(ARDUINO)
+  __attribute__((always_inline))
+#endif
+  inline void lightPairs(){
     const float inv=1/f;
     auto ray=[&](int y){
       const float up=(cy-y-.5f)*inv,forward=cp-up*sp;
@@ -395,7 +519,7 @@
       const float t=q<4096?distances.values[q]:Scale/q;
       const float off=(x+.5f-cx)*inv;
       const float X=eye.x+t*(dir.x+ch*off),Y=eye.y+t*dir.y,Z=eye.z+t*(dir.z-sh*off);
-      return gardenLight(X,Y,Z,t,3);
+      return tuned?autoLight(X,Y,Z,t):gardenLight(X,Y,Z,t,3);
     };
     for(int y=firstNew;y<end;y+=2){
       if(!(y&7))service();

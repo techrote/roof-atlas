@@ -48,6 +48,7 @@ struct Memory {
   static_assert(sizeof(Line)%sizeof(uint16_t)==0);
   static constexpr int LineWords=sizeof(Line)/sizeof(uint16_t);
   uint16_t lines[MaxLines*LineWords];
+  uint32_t liveGlow[32],savedGlow[4];
   void putLine(int i,const Line& line){std::memcpy(lines+i*LineWords,&line,sizeof line);}
   Line getLine(int i)const{
     Line line;
@@ -234,7 +235,7 @@ struct Renderer {
     const float t=xs[x].forward+zs[z].forward;
     return {xs[x].horizontal-zs[z].horizontal,ys[y].horizontal-t*sp,t*cp+ys[y].forward};
   }
-  void corners(const Face& g,int axis,int d,Point* b)const{
+  void ATLAS_HOT corners(const Face& g,int axis,int d,Point* b)const{
     const int i=g.u,j=g.v,I=i+g.w,J=j+g.h;
     if(axis==0){
       b[0]=corner(d,i,j);b[1]=corner(d,I,j);b[2]=corner(d,I,J);b[3]=corner(d,i,J);
@@ -252,7 +253,18 @@ struct Renderer {
   struct Bounds {uint32_t lr,bt;};
   static constexpr int deltaKey=3*64;
   static_assert(2*deltaKey*sizeof(Bounds)<=sizeof(Memory::out));
-  void prepareBounds(){
+  // The output strip is declared in halfwords but starts on a word
+  // boundary. Keep byte copies for type safety. With proven alignment,
+  // Xtensa emits two word loads instead of calling memcpy per term.
+  template<bool aligned> void* boundSlot(int key)const{
+    static_assert(alignof(Memory)>=4 && offsetof(Memory,out)%4==0);
+    auto* ptr=m.out+4*key;
+#if defined(__GNUC__)
+    if constexpr(aligned)return __builtin_assume_aligned(ptr,4);
+#endif
+    return ptr;
+  }
+  template<bool aligned> void prepareBounds(){
     const float rx=(cx+1)/f,ry=(cy+1)/f;
     auto axis=[&](int k,float origin,float x,float y,float q){
       // Coefficients are smaller than 1.36, coordinates and extents at
@@ -267,19 +279,19 @@ struct Renderer {
         };
         const Bounds base={pair(l*p,r*p,8194),pair(b*p,t*p,8194)};
         const Bounds span={pair(L*i,R*i,1),pair(B*i,T*i,1)};
-        std::memcpy(m.out+4*(k*64+i),&base,sizeof base);
-        std::memcpy(m.out+4*(deltaKey+k*64+i),&span,sizeof span);
+        std::memcpy(boundSlot<aligned>(k*64+i),&base,sizeof base);
+        std::memcpy(boundSlot<aligned>(deltaKey+k*64+i),&span,sizeof span);
       }
     };
     axis(0,eye.x,ch,-sh*sp,sh*cp);
     axis(1,eye.y,0,cp,sp);
     axis(2,eye.z,-sh,-ch*sp,ch*cp);
   }
-  bool outsideBounds(const Face& g)const{
+  template<bool aligned> bool outsideBounds(const Face& g)const{
     const int axis=g.planeAxis>>6,u=axis==2?0:(axis+1)*64,v=axis==0?128:(axis-1)*64;
     auto get=[&](int key){
       Bounds value;
-      std::memcpy(&value,m.out+4*key,sizeof value);
+      std::memcpy(&value,boundSlot<aligned>(key),sizeof value);
       return value;
     };
     const Bounds a=get(g.planeAxis),b=get(u+g.u),c=get(v+g.v),
@@ -333,9 +345,18 @@ struct Renderer {
     p=r.project(p);b=r.project(b);
     float dx=b.x-p.x,dy=b.y-p.y,dq=b.q-p.q,s=0,t=1;
     if(!clip(p.x,dx,float(r.width-1),s,t)||!clip(p.y,dy,float(r.height-1),s,t))return;
+    const Line out{int16_t(p.x+s*dx+.5f),int16_t(p.y+s*dy+.5f),int16_t(p.x+t*dx+.5f),int16_t(p.y+t*dy+.5f),
+      uint16_t(p.q+s*dq),uint16_t(p.q+t*dq),uint8_t(ink),energy,pen};
+#if defined(ATLAS_HANDHELD)
+    if(r.tail){
+      if(r.count<SpanBase/Memory::LineWords)
+        std::memcpy(r.m.out+r.count*Memory::LineWords,&out,sizeof out);
+      ++r.count;
+      return;
+    }
+#endif
     if(r.count>=MaxLines){r.a.stats.overflow++;return;}
-    r.m.putLine(r.count++,{int16_t(p.x+s*dx+.5f),int16_t(p.y+s*dy+.5f),int16_t(p.x+t*dx+.5f),int16_t(p.y+t*dy+.5f),
-      uint16_t(p.q+s*dq),uint16_t(p.q+t*dq),uint8_t(ink),energy,pen});
+    r.m.putLine(r.count++,out);
   }
   // Reuse the world's bounds and packed lookup. u and v follow the plane
   // axis cyclically, including z planes beyond the campaign's 32-cell grid.
@@ -439,13 +460,25 @@ struct Renderer {
       }
     }
   }
+#if defined(ATLAS_HANDHELD)
+  const bool sparse=fast&&a.faceMode>=8;
+  const int glowShift=width>256?4:width>128?3:2;
+  void markGlow(int x,int y){
+    if(sparse)m.liveGlow[y-first]|=1u<<(x>>glowShift);
+  }
+#endif
   void point(int x,int y,int q,uint16_t color,int power){
     if(x<0||x>=width||y<first||y>=end)return;
     int i=(y-first)*width+x;
     // A one-pixel depth bias keeps lines on their supporting faces.
     if(int(m.depth[i])>q+q/35+4)return;
     m.color[i]=add(m.color[i],color);
-    if(power>0)m.glow[i]=std::max(m.glow[i],uint8_t(power));
+    if(power>0){
+      m.glow[i]=std::max(m.glow[i],uint8_t(power));
+#if defined(ATLAS_HANDHELD)
+      markGlow(x,y);
+#endif
+    }
   }
   void segment(const Line& s){
     if(std::max(s.y,s.Y)<first-1||std::min(s.y,s.Y)>=end+1)return;
@@ -843,23 +876,27 @@ struct Renderer {
     }
     m.resident=true;
   }
+  template<bool aligned> void classify(int step){
+    prepareBounds<aligned>();
+    for(int i=0;i<m.faceCount;i++){
+      if(!(i&127))service();
+      auto& g=m.faces[i];
+      if(g.mat&hidden)continue;
+      if(((g.mat^facing[g.planeAxis])&16)||outsideBounds<aligned>(g)){
+        if(!aligned||!bins)g.bands=0xf0;
+        continue;
+      }
+      face<false,true,true>(g,0,step,nullptr);
+    }
+  }
   void visibility(int band,int step){
     auto drawFace=[&](Face& g,int b){
       if(a.faceMode>=2)face<false,true,true>(g,b,step,nullptr);
       else face<false,true>(g,b,step,nullptr);
     };
     if(!band&&!cached&&boundsFast()){
-      prepareBounds();
-      for(int i=0;i<m.faceCount;i++){
-        if(!(i&127))service();
-        auto& g=m.faces[i];
-        if(g.mat&hidden)continue;
-        if(((g.mat^facing[g.planeAxis])&16)||outsideBounds(g)){
-          g.bands=0xf0;
-          continue;
-        }
-        face<false,true,true>(g,0,step,nullptr);
-      }
+      if(a.faceMode>=8)classify<true>(step);
+      else classify<false>(step);
     }else if(!bins||(!band&&!cached)){
       for(int i=0;i<m.faceCount;i++){
         if(!(i&127))service();
@@ -949,7 +986,7 @@ struct Renderer {
               if(ceiling)col=uint16_t((col>>1)&0x7bef);
               if(m.color[j]&0x8000){
                 col=outline?add(col,trim):uint16_t(((col>>1)&0x7bef)+((col>>2)&0x39e7));
-                if(outline)m.glow[j]=uint8_t(energy);
+                if(outline){m.glow[j]=uint8_t(energy);markGlow(x,y);}
               }
               m.color[j]=col;
               ++x;++j;
@@ -997,7 +1034,7 @@ struct Renderer {
             if(edge)col=outline?add(col,trim):uint16_t(((col>>1)&0x7bef)+((col>>2)&0x39e7));
           }
           m.color[j]=col;
-          if(edge&&outline)m.glow[j]=uint8_t(energy);
+          if(edge&&outline){m.glow[j]=uint8_t(energy);markGlow(x,y);}
           ++x;++j;
         }while(x<width && m.depth[j] && (m.color[j]&0x7fff)==id);
       }
@@ -1009,10 +1046,12 @@ struct Renderer {
   void guards(){
     const int n=4*width,slot=Band*Span-n;
     if(firstNew>first){
+      if(sparse)std::copy_n(m.savedGlow,4,m.liveGlow);
       std::memcpy(m.color,m.color+slot,n*sizeof(uint16_t));
       std::memcpy(m.glow,m.glow+slot,n);
     }
     if(end<height){
+      if(sparse)std::copy_n(m.liveGlow+end-first-4,4,m.savedGlow);
       const int tail=(end-first)*width-n;
       std::memcpy(m.color+slot,m.color+tail,n*sizeof(uint16_t));
       std::memcpy(m.glow+slot,m.glow+tail,n);
@@ -1175,7 +1214,7 @@ struct Renderer {
       }
     }
   }
-  void bloom(int from=0,int until=Band+4){
+  void ATLAS_HOT bloom(int from=0,int until=Band+4){
 #if !defined(ATLAS_HANDHELD)
     (void)from;(void)until;
 #endif
@@ -1190,8 +1229,11 @@ struct Renderer {
       // Inspect all bloom sources, including the overlapping guard rows.
       uint32_t rows[36]{}; // 32 rows plus two implicit black rows per side
       const int h=end-first;
-      const int shift=width>256?4:3,block=1<<shift;
-      for(int y=std::max(0,from-2);y<std::min(h,until+2);y++){
+      const int shift=sparse?glowShift:width>256?4:3,block=1<<shift;
+      // The two shading jobs mark disjoint rows. Lines finish before
+      // either core reads the masks. Keep the old scan as a control.
+      if(sparse)std::copy_n(m.liveGlow,h,rows+2);
+      else for(int y=std::max(0,from-2);y<std::min(h,until+2);y++){
         const uint8_t* p=m.glow+width*y;
         for(int x=0;x<width;x+=block){
           uint32_t bits=1;
@@ -1246,6 +1288,42 @@ struct Renderer {
   // row origin. Lighting needs a pair boundary, facets can split anywhere.
   // A replay needs the whole generator, so take the ordinary path then.
   void waitForRows(){crew->join([this]{service();});}
+  // Band zero uses m.out for classification. Once complete, reuse it for
+  // lines and costs from the last two assemblies in the fitting generator.
+  void machinery(){
+    tail=true;used=TailStart;
+    Trim d{w,w.shipActive(),2-(div-1),this,emit,submitFront,sphere};
+    salvage::turbine(d);service();
+    salvage::wreck(d);
+    tail=false;
+  }
+  void combineRig(){
+    const int last=used,lines=count;
+    const bool retry=replayFrom>=0||partner->replayFrom>=0||lines>SpanBase/Memory::LineWords;
+    splitRig=false;
+    used=partner->used;count=partner->count;replayFrom=partner->replayFrom;
+    auto serial=[&]{
+      // A dense or memory-constrained view must retain the same prefix,
+      // generator IDs and ordered replay as the single-producer path.
+      stamps.collectTail();
+      used=count=0;replayFrom=-1;a.stats.overflow=0;
+      rig(false);
+    };
+    if(retry){serial();return;}
+    // The destination never passes the unread tail. No allocation occurs
+    // in the reserved pages. Move the lists in original draw order.
+    for(int i=TailStart;i<last;++i){
+      if(used==stamps.allocated*PerPage&&!stamps.extend()){serial();return;}
+      auto& dst=stamps[used];
+      if(used!=i)std::memcpy(&dst,&stamps[i],sizeof dst);
+      ++used;
+      indexFacet(dst.low,dst.high,m.out[SpanBase+i-TailStart]);
+    }
+    const int room=std::min(lines,MaxLines-count);
+    std::memcpy(m.lines+count*Memory::LineWords,m.out,room*sizeof(Line));
+    count+=room;a.stats.overflow+=lines-room;
+    balanceFacets();
+  }
   bool stageHull(int step){
     if(a.faceMode<6||div==1||!overlap||!bins||replayFrom>=0||
         (step+4)*width>NextStrip::Capacity)return false;
@@ -1332,6 +1410,9 @@ struct Renderer {
 #endif
     a.stats.overflow=0;
     if(!w.wing)stamps.clear();
+#if defined(ATLAS_HANDHELD)
+    else if(!partner||a.faceMode<9||!facetRows||w.feet<4||stamps.constrained)stamps.collectTail();
+#endif
     mesh();palette();
     const uint32_t saved=w.tick;w.tick=a.artTime;
     if(!w.wing)drawArt(w,div==1?2:div==2?1:0,a.style,emit,this);
@@ -1339,12 +1420,15 @@ struct Renderer {
     bool pipeline=false;
     uint8_t lower[(MaxFaces+7)/8];
     if(partner){
+      splitRig=partner->splitRig=a.faceMode>=9&&facetRows&&w.feet>=4&&stamps.reserveTail();
       // Fittings only read the world and write lines and paged stamps.
       // The foreground projects the hull while that work is under way.
       crew->begin([](void* p){
         auto& r=*static_cast<Renderer*>(p);
+        const auto t=clockUs();
         r.basis();
         r.rig(false);
+        r.rigTime=clockUs()-t;
       },partner);
     }else
 #endif
@@ -1371,6 +1455,7 @@ struct Renderer {
       if(!w.city)std::fill_n(m.color,size,a.style==Neon?rgb(8,6,24):rgb(23,35,51));
       std::fill_n(m.glow,size,uint8_t(0));
 #if defined(ATLAS_HANDHELD)
+      if(sparse)std::fill_n(m.liveGlow,end-first,0u);
       if(!pipeline)
 #endif
         std::fill_n(m.depth,size,uint16_t(0));
@@ -1392,9 +1477,23 @@ struct Renderer {
         service();
         elapsed(a.timing.visibility);
         if(partner&&!band){
+          a.timing.firstHull=a.timing.visibility;
+          if(splitRig)machinery();
+          const auto wait=clockUs();
+          a.timing.mainRig=wait-stamp;
           waitForRows();
+          const auto joined=clockUs();
+          a.timing.join=joined-wait;
+          a.timing.rig=partner->rigTime;
+          if(splitRig){
+            combineRig();
+            // Both cores scan beyond the last indexed ID if a strip's
+            // list fills. The merged tail belongs to that scan too.
+            partner->used=used;
+          }
+          else{count=partner->count;used=partner->used;replayFrom=partner->replayFrom;}
+          a.timing.merge=clockUs()-joined;
           w.tick=saved;
-          count=partner->count;used=partner->used;replayFrom=partner->replayFrom;
           a.stats.segments=count;
           a.cachedFacets=used;a.replayed=replayFrom>=0;
           a.stagedHull=pipeline=stageHull(step);
@@ -1514,7 +1613,21 @@ struct Renderer {
       const bool next=pipeline&&base+step<height;
       if(next)startHull(band+1);
 #endif
-      for(int i=0;i<count;i++)segment(m.getLine(i));
+#if defined(ATLAS_HANDHELD)
+      if(sparse){
+        // Only unpack a line if it can reach this strip. The secondary
+        // stroke can extend one row below its endpoints. Carried guard
+        // rows already have their complete lines from the preceding pass.
+        static_assert(offsetof(Line,y)==2&&offsetof(Line,Y)==6);
+        for(int i=0;i<count;i++){
+          const auto* p=m.lines+i*Memory::LineWords;
+          const int lo=int16_t(p[1]),hi=int16_t(p[3]);
+          if(std::max(lo,hi)<firstNew-1||std::min(lo,hi)>=end)continue;
+          segment(m.getLine(i));
+        }
+      }else
+#endif
+        for(int i=0;i<count;i++)segment(m.getLine(i));
 #if defined(ATLAS_HANDHELD)
       if(overlap)guards();
       elapsed(a.timing.lines);

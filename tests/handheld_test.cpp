@@ -70,7 +70,7 @@ void flushed(){
 bool pressAfterBand(){++polls;return flushes>0;}
 
 void bandPreemption(Frame& live,Frame& reference){
-  App a;a.init(Hybrid);a.pack=1;a.faceMode=7;
+  App a;a.init(Hybrid);a.pack=1;a.faceMode=9;
   assert(a.world.cityTrip());
   panel=&live;
   auto full=[&](Quality quality,int rows){
@@ -132,7 +132,7 @@ void motionRoutes(Frame& reference){
   // Keep the handheld renderer warm for a complete route. Alternating
   // players after each draw would invalidate its visibility history.
   std::vector<Frame> captured(24);
-  for(uint8_t mode=0;mode<=7;mode++)for(int route=0;route<3;++route){
+  for(uint8_t mode=0;mode<=9;mode++)for(int route=0;route<3;++route){
     App fast,base;
     for(App* a:{&fast,&base}){
       const bool optimized=a==&fast;
@@ -164,7 +164,7 @@ void motionRoutes(Frame& reference){
 
 void transitions(Frame& reference){
   std::vector<Frame> captured(24);
-  for(int route:{3,4,5})for(int mode:{2,3,4,5,6,7}){
+  for(int route:{3,4,5})for(int mode:{2,3,4,5,6,7,8,9}){
     App fast,base;
     for(App* a:{&fast,&base}){
       const bool optimized=a==&fast;
@@ -205,7 +205,7 @@ void transitions(Frame& reference){
 }
 
 int main(){
-  App a;a.init();a.service=sample;a.faceMode=7;
+  App a;a.init();a.service=sample;a.faceMode=9;
   static Frame reference,live;
   unsigned compared=0;
   auto compare=[&](){

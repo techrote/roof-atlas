@@ -61,7 +61,7 @@ static void test(App& app,const std::string& label,std::ofstream& csv){
   app.faceMode=4;
 #endif
 #if defined(PROBE_WORKER)
-  check(app.faceMode>=5&&app.faceMode<=7,"unexpected worker face mode");
+  check(app.faceMode>=5&&app.faceMode<=9,"unexpected worker face mode");
 #else
   check(app.faceMode==4,"unexpected control face mode");
 #endif

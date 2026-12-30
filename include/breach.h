@@ -183,7 +183,6 @@ inline void curtain(Trim& d){
 // Water follows the torn retaining wall, changing banks as the metal
 // folds across it. Each row shares its toe with the reach below it.
 inline void spillway(Trim& d,bool spray,float beat,Trim* vines=nullptr){
-  curtain(d);
   constexpr float bank[]={14.13f,14.29f,15.46f,15.07f,16.14f,15.61f,14.64f,14.16f};
   constexpr float span[]={1.22f,.68f,1.35f,.9f,.68f,1.61f,.86f,1.04f};
   for(int k=0;k<8;k++){

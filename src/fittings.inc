@@ -23,9 +23,9 @@
   int extraCount=0;
   static_assert(sizeof(Stamp)==30 && Span<512 && ExtraLimit<128);
   static_assert(24*PerPage*sizeof(Stamp)+(ExtraLimit+1)*sizeof(Extra)<=17*2816);
-  // Borrow the final six existing pages for machinery. Reserve them
+  // Borrow nine existing pages for deck fittings. Reserve them
   // before launching the worker, so neither core touches the other's pages.
-  static constexpr int TailPages=6,TailStart=(Pages-TailPages)*PerPage;
+  static constexpr int TailPages=9,TailStart=(Pages-TailPages)*PerPage;
   static constexpr int SpanBase=8*Span-(Pages*PerPage-TailStart);
   bool splitRig=false,tail=false;
   uint32_t rigTime=0;
@@ -140,7 +140,7 @@
     m.color+(facetStep()+4)*width:nullptr;
   uint16_t* facetList(int band)const{return facetRows+height+1+band*ListWords;}
   void indexNative(int lo,int hi){
-    if(used>MaskWords*16)return; // scan the uncached suffix in draw order
+    if(tail||used>MaskWords*16)return; // scan the uncached suffix in draw order
     const uint16_t bit=uint16_t(1u<<((used-1)&15));
     for(int band=(lo-2)/NativeRows;band<=(hi-3)/NativeRows;++band)
       nativeMasks[band*MaskWords+((used-1)>>4)]|=bit;
@@ -192,6 +192,7 @@
   __attribute__((noinline))
 #endif
   void finalFacet(const Stamp& s){facet<false>(s);}
+  #include "sprigs.inc"
   template<bool beforeShade=false> ATLAS_INLINE void facet(const Stamp& s){
     int start=first;
 #if defined(ATLAS_HANDHELD)
@@ -201,6 +202,7 @@
     const uint16_t* depthAt=s.q;
     const int16_t *xs=s.x,*ys=s.y;
 #if defined(ATLAS_HANDHELD)
+    if(s.n==2){drawSprig<beforeShade>(s,start);return;}
     int16_t px[6],py[6];uint16_t pq[6];
     if(s.n>4){
       const auto& more=stamps.clips[s.extra];
@@ -424,14 +426,33 @@
       }
       return;
     }
-    const Point p=r.project(a),q=r.project(b),s=r.project(c),t=quad?r.project(d):s;
-    const float left=std::min(std::min(p.x,q.x),std::min(s.x,t.x));
-    const float right=std::max(std::max(p.x,q.x),std::max(s.x,t.x));
-    const float top=std::min(std::min(p.y,q.y),std::min(s.y,t.y));
-    const float bottom=std::max(std::max(p.y,q.y),std::max(s.y,t.y));
-    const bool outside=left>=r.width||right<=(r.stagger?-.25f:0.f)||top>=r.height||bottom<=0;
-    constexpr float limit=32760.f/64;
-    if((!outside||r.a.faceMode<11)&&(left< -limit||right>limit||top< -limit||bottom>limit)){
+    // Quantize the projected positions only once. Integer extrema commute
+    // with truncation, so the same Q6 values can drive both rejection and
+    // the saved corners. Use the ESP32's integer min/max instructions.
+    struct Vertex{int x,y,q;};
+    auto q6=[](float value){
+#if defined(__XTENSA__)
+      int q;
+      asm("trunc.s %0, %1, 6" : "=a"(q) : "f"(value));
+      return q;
+#else
+      return int(value*64);
+#endif
+    };
+    auto screen=[&](Point v){
+      const Point p=r.project(v);
+      return Vertex{q6(p.x),q6(p.y),int(p.q)};
+    };
+    const Vertex p=screen(a),q=screen(b),s=screen(c),t=quad?screen(d):s;
+    const int left=std::min(std::min(p.x,q.x),std::min(s.x,t.x));
+    const int right=std::max(std::max(p.x,q.x),std::max(s.x,t.x));
+    const int top=std::min(std::min(p.y,q.y),std::min(s.y,t.y));
+    const int bottom=std::max(std::max(p.y,q.y),std::max(s.y,t.y));
+    const int w=r.width*64;
+    const bool outside=left>=w||right<=(r.stagger?-16:0)||top>=r.height*64||bottom<=0;
+    // Keep the slow path responsible for adaptive precision, even when
+    // truncation happened to land exactly on the safety threshold.
+    if((!outside||r.a.faceMode<11)&&(left<=-32760||right>=32760||top<=-32760||bottom>=32760)){
       r.submit(A,B,C,D,hex);
       return;
     }
@@ -439,25 +460,29 @@
     if(!(id&127))r.service();
     if(outside){
       if(r.a.faceMode>=11){
-        if(left>=r.width||right<=(r.stagger?-.25f:0.f))r.rememberPlane(left>=r.width?-1.f:1.f,0,(r.cx+1)/r.f);
-        else r.rememberPlane(0,top>=r.height?1.f:-1.f,(r.cy+1)/r.f);
+        if(left>=w||right<=(r.stagger?-16:0))r.rememberPlane(left>=w?-1.f:1.f,0,(r.cx+1)/r.f);
+        else r.rememberPlane(0,top>=r.height*64?1.f:-1.f,(r.cy+1)/r.f);
       }
       return;
     }
-    auto bound=[](float x){return (std::max(int(x*64),0)+63)>>6;};
+    auto bound=[](int x){return (std::max(x,0)+63)>>6;};
     const int lo=bound(top),hi=std::min(r.height,bound(bottom));
-    if(lo>=hi||(r.stagger?r.missesStagger(left,right,6):bound(left)>=bound(right)))return;
+    if(lo>=hi)return;
+    if(r.stagger){
+      // Same half-column lattice as missesStagger at shift=6.
+      if((std::max(0,left+47)>>5)>=(std::min(w,right+47)>>5))return;
+    }else if(bound(left)>=bound(right))return;
     Stamp* slot=r.reserveStamp(id);
     if(!slot)return;
     Stamp& out=*slot;
     if(r.nativeMasks)r.indexNative(lo,hi);
-    else if(r.facetRows)r.indexFacet(lo,hi,int(std::min(right,float(r.width))-std::max(left,0.f)));
+    // Span is a workload estimate for the worker split only.
+    else if(r.facetRows)r.indexFacet(lo,hi,std::max(0,std::min(right,w)-std::max(left,0))>>6);
     out.low=int16_t(lo);out.high=int16_t(hi);
     out.n=quad?4:3;out.shift=6;out.wet=r.a.ripple&&RippleMask::accepts(hex);
-    auto write=[&](int j,const Point& v){
-      out.x[j]=int16_t(int(v.x*64));
-      out.y[j]=int16_t(int(v.y*64));
-      out.q[j]=uint16_t(cap(int(v.q),1,62501));
+    auto write=[&](int j,const Vertex& v){
+      out.x[j]=int16_t(v.x);out.y[j]=int16_t(v.y);
+      out.q[j]=uint16_t(cap(v.q,1,62501));
     };
     write(0,p);write(1,q);write(2,s);
     if(quad)write(3,t);
@@ -486,6 +511,7 @@
     Trim d{w,w.shipActive(),2-(div-1),this,again?nullptr:emit,submitTrim,sphere};
 #if defined(ATLAS_HANDHELD)
     if(a.faceMode>=8&&!again)d.plate=submitFront;
+    choosePlants(d);
     fittings(d,effects()|(a.fxMask&16),splitRig&&!again,a.stableGrowth,a.extendedGrowth);
     if(facetRows&&!again&&!splitRig)balanceFacets();
 #else

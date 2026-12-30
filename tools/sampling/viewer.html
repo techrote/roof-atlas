@@ -119,6 +119,10 @@ footer .mono{letter-spacing:.09em;font-size:11px}
 const $=id=>document.getElementById(id);
 const payload=JSON.parse($('data').textContent);
 const frames=payload.frames||payload;
+if(frames.sprig){
+ document.querySelector('h1').textContent='Grow Ladder';
+ document.title='Grow Ladder · Foliage comparison';
+}
 if(payload.timing){
  document.body.classList.add('timed');
  document.querySelector('.kicker').textContent+=' · '+payload.source;
@@ -127,6 +131,9 @@ if(payload.timing){
 }
 $('data').remove();
 const info={
+ full:['Full','Individual petals, overlapping leaves and hanging stems at the previous detail budget.'],
+ broad:['Broad','Large leaf blades and silhouettes, with fewer small flower and vine polygons.'],
+ sprig:['Sprig','Broad leaves and depth-tested cutouts for the hanging clusters.'],
  half:['Half','Each 160 × 120 sample fills a 2 × 2 block.'],
  edge:['Edge','Neighboring samples soften corners in the Half image.'],
  weave:['Weave','Horizontal quarter steps use complementary rounding on alternate rows.'],
@@ -141,8 +148,8 @@ for(const id of ['left','right']){
  for(const [key,[name]] of Object.entries(info))if(frames[key])$(id).add(new Option(name,key));
  $(id).onchange=paint;
 }
-$('left').value=payload.timing?'weave':'half';
-$('right').value=frames.contour?'contour':'stagger';
+$('left').value=frames.full?'full':payload.timing?'weave':'half';
+$('right').value=frames.sprig?'sprig':frames.contour?'contour':'stagger';
 let first=0,pos=0,playing=false,token=0,deadline=0,cut=50;
 const cache=new Map();
 function get(key,frame){

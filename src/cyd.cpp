@@ -450,7 +450,7 @@ struct Benchmark {
       test->fx=app->fx;test->fxMask=app->fxMask;
       test->handheld=(probe&1)!=0;
       if (options.mode>=0) test->faceMode=uint8_t(options.mode);
-      test->sampling=options.sampling;
+      test->sampling=options.sampling;test->flora=app->flora;
       test->adaptiveTurns=options.adaptive;
       test->quality=options.quality;
       if (!atlas::motionStart(*test,probe/2)) {
@@ -492,7 +492,7 @@ struct Benchmark {
       parts[0].report();
       Serial.print(',');
       parts[1].report();
-      Serial.printf("],\"tiers\":\"%s\",\"rates\":%d,\"sampling\":%u,\"samples\":\"%s\",\"fallbacks\":%u,\"render_us\":[",tiers,int(rates),unsigned(app->sampling),samples,sampleFallbacks-fallbacks);
+      Serial.printf("],\"tiers\":\"%s\",\"rates\":%d,\"sampling\":%u,\"flora\":%u,\"samples\":\"%s\",\"fallbacks\":%u,\"render_us\":[",tiers,int(rates),unsigned(app->sampling),unsigned(app->flora),samples,sampleFallbacks-fallbacks);
       for(int i=0;i<24;++i) Serial.printf("%s%u",i?",":"",time[i]);
       Serial.println("]}");
     } else if (complete) {
@@ -576,7 +576,7 @@ void status() {
                 "\"free_heap\":%u,\"min_heap\":%u,\"largest_dma\":%u,\"stack_margin\":%u,"
                 "\"workspace\":%u,\"nvs\":%d,\"restored\":%d,\"pending\":%d,"
                 "\"wing\":%d,\"systems\":%d,\"ship_saved\":%d,\"ship_writes\":%u,"
-                "\"fx\":%d,\"mask\":%d,\"sampling\":%u,\"sample_active\":%u,\"fallbacks\":%u,\"app_offset\":%u,\"slot\":\"%s\","
+                "\"fx\":%d,\"mask\":%d,\"sampling\":%u,\"flora\":%u,\"sample_active\":%u,\"fallbacks\":%u,\"app_offset\":%u,\"slot\":\"%s\","
                 "\"save_seq\":%u,\"checkpoint\":\"%08x\","
                 "\"writes\":%u,\"save_errors\":%u,\"batches\":%u,\"input_p95_ms\":%u}\n",
                 identity,unsigned(app->pack),w.seed,app->menu||app->map||app->journal,
@@ -595,7 +595,7 @@ void status() {
                 unsigned(uxTaskGetStackHighWaterMark(nullptr)),unsigned(atlas::rendererBytes()),
                 journal.mounted,journal.restored,journal.pending,
                 int(w.wing),int(w.systems),int(journal.persisted),journal.shipWrites,
-                int(app->fx),int(app->fxMask),unsigned(app->sampling),unsigned(activeSampling),sampleFallbacks,unsigned(slot?slot->address:0),slot?slot->label:"unknown",
+                int(app->fx),int(app->fxMask),unsigned(app->sampling),unsigned(app->flora),unsigned(activeSampling),sampleFallbacks,unsigned(slot?slot->address:0),slot?slot->label:"unknown",
                 journal.sequence(),journal.checkpointId(),
                 journal.writes,journal.errors,
                 batches,batches?age95():0u);
@@ -652,6 +652,10 @@ void command(const char* cmd) {
     }
     fence();app->world.berth(1);app->idle=0;
     app->menu=app->map=app->journal=app->paused=false;lastUs=micros();
+  } else if(n==7&&!strncmp(cmd,"flora ",6)&&arg>=0&&arg<=2){
+    if(app->held||last.down||count){Serial.println("ERR finish interaction");return;}
+    atlas::releaseFittings();history.release();
+    app->flora=uint8_t(arg);
   } else if(n==10&&!strncmp(cmd,"sampling ",9)&&arg>=0&&arg<=7){
     if(app->held||last.down||count){Serial.println("ERR finish interaction");return;}
     atlas::releaseFittings();history.release();

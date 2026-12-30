@@ -167,6 +167,26 @@ void plantContinuity(Frame& live,Frame& reference){
   assert(reference.pixels!=live.pixels && !a.replayed);
   reference.draw(a,false);
   assert(live.pixels==reference.pixels);
+  // The optional foliage methods share the same path and depth ordering.
+  // Compare the foreground/worker merge with serial submission after each
+  // change, including the immediate switch back to full detail.
+  for(bool wide:{true,false}){
+    a.landscape=wide;
+    for(Quality quality:{Half,Native,Third}){
+      a.quality=quality;
+      int stamps=0;
+      for(int variant:{0,1,2,0}){
+        a.flora=uint8_t(variant);
+        live.draw(a,true);
+        assert(!a.replayed);
+        if(!variant)stamps=a.cachedFacets;
+        else assert(a.cachedFacets*10<stamps*9);
+        ++w.geometry;
+        reference.draw(a,false);
+        assert(live.pixels==reference.pixels);
+      }
+    }
+  }
   // The previous allocation hit a replay on the sixteenth pan frame.
   App pan;pan.init(Hybrid);pan.pack=1;pan.service=sample;
   assert(motionStart(pan,6));

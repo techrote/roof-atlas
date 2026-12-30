@@ -1,0 +1,82 @@
+#if defined(ATLAS_HANDHELD)
+  void choosePlants(Trim& d){
+    if(a.stableGrowth&&a.extendedGrowth&&w.wing==1){
+      d.broad=a.flora>=1;
+      if(a.flora==2)d.sprig=sprig;
+    }
+  }
+  // The textured strip turns about a real 3D stem. Both ends are projected
+  // independently. Interpolate reciprocal depth down the stem so the leaves
+  // pass behind rails and branches on the way down. Stamp n=2 is a cutout.
+  static void sprig(void* ctx,Vec root,Vec tip,float width,unsigned kind){
+    auto& r=*static_cast<Renderer*>(ctx);
+    const int id=r.submitted++;
+    if(!(id&127))r.service();
+    if((r.replay&&id<r.replayFrom)||(!r.replay&&r.replayFrom>=0))return;
+    Point a=r.camera(root),b=r.camera(tip);
+    if(std::max(a.q,b.q)<Near||width<=0)return;
+    float u=0,v=1;
+    if(a.q<Near){u=(Near-a.q)/(b.q-a.q);a=cut(a,b);}
+    if(b.q<Near){v=(a.q-Near)/(a.q-b.q);b=cut(b,a);}
+    a=r.project(a);b=r.project(b);
+    if(a.y>b.y){std::swap(a,b);std::swap(u,v);}
+    const int lo=std::max(0,int(std::ceil(a.y))),hi=std::min(r.height,int(std::ceil(b.y)));
+    if(lo>=hi)return;
+    const float scale=.5f*width*r.f/Scale;
+    const float left=std::min(a.x-a.q*scale,b.x-b.q*scale);
+    const float right=std::max(a.x+a.q*scale,b.x+b.q*scale);
+    if(left>=r.width||right<=-.25f)return;
+    Stamp local;
+    Stamp* slot=r.replay?&local:r.reserveStamp(id);
+    if(!slot)return;
+    auto& s=*slot;
+    s.n=2;s.low=lo;s.high=hi;s.ink=uint16_t(kind);
+    s.wet=r.a.ripple&&(kind&3)==0;
+    s.x[0]=int16_t(cap(int(8*a.x),-32767,32767));
+    s.x[1]=int16_t(cap(int(8*b.x),-32767,32767));
+    s.y[0]=int16_t(cap(int(8*a.y),-32767,32767));
+    s.y[1]=int16_t(cap(int(8*b.y),-32767,32767));
+    s.y[2]=int16_t(u*4096);s.y[3]=int16_t(v*4096);
+    s.q[0]=uint16_t(cap(int(a.q),1,62501));s.q[1]=uint16_t(cap(int(b.q),1,62501));
+    s.q[2]=uint16_t(cap(int(8*a.q*scale),1,32767));
+    s.q[3]=uint16_t(cap(int(8*b.q*scale),1,32767));
+    if(r.replay){
+      if(r.earlyGarden)r.frontFacet(s);else r.finalFacet(s);
+    }else if(r.nativeMasks)r.indexNative(lo,hi);
+    else if(r.facetRows)r.indexFacet(lo,hi,int(std::min(right,float(r.width))-std::max(left,0.f)));
+  }
+  template<bool beforeShade> void drawSprig(const Stamp& s,int start){
+    const auto& tile=botany::atlas[s.ink&3];
+    const float inv=1.f/std::max(1,s.y[1]-s.y[0]);
+    const float v0=float(s.y[2])*s.q[0],dv=float(s.y[3])*s.q[1]-v0;
+    for(int y=std::max(start,int(s.low));y<std::min(end,int(s.high));y++){
+      const float t=std::max(0.f,std::min(1.f,(8*y-s.y[0])*inv));
+      const int mid=int(s.x[0]+t*(s.x[1]-s.x[0]))-int(8*sampleX(y));
+      const int hw=std::max(1,int(s.q[2]+t*(s.q[3]-s.q[2])));
+      const int left=mid-hw;
+      const int x0=std::max(0,(left+7)>>3),x1=std::min(width,(mid+hw+7)>>3);
+      if(x0>=x1)continue;
+      const int depth=int(s.q[0]+t*(s.q[1]-s.q[0]));
+      const int row=cap(int((v0+dv*t)*(24.f/4096)/depth),0,23);
+      const char* tex=tile.cells+16*row;
+      const int du=65536/hw;
+      int off=(8*x0-left)*du;
+      int i=(y-first)*width+x0;
+      for(int x=x0;x<x1;++x,++i,off+=8*du){
+        if(depth<=m.depth[i])continue;
+        const char code=tex[(off>>13)^((s.ink&4)?15:0)];
+        if(code==' ')continue;
+        const unsigned color=tile.palette[code-'0'];
+        if constexpr(beforeShade){
+          if(behindTrim&&m.depth[i]&&!(m.color[i]&0x4000)){
+            const int id=m.color[i]&0x7fff;
+            behindTrim[id>>3]|=uint8_t(1u<<(id&7));
+          }
+          m.color[i]=uint16_t(0x4000|(s.wet<<8)|(color&255));
+          m.glow[i]=uint8_t(color>>8);
+        }else {m.color[i]=uint16_t(color);m.glow[i]=0;}
+        m.depth[i]=uint16_t(depth);
+      }
+    }
+  }
+#endif

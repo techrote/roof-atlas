@@ -83,10 +83,8 @@ inline void fittings(Trim& d,int fx,bool deferMachines=false,bool stableGrowth=f
         arrow(15.5f,1,23.7f,0,1);
       }
     }
-    growDetail(d,fx,beat,stableGrowth,extendedGrowth);
-    if(deferMachines){
-      if(w.feet>=4)salvage::header(d,-1);
-    }else salvage::works(d);
+    growDetail(d,fx,beat,stableGrowth,extendedGrowth,deferMachines);
+    if(!deferMachines)salvage::works(d);
   }else if(w.wing==2){
     annexDetail(d);
     if(fx&4)for(int i=0;i<14;i++){

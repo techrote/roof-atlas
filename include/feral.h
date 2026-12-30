@@ -13,7 +13,7 @@ inline void stag(Trim& d,Vec p,float r,int side){
     Vec root=v(edge,-.26f*r*side*f,-.19f*r,.11f*r);
     Vec point=v(edge,r*side*(.63f*f-.12f),r*(.23f-.36f*(i%3)),-.24f*r);
     d.quad(p,v(root,-.16f*r,-.062f*r,0),point,v(root,.17f*r,.12f*r,0),leaf[i]);
-    if((i%2==0||d.detail==2)&&(!d.extended||d.near(p,10.f+.75f*i))){
+    if(d.broad?i==2:((i%2==0||d.detail==2)&&(!d.extended||d.near(p,10.f+.75f*i)))){
       Vec fork=v(point,.32f*r*side,.22f*r,-.11f*r);
       d.tri(root,fork,v(root,side*.095f*r,-.13f*r,0),i%2?0x607d24:0xacc053);
     }
@@ -23,6 +23,23 @@ inline void stag(Trim& d,Vec p,float r,int side){
 // Pendant scarlet bracts form two alternating ranks down a bent stem.
 // Upper flowers have already opened. The newest hang as closed buds.
 inline void torch(Trim& d,Vec p,int side,float scale,int n){
+  if(d.broad){
+    // Broad, alternating red bracts share a bent stem.
+    Vec stem=p;
+    for(int i=0;i<n;i++){
+      const float s=side*(i%2?-1.f:1.f),r=scale*(1-.088f*i);
+      Vec node=v(stem,scale*(.041f*side-.04f*s),-.236f*scale,-.046f*scale);
+      Vec tip=v(node,.49f*s*r,.29f*r,-.31f*r);
+      d.tri(stem,node,tip,i%2?0xc9341c:0xee4422);
+      if(i<2){
+        d.tri(node,v(tip,-.04f*s*r,-.14f*r,.05f*r),tip,i?0xf96931:0xff9b30);
+        d.line(tip,v(tip,.07f*s*r,.15f*r,0),Gold,9);
+      }
+      stem=node;
+    }
+    d.tri(v(p,-.066f*scale,0,0),v(p,.096f*scale,0,0),stem,0xb93719);
+    return;
+  }
   Vec stem=p;
   for(int i=0;i<n;i++){
     float s=side*(i%2?-1.f:1.f),r=scale*(1-.088f*i);

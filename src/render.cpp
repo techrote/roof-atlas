@@ -11,6 +11,7 @@
 #if defined(ATLAS_HANDHELD)
 #include "strip_worker.h"
 #include "sampling/ripple.h"
+#include "plant_tiles.h"
 #if defined(ARDUINO)
 #include <esp32-hal.h>
 #else
@@ -385,8 +386,8 @@ struct Renderer {
       uint16_t(p.q+s*dq),uint16_t(p.q+t*dq),uint8_t(ink),energy,pen};
 #if defined(ATLAS_HANDHELD)
     if(r.tail){
-      if(r.count<SpanBase/Memory::LineWords)
-        std::memcpy(r.m.out+r.count*Memory::LineWords,&out,sizeof out);
+      if(r.count<TailLines)
+        std::memcpy(r.m.glow+r.count*sizeof(Line),&out,sizeof out);
       ++r.count;
       return;
     }
@@ -1393,11 +1394,18 @@ struct Renderer {
   // row origin. Lighting needs a pair boundary, facets can split anywhere.
   // A replay needs the whole generator, so take the ordinary path then.
   void waitForRows(){crew->join([this]{service();});}
-  // Band zero uses m.out for classification. Once complete, reuse it for
-  // lines and costs from the last three assemblies in the fitting generator.
+  // No glow is written by hull visibility. Stage deck lines there before
+  // clearing the first strip, and reuse the classification buffer for costs.
+  static constexpr int TailLines=sizeof(Memory::glow)/sizeof(Line);
   void machinery(){
     tail=true;used=TailStart;
     Trim d{w,w.shipActive(),2-(div-1),this,emit,submitFront,sphere};
+    choosePlants(d);
+    Trim plants=d;
+    if(a.stableGrowth)plants.detail=2;
+    plants.extended=a.stableGrowth&&a.extendedGrowth;
+    growDeck(d,plants,effects()|(a.fxMask&16),float((w.tick/5)%16)/16);service();
+    salvage::header(d,-1);service();
     salvage::header(d,1);service();
     salvage::turbine(d);service();
     salvage::wreck(d);
@@ -1405,7 +1413,7 @@ struct Renderer {
   }
   void combineRig(){
     const int last=used,lines=count;
-    const bool retry=replayFrom>=0||partner->replayFrom>=0||lines>SpanBase/Memory::LineWords;
+    const bool retry=replayFrom>=0||partner->replayFrom>=0||lines>TailLines;
     splitRig=false;
     used=partner->used;count=partner->count;replayFrom=partner->replayFrom;
     auto serial=[&]{
@@ -1426,12 +1434,13 @@ struct Renderer {
       auto& dst=stamps[used];
       if(used!=src)std::memcpy(&dst,&stamps[src],sizeof dst);
       ++used;
-      indexFacet(dst.low,dst.high,m.out[SpanBase+i-TailStart]);
+      if(nativeMasks)indexNative(dst.low,dst.high);
+      else indexFacet(dst.low,dst.high,m.out[SpanBase+i-TailStart]);
     }
     const int room=std::min(lines,MaxLines-count);
-    std::memcpy(m.lines+count*Memory::LineWords,m.out,room*sizeof(Line));
+    std::memcpy(m.lines+count*Memory::LineWords,m.glow,room*sizeof(Line));
     count+=room;a.stats.overflow+=lines-room;
-    balanceFacets();
+    if(facetRows)balanceFacets();
   }
   bool stageHull(int step){
     if(a.faceMode<6||(div==1&&!nativeGarden)||!overlap||!bins||replayFrom>=0)return false;
@@ -1537,7 +1546,7 @@ struct Renderer {
     a.stats.overflow=0;
     if(!w.wing)stamps.clear();
 #if defined(ATLAS_HANDHELD)
-    else if(!partner||a.faceMode<9||!facetRows||w.feet<4||stamps.constrained)stamps.collectTail();
+    else if(!partner||a.faceMode<9||(!facetRows&&!nativeMasks)||w.feet<4||stamps.constrained)stamps.collectTail();
 #endif
     mesh();palette();
     const uint32_t saved=w.tick;w.tick=a.artTime;
@@ -1546,9 +1555,9 @@ struct Renderer {
     bool pipeline=false;
     uint8_t lower[(MaxFaces+7)/8];
     if(partner){
-      if(a.faceMode>=9&&facetRows&&w.feet>=4&&!a.bandDepth&&!stamps.ahead&&!stamps.constrained)
+      if(a.faceMode>=9&&(facetRows||nativeMasks)&&w.feet>=4&&!a.bandDepth&&!stamps.ahead&&!stamps.constrained)
         stamps.ahead=new(std::nothrow) NextStrip;
-      splitRig=partner->splitRig=a.faceMode>=9&&facetRows&&w.feet>=4&&(a.bandDepth||stamps.ahead)&&stamps.reserveTail();
+      splitRig=partner->splitRig=a.faceMode>=9&&(facetRows||nativeMasks)&&w.feet>=4&&(a.bandDepth||stamps.ahead)&&stamps.reserveTail();
       // Fittings only read the world and write lines and paged stamps.
       // The foreground projects the hull while that work is under way.
       crew->begin([](void* p){
@@ -1583,7 +1592,10 @@ struct Renderer {
       first=std::max(0,base-2);end=std::min(height,base+step+2);
       int size=width*(end-first);
       if(!w.city)std::fill_n(m.color,size,a.style==Neon?rgb(8,6,24):rgb(23,35,51));
-      std::fill_n(m.glow,size,uint8_t(0));
+#if defined(ATLAS_HANDHELD)
+      if(!splitRig)
+#endif
+        std::fill_n(m.glow,size,uint8_t(0));
 #if defined(ATLAS_HANDHELD)
       if(sparse)std::fill_n(m.liveGlow,end-first,0u);
       if(!pipeline)
@@ -1618,6 +1630,7 @@ struct Renderer {
           a.timing.rig=partner->rigTime;
           if(splitRig){
             combineRig();
+            std::fill_n(m.glow,size,uint8_t(0));
             // Both cores scan beyond the last indexed ID if a strip's
             // list fills. The merged tail belongs to that scan too.
             partner->used=used;

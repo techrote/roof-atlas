@@ -297,13 +297,20 @@ inline void bloom(Trim& d,Vec p,float r,bool orange) {
 
 inline void tassels(Trim& d,Vec p,float scale,int n,bool violet){
   // A scalloped curtain of spent flowers and trailing stems.
+  if(d.sprig&&violet){
+    for(int j=0;j<n;j+=2){
+      Vec a=v(p,.37f*j+.08f,0,.09f*(j%3));
+      d.sprig(d.context,a,v(a,.15f,-(.98f+.16f*((j*3)%5))*scale,.08f),.76f,2|((j&2)<<1));
+    }
+    return;
+  }
   for(int j=0;j<n;++j){
     Vec a=v(p,.37f*j,0,.09f*(j%3));
     Vec t=v(a,.13f,(-.63f-.29f*((j*3)%5))*scale,.08f);
     d.line(a,t,Lime,6);
     d.tri(v(a,-.18f,-.1f,0),v(a,.22f,0,0),t,
           violet?(j%2?0xab74c5:0xd6a9ee):(j%2?0xb42439:0xed4770));
-    if(d.detail&&d.near(p,11)) {
+    if(d.detail&&!d.broad&&d.near(p,11)) {
       Vec m{a.x,(a.y+t.y)*.5f,a.z-.03f};
       d.tri(m,v(m,.28f,.05f,.08f),v(t,-.16f,-.16f,-.07f),violet?0x8550a2:0xd24836);
     }
@@ -563,7 +570,26 @@ inline void rail(Trim& d,float x,float h,float z,int n,bool along){
 }
 }
 
-inline void growDetail(Trim& d,int fx,float beat,bool stableGrowth=false,bool extendedGrowth=false) {
+// A contiguous suffix so split producers can still append in painter order.
+inline void growDeck(Trim& d,Trim plants,int fx,float beat) {
+  using namespace glasshouse;
+  if(d.near({15,8,16},26)){
+    breach::spillway(d,fx&2,beat,plants.extended?&plants:nullptr);
+    if(d.near({7,7,13},plants.extended?23.f:13.f)){
+      tassels(plants,{5.03f,8,13},.96f,7,true);
+      tassels(plants,{7.31f,8,13},.77f,4,true);
+    }
+  }
+  plants.extended=false;
+  if(d.visible({25,10,26},13,14))gallery(d);
+  if(d.visible({13,14,35},9,14))orchard(plants);
+  nursery(plants);
+  rail(d,8.9f,9,13,6,true);rail(d,11.9f,9,25,8,true);
+  rail(d,20.1f,9,14,8,true);rail(d,20.1f,9,24,10,true);
+  rail(d,10,9,36.08f,10,false);
+  rail(d,5.1f,13,30,6,true);rail(d,21.9f,13,30,6,true);
+}
+inline void growDetail(Trim& d,int fx,float beat,bool stableGrowth=false,bool extendedGrowth=false,bool deferDeck=false) {
   using namespace glasshouse;
   // Keep rosettes, fronds, hanging flowers and vines on the same distance
   // thresholds through Auto resolution changes. The original detail still
@@ -583,19 +609,8 @@ inline void growDetail(Trim& d,int fx,float beat,bool stableGrowth=false,bool ex
   if(d.near({15,8,16},26)){
     breach::loom(plants.extended?plants:d,fx&1);
     breach::drain(d,fx&2,beat,plants.extended);
-    breach::spillway(d,fx&2,beat,plants.extended?&plants:nullptr);
-    if(d.near({7,7,13},plants.extended?23.f:13.f)){
-      tassels(plants,{5.03f,8,13},.96f,7,true);
-      tassels(plants,{7.31f,8,13},.77f,4,true);
-    }
+    breach::curtain(d);
   }
-  plants.extended=false;
-  if(d.visible({25,10,26},13,14))gallery(d);
-  if(d.visible({13,14,35},9,14))orchard(plants);
-  nursery(plants);
-  rail(d,8.9f,9,13,6,true);rail(d,11.9f,9,25,8,true);
-  rail(d,20.1f,9,14,8,true);rail(d,20.1f,9,24,10,true);
-  rail(d,10,9,36.08f,10,false);
-  rail(d,5.1f,13,30,6,true);rail(d,21.9f,13,30,6,true);
+  if(!deferDeck)growDeck(d,plants,fx,beat);
 }
 }

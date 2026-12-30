@@ -1,5 +1,11 @@
 # Salt Choir development builds
 
+## Broad leaves and cutout flowers · experimental CYD f055729
+
+[**Hybrid**](f055729/roof-atlas-cyd-010-dev-hybrid.zip) · [Stone](f055729/roof-atlas-cyd-010-dev-stone.zip) · [Neon](f055729/roof-atlas-cyd-010-dev-neon.zip) · [**Offline comparison**](f055729/Grow-Ladder-f055729.zip) · [Checksums](f055729/SHA256SUMS.txt) · [Source](https://github.com/techrote/roof-atlas/tree/f055729852bb7b170446d2de32dc55a51e242d38) · [COM19 measurements](../docs/salt-choir/foliage.md) · [Install and recover](../docs/CYD-010.md)
+
+In Grow Ladder hold **Motion** to compare Full, Broad and Sprig. The CYD starts with fixed Half, Weave and Sprig. COM19 ran the Hybrid application with both buffer sizes. Full images and the other profiles received package checks only. Full writes erase saves. To compare offline, extract the viewer ZIP and open **Grow-Ladder.html**.
+
 ## Fixed Half and selective shimmer · experimental CYD 43b12c0
 
 [**Hybrid**](43b12c0/roof-atlas-cyd-010-dev-hybrid.zip) · [Stone](43b12c0/roof-atlas-cyd-010-dev-stone.zip) · [Neon](43b12c0/roof-atlas-cyd-010-dev-neon.zip) · [**Offline Sampling Room and Falls Walk**](43b12c0/Sampling-Room-43b12c0.zip) · [Checksums](43b12c0/SHA256SUMS.txt) · [Source](https://github.com/techrote/roof-atlas/tree/43b12c072d56f02d4f5509d2004c5dd72053b23e) · [COM19 results and controls](../docs/salt-choir/scaling.md) · [Install and recover](../docs/CYD-010.md)

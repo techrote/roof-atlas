@@ -65,7 +65,7 @@ Only the Hybrid application ran on hardware. The prior full image was verified p
 
 ## Reproduce
 
-Run from the repository root with Python, Pillow and NumPy. Substitute your executable directory for `Release` on a single-configuration generator. The room target checks the renderer and headers against the firmware source before labelling the images.
+Use the [43b12c0 source](https://github.com/techrote/roof-atlas/tree/43b12c072d56f02d4f5509d2004c5dd72053b23e) for these historical timings. See the [foliage comparison](foliage.md) for the newer build. Run from the repository root with Python, Pillow and NumPy. Substitute your executable directory for `Release` on a single-configuration generator. The room target checks the renderer and headers against the firmware source before labelling the images.
 
 ```sh
 cmake -S tools/sampling/canopy -B build/scaling -DCAPTURE_LABEL=43b12c0

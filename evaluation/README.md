@@ -1,5 +1,11 @@
 # Salt Choir development builds
 
+## Fixed Half and selective shimmer · experimental CYD 43b12c0
+
+[**Hybrid**](43b12c0/roof-atlas-cyd-010-dev-hybrid.zip) · [Stone](43b12c0/roof-atlas-cyd-010-dev-stone.zip) · [Neon](43b12c0/roof-atlas-cyd-010-dev-neon.zip) · [**Offline Sampling Room and Falls Walk**](43b12c0/Sampling-Room-43b12c0.zip) · [Checksums](43b12c0/SHA256SUMS.txt) · [Source](https://github.com/techrote/roof-atlas/tree/43b12c072d56f02d4f5509d2004c5dd72053b23e) · [COM19 results and controls](../docs/salt-choir/scaling.md) · [Install and recover](../docs/CYD-010.md)
+
+The CYD starts in fixed Half. In Grow Ladder hold the resolution tile to cycle through eight methods including Contour, Current and Ripple. COM19 ran the Hybrid application on both display buffers. The full images and other profiles received package checks only. A full write erases saves. The separate Sampling Room ZIP contains two offline HTML comparisons. The playable chapter browser build is unchanged.
+
 ## Longer foliage draw distance · experimental CYD 367fa9b
 
 [**Hybrid**](367fa9b/roof-atlas-cyd-010-dev-hybrid.zip) · [Stone](367fa9b/roof-atlas-cyd-010-dev-stone.zip) · [Neon](367fa9b/roof-atlas-cyd-010-dev-neon.zip) · [**Offline Sampling Room**](367fa9b/Sampling-Room-367fa9b.zip) · [Checksums](367fa9b/SHA256SUMS.txt) · [Source](https://github.com/techrote/roof-atlas/tree/367fa9babe73ba410f080cf555a73631fbdb4c66) · [COM19 measurements](../docs/salt-choir/growth.md) · [Install and recover](../docs/CYD-010.md)

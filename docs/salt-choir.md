@@ -49,7 +49,7 @@ The three short films cut between real walking views and the action that changes
 
 ## Evaluate this build
 
-**Handheld** · [Hybrid 367fa9b](../evaluation/367fa9b/roof-atlas-cyd-010-dev-hybrid.zip) · [Draw distance and COM19 timings](salt-choir/growth.md) · [Six methods on COM9 and COM19](salt-choir/sampling.md) · [All profiles](../evaluation/README.md) · [Checksums](../evaluation/367fa9b/SHA256SUMS.txt) · [Install and recover](CYD-010.md) · [Adaptive steering, three boards and Native measurements](salt-choir/adaptive.md). In Grow Ladder, hold the resolution tile to change how Half draws the scene. Auto holds Half through gentle turns, uses Third when turning rapidly and returns to Native at rest.
+**Handheld** · [Hybrid 43b12c0](../evaluation/43b12c0/roof-atlas-cyd-010-dev-hybrid.zip) · [Fixed Half, doubled plant range and COM19 results](salt-choir/scaling.md) · [Sampling Room](../evaluation/43b12c0/Sampling-Room-43b12c0.zip) · [Six methods on COM9 and COM19](salt-choir/sampling.md) · [All profiles](../evaluation/README.md) · [Checksums](../evaluation/43b12c0/SHA256SUMS.txt) · [Install and recover](CYD-010.md) · [Adaptive steering, three boards and Native measurements](salt-choir/adaptive.md). The CYD starts at fixed Half. In Grow Ladder, Weave is selected by default. Hold the resolution tile to change how Half draws the scene. Auto holds Half through gentle turns, uses Third when turning rapidly and returns to Native at rest.
 
 **Browser** · Extract [Flowering](../evaluation/dade72e/Salt-Choir-010-web.zip) and open **index.html**. In Grow Ladder, open **Compare effects** to toggle the two new layers separately.
 

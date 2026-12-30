@@ -12,9 +12,9 @@ Extract the ZIP and open **index.html**. Select **Board Salt Choir** or walk nor
 |---|---|---|
 | [![The west crossing](docs/salt-choir/bloom/worklight.png)](docs/salt-choir/bloom/flowering.mp4) | [![Containment](docs/salt-choir/containment.png)](docs/salt-choir/greenglass.mp4) | [![Prototype](docs/salt-choir/spindle.png)](docs/salt-choir/instrument-wells.mp4) |
 
-[**Sampling Room**](evaluation/367fa9b/Sampling-Room-367fa9b.zip) · [Compare six methods with COM19 timings](docs/salt-choir/growth.md) on the longer-range walk and canopy pan. Extract the ZIP and open the HTML offline.
+[**Sampling Room**](evaluation/43b12c0/Sampling-Room-43b12c0.zip) · [Compare nine methods with COM19 timings](docs/salt-choir/scaling.md). Extract the ZIP. Open **Sampling-Room.html** for the walk, pan and frozen-scene shimmer test. Open **Falls-Walk.html** for the draw distance comparison.
 
-[**010 experimental CYD Hybrid · 367fa9b**](evaluation/367fa9b/roof-atlas-cyd-010-dev-hybrid.zip) · [Longer plant draw distance](docs/salt-choir/growth.md) · [Foliage fix and six methods on COM9 and COM19](docs/salt-choir/sampling.md) · [Watch the canopy pan](docs/salt-choir/sampling/canopy.gif) · [Adaptive steering and Native performance](docs/salt-choir/adaptive.md) · [Profiles and checksums](evaluation/README.md) · [Flowering canopy, COM14 and COM19 results](docs/salt-choir/flowering.md) · [Earlier lighting pass](docs/salt-choir/lighting.md) · [Breach reference kits](evaluation/f23aec0/) · [Install and recover](docs/CYD-010.md). [Rootbound snapshot](https://github.com/techrote/roof-atlas/tree/snapshot/rootbound-010) · [Rootbound browser ZIP](https://github.com/techrote/roof-atlas/raw/refs/heads/snapshot/rootbound-010/evaluation/0686194/Salt-Choir-010-web.zip). [Previous Oxide evaluator and firmware](evaluation/ab0f344/).
+[**010 experimental CYD Hybrid · 43b12c0**](evaluation/43b12c0/roof-atlas-cyd-010-dev-hybrid.zip) · [Fixed Half, doubled plant range and three new filters](docs/salt-choir/scaling.md) · [Previous range](docs/salt-choir/growth.md) · [Foliage fix and six methods on COM9 and COM19](docs/salt-choir/sampling.md) · [Watch the canopy pan](docs/salt-choir/sampling/canopy.gif) · [Adaptive steering and Native performance](docs/salt-choir/adaptive.md) · [Profiles and checksums](evaluation/README.md) · [Flowering canopy, COM14 and COM19 results](docs/salt-choir/flowering.md) · [Earlier lighting pass](docs/salt-choir/lighting.md) · [Breach reference kits](evaluation/f23aec0/) · [Install and recover](docs/CYD-010.md). [Rootbound snapshot](https://github.com/techrote/roof-atlas/tree/snapshot/rootbound-010) · [Rootbound browser ZIP](https://github.com/techrote/roof-atlas/raw/refs/heads/snapshot/rootbound-010/evaluation/0686194/Salt-Choir-010-web.zip). [Previous Oxide evaluator and firmware](evaluation/ab0f344/).
 
 **CYD 009.1 experimental** · [Firmware downloads](https://github.com/techrote/roof-atlas/releases/tag/roof-atlas-cyd-009.1) · [Install and roll back](docs/CYD-009.1.md) · [Touch walk, save check and performance](docs/COM9-009.1.md)
 
@@ -96,7 +96,7 @@ In [007 on physical hardware](docs/COM14-007.md), Neon led the 70-frame landscap
 ## Two ways to see the project
 
 - [Interactive concept](docs/concept.md) preserves the original fixed-camera presentation with four sculptures and all 36 combinations of viewpoint, subject and finish. The [standalone study](web/concept.html) works offline without a build.
-- [Playable explorer](docs/building.md) adds free movement, real occlusion, survey maps, two floors, procedural passages, shortcuts and saved progress. The browser and device share the same art, simulation and renderer. The browser defaults to native sampling. The CYD starts in Auto.
+- [Playable explorer](docs/building.md) adds free movement, real occlusion, survey maps, two floors, procedural passages, shortcuts and saved progress. The browser and device share the same art, simulation and renderer. The browser defaults to native sampling. The experimental 010 CYD starts in fixed Half. Auto remains available.
 
 | Topology Gardens | The Loom | The Convergence |
 |---|---|---|

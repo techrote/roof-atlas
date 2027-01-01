@@ -239,6 +239,12 @@ struct PanelTail {
   void poll(){if(active&&!lcd.dmaBusy())close();}
 } tail;
 bool panelStarted=false,splitTransfer=false;
+// Blackwater uses only its own strip memory. Alternate two banks in
+// the existing 72-row DMA block so the next strip can be packed while
+// the panel reads the previous one. Half filters can carry one row pair.
+constexpr int CaveBank=BandPixels/2;
+static_assert(CaveBank>=320*(2*16+2));
+bool caveBanks=false;
 int wireBase=0;
 void IRAM_ATTR acquire() {
   tail.poll();
@@ -326,13 +332,14 @@ void sendBand() {
   }
   ++transfers;
   if (peak<staged) peak=staged;
-  if(splitTransfer){
+  if(splitTransfer||caveBanks){
     const auto now=micros();
     lcd.waitDMA();
     app->timing.wireWait+=micros()-now;
   }
   lcd.writePixelsDMA(reinterpret_cast<const lgfx::swap565_t*>(pixels),staged);
   staged=0;
+  if(caveBanks)wireBase=CaveBank-wireBase;
 }
 void beginStrip(int n) {
   acquire();
@@ -347,9 +354,9 @@ void beginStrip(int n) {
   const int reserved=history.usingTail()?atlas::Temporal::Words:
                      app->bandDepth?atlas::App::DepthWords:0;
   const int extra=app->nativeTables?atlas::App::TableWords:app->weavePlants?atlas::App::PlantWords:0;
-  const int limit=dmaCapacity-reserved-extra;
+  const int limit=caveBanks?CaveBank:dmaCapacity-reserved-extra;
   if (staged+n>limit) sendBand();
-  if (!staged && !splitTransfer) {
+  if (!staged && !splitTransfer && !caveBanks) {
     const uint32_t now=micros();
     lcd.waitDMA();
     app->timing.wireWait+=micros()-now;
@@ -375,7 +382,7 @@ void scaledStrip(void*,int y,int rows,const uint16_t* src,int div) {
         // [34,40). Neither ever needs to touch the plant table.
         static_assert(BandPixels-atlas::App::DepthWords-atlas::App::PlantWords==40*320);
         const int row=splitTransfer?py%40:40;
-        wireBase=row<6?34*320:0;
+        if(splitTransfer)wireBase=row<6?34*320:0;
         beginStrip(2*w);
         auto* dst=dma+wireBase+staged;
         atlas::weaveWire(dst,src,w/2);
@@ -399,9 +406,9 @@ void scaledStrip(void*,int y,int rows,const uint16_t* src,int div) {
   const int width=app->width(),n=width*rows;
   beginStrip(n);
   if(app->scaledPrompt){
-    atlas::directWire(dma+staged,width,y,rows,src,div);
-    if(y+rows>app->height()-29)app->overlay(y,rows,dma+staged,true);
-  }else atlas::expandWire(dma+staged,width,y,rows,src,div);
+    atlas::directWire(dma+wireBase+staged,width,y,rows,src,div);
+    if(y+rows>app->height()-29)app->overlay(y,rows,dma+wireBase+staged,true);
+  }else atlas::expandWire(dma+wireBase+staged,width,y,rows,src,div);
   endStrip(n);
 }
 void strip(void*, int, int rows, const uint16_t* p) {
@@ -409,8 +416,9 @@ void strip(void*, int, int rows, const uint16_t* p) {
   beginStrip(n);
   // The source strip and both DMA buffers are word aligned. Swap both
   // pixels together without reversing their order or aliasing uint16_t.
-  if(!((uintptr_t(p)|uintptr_t(dma+staged))&3u) && !(n&1)){
-    auto* dst=static_cast<uint16_t*>(__builtin_assume_aligned(dma+staged,4));
+  auto* const target=dma+wireBase+staged;
+  if(!((uintptr_t(p)|uintptr_t(target))&3u) && !(n&1)){
+    auto* dst=static_cast<uint16_t*>(__builtin_assume_aligned(target,4));
     auto* src=static_cast<const uint16_t*>(__builtin_assume_aligned(p,4));
     for(int i=0;i<n;i+=2){
       uint32_t pair;
@@ -418,7 +426,7 @@ void strip(void*, int, int rows, const uint16_t* p) {
       pair=((pair&0x00ff00ffu)<<8)|((pair>>8)&0x00ff00ffu);
       std::memcpy(dst+i,&pair,4);
     }
-  }else for(int i=0;i<n;++i)dma[staged+i]=__builtin_bswap16(p[i]);
+  }else for(int i=0;i<n;++i)target[i]=__builtin_bswap16(p[i]);
   endStrip(n);
 }
 bool IRAM_ATTR sampleDuringDraw() {
@@ -446,9 +454,15 @@ void present(bool allowYield=false,uint32_t* done=nullptr,bool measure=false,uin
                    (app->perfMask&16)&&!(app->tuning&16)&&app->world.city;
   const bool native=garden&&app->landscape&&app->world.city&&dmaCapacity==BandPixels&&
                     app->divisor()==1&&!app->menu&&!app->map&&!app->journal;
-  const bool overlap=(weave||native)&&app->overlapLCD;
+  const bool caveBand=cave&&app->handheld&&app->world.city&&app->landscape&&
+                      !app->menu&&!app->map&&!app->journal&&dmaCapacity==BandPixels&&app->divisor()<=2;
+  const bool overlap=(weave||native||caveBand)&&app->overlapLCD;
   splitTransfer=weave&&app->splitLCD;
-  if(!overlap)tail.close();
+  // A change of layout may repurpose the previous bank for garden tables.
+  // Otherwise beginStrip retires the tail before writing any new pixels.
+  const bool alternate=caveBand&&app->splitLCD;
+  if(!overlap||alternate!=caveBanks)tail.close();
+  caveBanks=alternate;
   wireBase=0;
   panelStarted=false;
   if(activeSampling==4){

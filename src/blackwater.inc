@@ -55,7 +55,26 @@ struct Palette {
 constexpr Palette palette{};
 struct P {float x,y,q,u,v;};
 struct Tri {P p[3];uint8_t tile,lux;uint16_t last;};
-struct Card {float x,y,w,h;int q,kind,fade;bool reverse;};
+// The original packed RGB565 falloff evaluated once for each tint/fade.
+// Keep transparency separate: a real, very dim texel can shade to black.
+struct Foliage {
+  uint16_t shaded[33][128]{};
+  constexpr Foliage(){
+    for(int fade=3;fade<=32;fade++)for(int i=0;i<128;i++){
+      const unsigned tint=i?tints[i]:0xff91;
+      unsigned packed=(tint|(tint<<16))&0x07e0f81fu;
+      packed=(packed*unsigned(fade)>>5)&0x07e0f81fu;
+      shaded[fade][i]=uint16_t(packed|(packed>>16));
+    }
+  }
+};
+constexpr Foliage foliage{};
+struct Card {
+  float y,dy;
+  int u,step,q,kind,fade;
+  uint16_t x0,x1,y0,y1;
+  bool reverse;
+};
 struct Frame {
   static constexpr int Rows=16,Max=842,Plants=180;
   // One bit per triangle and output band. Keep front to back order.
@@ -143,7 +162,14 @@ struct View {
     if(x+wid<0||x>=W||y+h<0||y>=H||h<1.f)return;
     if(tops==Frame::Plants){++a.stats.overflow;return;}
     const int gain=kind==8||kind==4||kind==2||kind==6?32:kind==5?17:25;
-    m.cards[tops++]={x,y,wid,h,int(ratio(10000,v.q)),kind,cap(gain-std::max(0,int((v.q-6)*1.25f)),3,32),flip};
+    // Project once for all bands. Both cores read the same fixed-point
+    // column origin even when the left of the plant is offscreen.
+    const int x0=std::max(0,upper(x));
+    const float scale=ratio(65536.f,wid);
+    m.cards[tops++]={y,ratio(64.f,h),int((x0-x)*scale),int(scale),int(ratio(10000,v.q)),
+      kind,cap(gain-std::max(0,int((v.q-6)*1.25f)),3,32),uint16_t(x0),
+      uint16_t(std::min(W,upper(x+wid))),uint16_t(std::max(0,upper(y))),
+      uint16_t(std::min(H,upper(y+h))),flip};
   }
   // Fourteen uneven facets around each cross-section. A cut below the
   // ballast drops from the rail viaduct to the lower pool.
@@ -308,6 +334,15 @@ struct View {
       P from=blend(l,r,ds*(x-l.x));
       const float factor=ratio(65536.f,from.q);
       int U=int(from.u*factor),V=int(from.v*factor);
+      // A single covered sample needs no second perspective endpoint.
+      if(x+1==end){
+        const int q=int(from.q);
+        if(q>m.depth[j]){
+          m.depth[j]=uint16_t(q);
+          m.color[j]=shade[tile[((V>>10)&4032)|((U>>16)&63)]];
+        }
+        continue;
+      }
       while(x<end){
         int run=std::min(16,end-x);
         float stop=std::min(r.x,float(x+run));
@@ -329,25 +364,69 @@ struct View {
       }
     }
   }
+  // Close plants can cover the whole screen several times over. Expand
+  // one run of equal symbols across all repeated rows, testing depth for
+  // each covered pixel. Transparent runs touch neither buffer.
+  void CAVE_KERNEL nearLeaf(const Card& c,int base,int lo,int hi){
+    const int width=c.x1-c.x0,flip=c.reverse?63:0,q=c.q;
+    const int first=std::min(63,c.u>>10);
+    const int last=std::min(63,(c.u+(width-1)*c.step)>>10);
+    const auto* shade=foliage.shaded[c.fade];
+    const uint32_t inv=0xffffffffu/unsigned(c.step)+1;
+    for(int y=lo;y<hi;){
+      const int sy=cap(int((y-c.y)*c.dy),0,63);
+      int stop=y+1;
+      while(stop<hi&&cap(int((stop-c.y)*c.dy),0,63)==sy)++stop;
+      const auto* row=cutouts[c.kind]+sy*64;
+      const int j=(y-base)*W+c.x0;
+      int left=0;
+      for(int s=first;s<=last;){
+        const int ink=row[s^flip];
+        do{++s;}while(s<=last&&row[s^flip]==ink);
+        // First x mapping to column s is ceil((1024*s-u)/step).
+        // The rounded-up reciprocal gives exact floor division for
+        // numerator and divisor below 2^16. The final run is clipped.
+        const int right=s>last?width:1+int((uint64_t(s*1024-c.u-1)*inv)>>32);
+        if(ink!='_'){
+          const uint16_t tint=shade[ink];
+          for(int line=y,index=j+left;line<stop;line++,index+=W){
+            for(int h=index;h<index+right-left;++h){
+              if(m.depth[h]<q){m.depth[h]=uint16_t(q);m.color[h]=tint;}
+            }
+          }
+        }
+        left=right;
+      }
+      y=stop;
+    }
+  }
   void CAVE_KERNEL leaf(const Card& c,int base,int lo,int hi){
-    const int x0=std::max(0,upper(c.x)),x1=std::min(W,upper(c.x+c.w));
-    if(x0>=x1||lo>=hi)return;
-    const float scale=ratio(65536.f,c.w);
-    int u=int((x0-c.x)*scale),step=int(scale);
-    if(c.reverse){u=65535-u;step=-step;}
-    lo=std::max(lo,upper(c.y));
-    hi=std::min(hi,upper(c.y+c.h));
+    lo=std::max(lo,int(c.y0));
+    hi=std::min(hi,int(c.y1));
+    if(c.x0>=c.x1||lo>=hi)return;
+    const int q=c.q;
+    const auto* shade=foliage.shaded[c.fade];
+    if(c.kind==8){
+      for(int y=lo;y<hi;y++){
+        int j=(y-base)*W+c.x0;
+        for(int x=c.x0;x<c.x1;x++,j++){
+          if(m.depth[j]<q){m.depth[j]=uint16_t(q);m.color[j]=shade[0];}
+        }
+      }
+      return;
+    }
+    if(c.step>1&&c.step<=410){nearLeaf(c,base,lo,hi);return;}
+    const int u=c.reverse?65535-c.u:c.u,step=c.reverse?-c.step:c.step;
     for(int y=lo;y<hi;y++){
-      int j=(y-base)*W+x0;
-      const int sy=cap(int((y-c.y)*(ratio(64.f,c.h))),0,63);
-      for(int x=x0,col=u;x<x1;x++,j++,col+=step){
-        if(m.depth[j]>=c.q)continue;
-        const unsigned tint=c.kind==8?0xff91:texel(c.kind,cap(col>>10,0,63),sy);
-        if(!tint)continue;
-        m.depth[j]=uint16_t(c.q);
-        unsigned packed=(tint|(tint<<16))&0x07e0f81fu;
-        packed=(packed*unsigned(c.fade)>>5)&0x07e0f81fu;
-        m.color[j]=uint16_t(packed|(packed>>16));
+      int j=(y-base)*W+c.x0;
+      const int sy=cap(int((y-c.y)*c.dy),0,63);
+      const auto* row=cutouts[c.kind]+sy*64;
+      for(int x=c.x0,col=u;x<c.x1;x++,j++,col+=step){
+        if(m.depth[j]>=q)continue;
+        const int ink=row[cap(col>>10,0,63)];
+        if(ink=='_')continue;
+        m.depth[j]=uint16_t(q);
+        m.color[j]=shade[ink];
       }
     }
   }
@@ -376,7 +455,7 @@ struct View {
     }
     for(int i=0;i<tops;i++){
       const Card& c=m.cards[i];
-      if(c.y+c.h>lo&&c.y<hi)leaf(c,base,lo,hi);
+      if(c.y1>lo&&c.y0<hi)leaf(c,base,lo,hi);
     }
   }
   void draw(Sink sink,void* context){

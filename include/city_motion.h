@@ -8,8 +8,8 @@ namespace atlas {
 struct MotionOptions {
   int route=-1,mode=-1;
   Quality quality=Auto;
-  uint8_t sampling=0,perfMask=App::PerfDefault;
-  bool adaptive=false,rates=false;
+  uint8_t sampling=0,perfMask=App::PerfDefault,tuning=App::TuneDefault;
+  bool adaptive=false,rates=false,proof=false;
   bool parse(const char* cmd){
     *this={};
     if(std::strncmp(cmd,"motion ",7))return false;
@@ -28,12 +28,15 @@ struct MotionOptions {
     if(*p++!=' '||!number(mode,15))return false;
     if(!*p)return true;
     if(*p++!=' ')return false;
-    // Optional +mask only on the fixed Grow Ladder comparison routes.
-    if(*p=='+'){
+    // Keep +mask as a historical 936d3df comparison. The t mask
+    // selects a combination of newer paths with that baseline enabled.
+    if(*p=='+'||((*p=='t'||*p=='p')&&p[1]>='0'&&p[1]<='9')){
       int value;
-      ++p;
+      proof=*p=='p'; // separate pixel checks, never use for timing
+      const bool newer=*p++!='+';
       if(route<11||mode!=15||!number(value,63)||*p++!=' ')return false;
-      perfMask=uint8_t(value);
+      if(newer)tuning=uint8_t(value);
+      else{perfMask=uint8_t(value);tuning=0;}
     }
     if(!std::strcmp(p,"native"))quality=Native;
     else if(!std::strcmp(p,"half"))quality=Half;

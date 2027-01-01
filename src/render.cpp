@@ -116,7 +116,7 @@ struct Memory {
   Vec previous{};
   float yaw=0,pitch=0;
   int width=0,divisor=0;
-  uint8_t style=0,pack=0,faceMode=0;
+  uint8_t style=0,pack=0,faceMode=0,stripStep=0;
   bool resident=false;
 #endif
 };
@@ -633,11 +633,28 @@ struct Renderer {
   // Specialize the surface treatment before scan conversion. The classic
   // inner loop needs neither a branch per pixel nor any sampler registers.
 #if defined(ATLAS_HANDHELD)
+  // GCC places template specializations in flash even when annotated.
+  // Instantiate the Grow Ladder visibility kernel in a concrete IRAM entry
+  // point. The historical path and all other materials stay in flash.
+#if defined(ARDUINO)
+  __attribute__((noinline))
+#endif
+  void ATLAS_HOT hullFace(Face& g,int band,int step){
+    rasterFace<false,true,true,true>(g,band,step,nullptr);
+  }
   template<bool textured,bool depthOnly=false,bool spans=false>
+  void face(Face& g,int band,int step,const skin::MaterialDef* def){
+    if constexpr(spans){
+      if(w.wing==1&&(a.tuning&32)){hullFace(g,band,step);return;}
+    }
+    rasterFace<textured,depthOnly,spans,false>(g,band,step,def);
+  }
+  template<bool textured,bool depthOnly,bool spans,bool quick>
+  ATLAS_INLINE void rasterFace(Face& g,int band,int step,const skin::MaterialDef* def){
 #else
   template<bool textured>
-#endif
   void face(Face& g,int band,int step,const skin::MaterialDef* def){
+#endif
     int axis=g.planeAxis>>6,plane=g.planeAxis&63,u=(axis+1)%3,v=(axis+2)%3;
     const float origin[]={eye.x,eye.y,eye.z};
     if(!band){
@@ -684,6 +701,14 @@ struct Renderer {
         }
       }
     }
+#endif
+#if defined(ATLAS_HANDHELD)
+    // The common unclipped rectangle needs neither a temporary vertex
+    // count at each corner nor four repeated near-plane classifications.
+    if(quick&&b[0].q>=Near&&b[1].q>=Near&&b[2].q>=Near&&b[3].q>=Near){
+      for(int i=0;i<4;++i)poly[i]=project(b[i]);
+      n=4;
+    }else
 #endif
     for(int i=0;i<4;i++){
       Point A=b[i],B=b[(i+1)&3];
@@ -787,7 +812,7 @@ struct Renderer {
         if(y0==y1)return;
         while(y0+1<y1&&covered(y1-1))--y1;
       }
-      if(spansFast&&y1-y0>=2&&sweep(poly,n,y0,y1,top,bottom,uint16_t(&g-m.faces)))return;
+      if(spansFast&&y1-y0>=(quick?1:2)&&sweep(poly,n,y0,y1,top,bottom,uint16_t(&g-m.faces)))return;
     }
 #else
     int y0=std::max(first,int(std::ceil(top))),y1=std::min(end,int(std::ceil(bottom)));
@@ -955,7 +980,8 @@ struct Renderer {
     }
     // releaseFittings() may have discarded the old masks at this pose.
     // Acquiring replacement bins above invalidates their contents.
-    cached=m.resident && samePose && m.divisor==div && m.faceMode==cacheKey;
+    cached=m.resident && samePose && m.divisor==div && m.faceMode==cacheKey && m.stripStep==step;
+    m.stripStep=uint8_t(step);
     m.style=a.style;m.pack=a.pack;m.faceMode=cacheKey;
     m.previous=eye;m.yaw=w.yaw;m.pitch=w.pitch;m.width=a.width();m.divisor=div;
     if(!cached)std::memset(bins,0,bytes);
@@ -1017,10 +1043,22 @@ struct Renderer {
       }
     }
   }
+  // Coordinates are 64 texel units per cell. On ESP32 the conversion
+  // instruction can apply the power-of-two scale before truncating.
+  static ATLAS_INLINE unsigned coord64(float p){
+#if defined(__XTENSA__)
+    int out;
+    asm("trunc.s %0, %1, 6" : "=a"(out) : "f"(p));
+    return unsigned(out);
+#else
+    return unsigned(int(p*64.f));
+#endif
+  }
   // The depth pass borrows the colour strip for a face ID and an edge bit.
   // Shade contiguous runs of the nearest surface once. A shared depth in a
   // span means the same reciprocal and mip footprint for every such sample.
   template<bool tuned> ATLAS_INLINE void shade(int band){
+    const bool compact=(a.tuning&4)!=0;
     const bool paired=a.faceMode>=10&&pack&&skin::Oxide>=0&&pack==&skin::packs[skin::Oxide];
     uint8_t* winners=earlyGarden?behindTrim:(bins&&!cached?bins+band*stride:nullptr);
     if(winners&&!earlyGarden)std::memset(winners,0,stride);
@@ -1039,6 +1077,24 @@ struct Renderer {
         // high byte from the glow lane, which remains black for solid steel.
         if constexpr(tuned){
           if(id&0x4000){
+            if(compact&&!wet){
+              // The low byte is already final. Keep the depth check
+              // because an uncovered sample can hold an old face ID.
+              const int stop=j+width-x;
+              do{
+#if !defined(ARDUINO)
+                if(m.color[j]&0x200)++a.cardHits[y];
+#endif
+#if defined(__XTENSA__) || defined(_WIN32) || (defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__)
+                reinterpret_cast<unsigned char*>(&m.color[j])[1]=m.glow[j];
+#else
+                m.color[j]=uint16_t((m.glow[j]<<8)|(m.color[j]&255));
+#endif
+                m.glow[j++]=0;
+              }while(j<stop && m.depth[j] && (m.color[j]&0x4000));
+              x=width-(stop-j);
+              continue;
+            }
 #if !defined(ARDUINO)
             if(id&0x200)++a.cardHits[y];
 #endif
@@ -1064,6 +1120,9 @@ struct Renderer {
             const auto* tile=skin::oxidePairs[OxideBlend::slot(mat)];
             const bool ceiling=(g.mat&16)&&axis==1;
             const float slope=slopes[baseIndex[axis]+(g.planeAxis&63)]*.5f;
+            // Quarter-pixel phases are exact in binary32, even across
+            // the full panel. Step the camera column only, never UVs.
+            float column=x+.5f-center;
             int lastZ=-1,d=0,shift=0,bits=0,mask=0;
             float distance=0;
             const uint8_t* samples=nullptr;
@@ -1085,9 +1144,11 @@ struct Renderer {
               }
               int value=d;
               if(samples){
-                const float across=x+.5f-center;
-                const unsigned tu=unsigned(int((originU+(rayU+stepU*across)*distance)*64));
-                const unsigned tv=unsigned(int((originV+(rayV+stepV*across)*distance)*64));
+                const float across=compact?column:x+.5f-center;
+                const float u=originU+(rayU+stepU*across)*distance;
+                const float v=originV+(rayV+stepV*across)*distance;
+                const unsigned tu=compact?coord64(u):unsigned(int(u*64));
+                const unsigned tv=compact?coord64(v):unsigned(int(v*64));
                 // The nearest footprint always selects the high nibble
                 // of the level-zero pair, with no fractional blend.
                 if(!mix)value+=(samples[((tv&124)<<3)+((tu>>2)&31)]>>4)-8;
@@ -1100,7 +1161,7 @@ struct Renderer {
                 if(outline){m.glow[j]=uint8_t(energy);markGlow(x,y);}
               }
               m.color[j]=col;
-              ++x;++j;
+              ++x;++j;column+=1.f;
             }while(x<width && m.depth[j] && (m.color[j]&0x7fff)==id);
             continue;
           }
@@ -1507,16 +1568,16 @@ struct Renderer {
     partner->aheadStep=step;
     return true;
   }
+  void nextHull(){
+    const int base=aheadBand*aheadStep;
+    firstNew=base+2;first=nativeGarden?firstNew:base-2;
+    end=std::min(height,base+aheadStep+2);
+    std::fill_n(hullDepth,(end-first)*width,uint16_t(0));
+    visibility(aheadBand,aheadStep);
+  }
   void startHull(int band){
     partner->aheadBand=band;
-    crew->begin([](void* p){
-      auto& r=*static_cast<Renderer*>(p);
-      const int base=r.aheadBand*r.aheadStep;
-      r.firstNew=base+2;r.first=r.nativeGarden?r.firstNew:base-2;
-      r.end=std::min(r.height,base+r.aheadStep+2);
-      std::fill_n(r.hullDepth,(r.end-r.first)*r.width,uint16_t(0));
-      r.visibility(r.aheadBand,r.aheadStep);
-    },partner);
+    crew->begin([](void* p){static_cast<Renderer*>(p)->nextHull();},partner);
   }
   // GCC puts template specializations in flash. Concrete IRAM entry
   // points keep the common facet and color kernels resident on both cores.
@@ -1565,6 +1626,13 @@ struct Renderer {
     gardenShade();
     shadeDone=clockUs();
     lighting();
+    if(helper&&aheadBand){
+      // Release just the finished rows. The main core can now draw lines,
+      // bloom and send them. The worker moves to disjoint hull scratch
+      // immediately, even if the main core is still finishing its rows.
+      crew->mark();
+      nextHull();
+    }
   }
   template<void (Renderer::*pass)()> void both(int cut=-1){
     int last=end;
@@ -1647,7 +1715,7 @@ struct Renderer {
 #endif
         std::fill_n(m.depth,size,uint16_t(0));
 #if defined(ATLAS_HANDHELD)
-      bool together=false;
+      bool together=false,chained=false;
       if(fast){
         firstNew=first+(overlap&&band?4:0);
         if(firstNew!=first)std::fill_n(m.depth,4*width,uint16_t(65535));
@@ -1729,6 +1797,8 @@ struct Renderer {
               if(weighted>0)half+=(weighted-half)/3;
             }
             const int cut=firstNew+(half&~1);
+            chained=(a.tuning&1)&&pipeline&&base+step<height&&cut>firstNew&&cut<end;
+            partner->aheadBand=chained?band+1:0;
             partner->facetsDone=partner->shadeDone=stamp;
             both<&Renderer::gardenRows>(cut);
             // Report wall time between the two cores' last completions
@@ -1800,7 +1870,7 @@ struct Renderer {
       // Band zero built all strip masks and projections. The next hull
       // reads those immutable entries, never this strip or the SPI buffer.
       const bool next=pipeline&&base+step<height;
-      if(next)startHull(band+1);
+      if(next&&!chained)startHull(band+1);
 #endif
 #if defined(ATLAS_HANDHELD)
       if(sparse){

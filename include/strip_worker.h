@@ -31,7 +31,7 @@ class StripWorker {
 #else
   std::mutex gate;
   std::condition_variable changed;
-  bool stop=false;
+  bool stop=false,marked=false;
   void loop(){
     std::unique_lock<std::mutex> lock(gate);
     while(true){
@@ -50,7 +50,9 @@ public:
 #if defined(ARDUINO)
   StripWorker(){
 #if !CONFIG_FREERTOS_UNICORE
-    finished=xSemaphoreCreateBinary();
+    // A chained job publishes two milestones. The second must not be
+    // lost if it finishes before the main core consumes the first.
+    finished=xSemaphoreCreateCounting(2,0);
     if(finished&&xTaskCreatePinnedToCore(loop,"garden",6144,this,1,&task,1-xPortGetCoreID())!=pdPASS){
       vSemaphoreDelete(finished);
       finished=nullptr;
@@ -64,6 +66,7 @@ public:
     fn=run;arg=p;
     xTaskNotifyGive(task);
   }
+  void mark(){xSemaphoreGive(finished);}
   template<typename Service> void join(Service service){
     while(xSemaphoreTake(finished,1)!=pdTRUE)service();
   }
@@ -79,9 +82,13 @@ public:
     fn=run;arg=p;
     changed.notify_one();
   }
+  void mark(){
+    std::lock_guard<std::mutex> lock(gate);marked=true;changed.notify_one();
+  }
   template<typename Service> void join(Service){
     std::unique_lock<std::mutex> lock(gate);
-    changed.wait(lock,[this]{return !fn;});
+    changed.wait(lock,[this]{return marked||!fn;});
+    marked=false;
   }
 #endif
 };

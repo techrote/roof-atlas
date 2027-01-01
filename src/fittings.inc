@@ -122,7 +122,9 @@
   static_assert(Pages*PerPage*(4+160/8)<65536);
   // Shorter bands start the first DMA sooner. On the 320x240 garden,
   // six 40-row writes or five 48-row writes cover the panel evenly.
-  static_assert(6*ListWords+121<=Band*Span-28*160);
+  // Five 44-row transfers leave a final 20-row transfer. The six
+  // index lists still fit past the larger strip and its saved guards.
+  static_assert(6*ListWords+121<=Band*Span-30*160);
   static_assert(5*ListWords+81<=Band*Span-24*107);
   // At Native the 16 fresh rows per strip fit in NextStrip exactly.
   // The 20-row working set leaves four rows for guarded colours and
@@ -134,7 +136,7 @@
   const bool nativeGarden=earlyGarden&&w.wing==1&&a.faceMode>=13&&div==1&&width==Span;
   uint16_t* const nativeMasks=nativeGarden?m.color+(NativeRows+4)*Span:nullptr;
   const int stepRows=nativeGarden?NativeRows:earlyGarden&&w.wing==1&&a.landscape&&a.faceMode>=12&&div>1
-                   ?(div==2?20:16):(div==2?28:24);
+                   ?(div==2?(a.bandDepth&&(a.tuning&16)?22:20):16):(div==2?28:24);
   int facetStep()const{return stepRows;}
   uint16_t* const facetRows=earlyGarden&&div>1&&a.faceMode>=6?
     m.color+(facetStep()+4)*width:nullptr;
@@ -226,6 +228,21 @@
       const int i=int(x);return i+(x>i);
 #endif
     };
+#if defined(ATLAS_HANDHELD)
+    // A projected stamp often crosses the same two edges for the
+    // entire strip. Cache just their endpoints and deltas. Keep the
+    // original division per hit to retain exact depth and edge ties.
+    struct Crossing {
+      int y;
+      float dy,x,dx,q,dq;
+    };
+    Crossing edges[2]{};
+    unsigned lastPair=0;
+    auto cache=[&](int k,int j){
+      return Crossing{ys[k],float(ys[j]-ys[k]),float(xs[k]),float(xs[j]-xs[k]),
+                      float(depthAt[k]),float(depthAt[j]-depthAt[k])};
+    };
+#endif
     for(int y=std::max(start,int(s.low));y<std::min(end,int(s.high));++y){
       const int row=y<<s.shift;
       float l=1e8f,r=-1e8f,ql=0,qr=0;
@@ -248,8 +265,26 @@
         q=depthAt[k]+t*(depthAt[j]-depthAt[k]);
       };
       if(pair){
-        hit(pair>>12,(pair>>8)&15,l,ql);
-        hit((pair>>4)&15,pair&15,r,qr);
+#if defined(ATLAS_HANDHELD)
+        if(beforeShade&&(a.tuning&8)){
+          if(pair!=lastPair){
+            edges[0]=cache(pair>>12,(pair>>8)&15);
+            edges[1]=cache((pair>>4)&15,pair&15);
+            lastPair=pair;
+          }
+          auto cross=[&](const Crossing& e,float& x,float& q){
+            const float t=float(row-e.y)/e.dy;
+            x=(e.x+t*e.dx)*inv;
+            q=e.q+t*e.dq;
+          };
+          cross(edges[0],l,ql);
+          cross(edges[1],r,qr);
+        }else
+#endif
+        {
+          hit(pair>>12,(pair>>8)&15,l,ql);
+          hit((pair>>4)&15,pair&15,r,qr);
+        }
         if(l>r){std::swap(l,r);std::swap(ql,qr);}
       }else{
         for(int j=0,k=s.n-1;j<s.n;k=j++){
@@ -263,6 +298,36 @@
       if(x0>=x1)continue;
       float dq=qr==ql?0.f:(qr-ql)/(r-l),q=ql+(x0-l)*dq;
       int i=(y-first)*width+x0;
+#if defined(ATLAS_HANDHELD)
+      if constexpr(beforeShade){
+        if(a.tuning&8){
+          // One plate colour for the whole row. Hull visibility only
+          // changes when the hull ID behind a winning pixel changes.
+          auto* const z=m.depth;
+          auto* const surface=m.color;
+          auto* const glow=m.glow;
+          auto* const marks=behindTrim;
+          const unsigned low=0x4000u|(s.wet<<8)|(s.ink&255),high=s.ink>>8;
+          unsigned previous=~0u;
+          const int stop=i+(x1-x0);
+          for(;i<stop;++i,q+=dq){
+            const int depth=int(q),old=z[i];
+            if(depth<=old)continue;
+            if(marks&&old){
+              const unsigned id=surface[i]&0x7fff;
+              if(id!=previous&&!(id&0x4000)){
+                marks[id>>3]|=uint8_t(1u<<(id&7));
+                previous=id;
+              }
+            }
+            surface[i]=uint16_t(low);
+            glow[i]=uint8_t(high);
+            z[i]=uint16_t(depth);
+          }
+          continue;
+        }
+      }
+#endif
       for(int x=x0;x<x1;++x,++i,q+=dq){
         const int depth=int(q);
         if(depth<=m.depth[i])continue;
@@ -685,24 +750,32 @@
   // The ESP32 stores immediate floats behind L32R + WFR in IRAM routines.
   // One small RAM table allows its FPU to load the hot constants directly.
   // Preserve the binary32 operation order at every falloff boundary.
-#if defined(ARDUINO)
-  __attribute__((noinline))
-#endif
-  unsigned ATLAS_HOT gardenSample(const Vec& dir,float off,int q)const{
-    if(unsigned(q-1)>=65534)return 32u<<16;
-    const float t=q<4096?distances.values[q]:Scale/q;
-    const float x=eye.x+t*(dir.x+ch*off),y=eye.y+t*dir.y,z=eye.z+t*(dir.z-sh*off);
-    struct Lamps {
-      float floor=4.6f,deck=5,angle=.21f,gate=26,west=14,three=3,bulb=6.5f,four=4,drain=10.5f,
-            slope=.54f,tilt=.43f,slot=24.8f,step=3.9f,seven=7,ten=10,gain=4.5f,
-            low=4.9f,sprayStart=11,sprayMid=16,feed=15.1f,pool=5.5f,eight=8;
-    };
+  // Both IRAM paths use this single data table.
+  struct Lamps {
+    float floor=4.6f,deck=5,angle=.21f,gate=26,west=14,three=3,bulb=6.5f,four=4,drain=10.5f,
+          slope=.54f,tilt=.43f,slot=24.8f,step=3.9f,seven=7,ten=10,gain=4.5f,
+          low=4.9f,sprayStart=11,split=25,ceiling=8.625f,sprayMid=16,feed=15.1f,pool=5.5f,eight=8;
+  };
+  static ATLAS_INLINE const Lamps* gardenLamps(){
     static Lamps lamps;
     const Lamps* c=&lamps;
 #if defined(ARDUINO)
     asm("" : "+r"(c)); // Keep GCC from folding RAM loads back into literals.
 #endif
+    return c;
+  }
+  struct GardenRow {Vec ray;float inv;};
+  template<bool cones>
+  ATLAS_INLINE unsigned gardenRay(const Vec& dir,float off,int q)const{
+    if(unsigned(q-1)>=65534)return 32u<<16;
+    const float t=q<4096?distances.values[q]:Scale/q;
+    const float x=eye.x+t*(dir.x+ch*off),y=eye.y+t*dir.y,z=eye.z+t*(dir.z-sh*off);
+    const Lamps* c=gardenLamps();
     if(y<c->floor)return autoLight(x,y,z,t);
+    // Beside the freight hatch all four envelopes are empty. From
+    // y>=4.6 and z<=5, along<=5.084 and the lamp loses at least 22.
+    // q>1250 means t<8, so even the fog term vanishes.
+    if(cones&&z<=c->deck&&q>1250)return 13u<<16;
     const float h=y-c->deck,along=z-c->angle*h;
     if(along>c->gate)return autoLight(x,y,z,t);
     const float across=x+c->slope*h+c->tilt*along-c->slot;
@@ -710,52 +783,91 @@
     const int amber=std::max(0,31-int(band+c->gain*std::abs(along-c->west)));
     const int fog=cap(int(t)-7,0,20);
     int light=13+cap(int(along)-5,0,6)+(amber>>1)-(fog>>1),blue=fog;
-    if(x<c->west){
+    // A positive lamp needs 3|x-6.5|+4|z-10.5|<22, hence x+z<24.34.
+    // Positive spray needs |x-15.1|+|z-16|<5, hence x+z>26.1.
+    // Split the cones in that dead gap. A lamp at x>=14, or spray at
+    // z<=11 or y>=8.625 already clamps to zero in the original formula.
+    const bool lampSide=cones?x+z<c->split:x<c->west;
+    if(lampSide){
       const int lamp=22-int(c->three*std::abs(x-c->bulb)+c->four*std::abs(z-c->drain));
       light+=std::max(0,lamp);blue+=std::max(0,lamp)>>1;
     }
-    if(z>c->sprayStart&&y>c->low){
+    if(cones?(!lampSide&&y<c->ceiling&&y>c->low):(z>c->sprayStart&&y>c->low)){
       const int spray=25-int(c->deck*std::abs(x-c->feed)+c->eight*std::abs(y-c->pool)+c->deck*std::abs(z-c->sprayMid));
       blue+=std::max(0,spray);
     }
     static constexpr Tints shades{};
     const auto packed=shades.value[amber>>2][(blue+2)>>2];
+    // Limit the high word, preserving the identical tint in both operands.
+    if constexpr(cones)return std::min(packed,(unsigned(std::max(8,light))<<16)|(packed&65535));
     return (unsigned(cap(light,8,packed>>16))<<16)|(packed&65535);
+  }
+  // ESP32 GCC discards IRAM sections on template instantiations.
+  // These entry points keep the hot loops and both variants resident.
+#if defined(ARDUINO)
+  __attribute__((noinline))
+#endif
+  unsigned ATLAS_HOT gardenSample(const Vec& dir,float off,int q)const{
+    return gardenRay<false>(dir,off,q);
   }
 #if defined(ARDUINO)
   __attribute__((noinline))
 #endif
-  void ATLAS_HOT gardenBlocks(){
+  unsigned ATLAS_HOT gardenCone(const GardenRow& row,int quarter,int q)const{
+    return gardenRay<true>(row.ray,(quarter*.25f)*row.inv,q);
+  }
+  template<bool cones>
+  ATLAS_INLINE void gardenRowsLit(){
     const int pitch=width;
     const float inv=1/f;
     auto ray=[&](int y){
       const float up=(cy-y-.5f)*inv,forward=cp-up*sp;
-      return Vec{sh*forward,sp+up*cp,ch*forward};
+      return GardenRow{{sh*forward,sp+up*cp,ch*forward},inv};
     };
     for(int y=firstNew;y<end;y+=2){
       if(!(y&7))service();
-      const Vec row=ray(y),next=ray(y+1);
+      const GardenRow row=ray(y),next=ray(y+1);
       const float shift=sampleX(y),top=.5f-cx+shift,bottom=.5f-cx-shift;
+      // All samples lie on a quarter-pixel grid. Carry the exact integer
+      // phase into the callee so the block loop needs no FP temporaries.
+      const int upper=int(top*4),lower=int(bottom*4);
       const int base=(y-first)*pitch;
       const auto* depth=m.depth+base;
       auto* color=m.color+base;
       for(int x=0;x<pitch;x+=2){
         const int q=depth[x];
-        const auto ink=gardenSample(row,(x+top)*inv,q);
+        // q/48 rounded down. 43691*48=2^21+16, so the maximum
+        // upward error for a 16-bit q is below one 48th.
+        const unsigned tolerance=(q*43691u)>>21;
+        const auto ink=cones?gardenCone(row,x*4+upper,q):gardenSample(row.ray,(x+top)*inv,q);
         color[x]=litGardenPixel(color[x],ink);
-        auto use=[&](int k,int col,float phase,const Vec& dir){
+        auto use=[&](int k,int col,float phase,int offset,const GardenRow& dir){
           const int z=depth[k];
-          const unsigned s=std::abs(z-q)*48<=q?ink:gardenSample(dir,(col+phase)*inv,z);
+          const bool same=cones?unsigned(std::abs(z-q))<=tolerance:std::abs(z-q)*48<=q;
+          const unsigned s=same?ink:(cones?gardenCone(dir,col*4+offset,z):
+                                            gardenSample(dir.ray,(col+phase)*inv,z));
           color[k]=litGardenPixel(color[k],s);
         };
-        use(x+1,x+1,top,row);
-        use(x+pitch,x,bottom,next);
-        use(x+pitch+1,x+1,bottom,next);
+        use(x+1,x+1,top,upper,row);
+        use(x+pitch,x,bottom,lower,next);
+        use(x+pitch+1,x+1,bottom,lower,next);
       }
     }
   }
+#if defined(ARDUINO)
+  __attribute__((noinline))
+#endif
+  void ATLAS_HOT gardenBlocks(){gardenRowsLit<false>();}
+#if defined(ARDUINO)
+  __attribute__((noinline))
+#endif
+  void ATLAS_HOT gardenCones(){gardenRowsLit<true>();}
   void lightGardenPairs(){
-    if((a.perfMask&2)&&a.faceMode>=14&&!((width|firstNew|end)&1)){gardenBlocks();return;}
+    if((a.perfMask&2)&&a.faceMode>=14&&!((width|firstNew|end)&1)){
+      if(a.tuning&2)gardenCones();
+      else gardenBlocks();
+      return;
+    }
     if(a.faceMode>=8)lightGardenAuto();
     else lightPairs<false>();
   }

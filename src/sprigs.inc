@@ -97,6 +97,14 @@
           prefix|=0x200u;
 #endif
           const int stop=i+(x1-x0);
+          // Many rows begin behind the ship or another plant. Skip the
+          // already covered prefix, then advance the texture phase once.
+          if((a.tuning&8)&&z[i]>=depth){
+            const int begin=i;
+            do{++i;}while(i<stop&&z[i]>=depth);
+            if(i==stop)continue;
+            off+=(i-begin)*step;
+          }
           for(;i<stop;++i,off+=step){
             const unsigned old=z[i];
             if(unsigned(depth)<=old)continue;

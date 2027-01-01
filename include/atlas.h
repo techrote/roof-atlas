@@ -99,6 +99,10 @@ struct App {
   // 16 display staging, 32 nearest-level Oxide texture fetch.
   static constexpr uint8_t PerfDefault=63;
   uint8_t perfMask=PerfDefault;
+  // 1 chained worker, 2 lighting, 4 shading, 8 fittings,
+  // 16 shortened final transfer, 32 hull visibility.
+  static constexpr uint8_t TuneDefault=63;
+  uint8_t tuning=TuneDefault;
   uint8_t flora=3; // Full, Broad, Sprig, Thicket
 #if !defined(ARDUINO)
   // Host-only diagnostics: count winners before lighting and HUD. Threads

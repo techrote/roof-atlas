@@ -282,8 +282,17 @@ bool selectBuffer(bool small) {
 }
 // Finish the transfer before the first write into its source buffer. While
 // that transfer runs, the renderer uses only its separate RGB/depth strips.
+// Optional panel-word checks for deterministic motion replays. This runs
+// before DMA takes ownership, including the final short band and HUD.
+// Proof runs carry an extra per-pixel cost and are separate from timings.
+uint32_t* panelCheck=nullptr;
 void sendBand() {
   if (!staged) return;
+  if(panelCheck){
+    uint32_t code=*panelCheck;
+    for(int i=0;i<staged;++i)code=(code^dma[i])*16777619u;
+    *panelCheck=code;
+  }
   ++transfers;
   if (peak<staged) peak=staged;
   lcd.writePixelsDMA(reinterpret_cast<const lgfx::swap565_t*>(dma),staged);
@@ -418,7 +427,8 @@ struct Benchmark {
   int frame=0;
   uint32_t drops=0, overflow=0;
   int probe=-1;
-  bool rates=false;
+  bool rates=false,proof=false;
+  uint32_t checks[24]{};
   char tiers[25]{},samples[25]{};
   uint32_t fallbacks=0;
   struct Part {
@@ -452,7 +462,7 @@ struct Benchmark {
     atlas::releaseFittings();
     auto* test=new(std::nothrow) atlas::App;
     if (!test) { Serial.println("ERR memory"); return; }
-    probe=options.route;rates=options.rates;
+    probe=options.route;rates=options.rates;proof=options.proof;
     if (probe>=0) {
       test->init(atlas::Hybrid);
       test->pack=1;
@@ -460,7 +470,7 @@ struct Benchmark {
       test->fx=app->fx;test->fxMask=app->fxMask;
       test->handheld=(probe&1)!=0;
       if (options.mode>=0) test->faceMode=uint8_t(options.mode);
-      test->perfMask=options.perfMask;
+      test->perfMask=options.perfMask;test->tuning=options.tuning;
       test->sampling=options.sampling;test->flora=app->flora;
       test->adaptiveTurns=options.adaptive;
       test->quality=options.quality;
@@ -494,10 +504,10 @@ struct Benchmark {
     if (complete && probe>=0) {
       const auto& w=app->world;
       Serial.printf("{\"type\":\"motion\",\"route\":%d,\"fast\":%d,\"frames\":24,\"ticks\":%u,"
-                    "\"revision\":\"%s\",\"face_mode\":%d,\"perf\":%u,\"dma_path\":\"%s\",\"dma_pixels\":%d,"
+                    "\"revision\":\"%s\",\"face_mode\":%d,\"perf\":%u,\"tuning\":%u,\"dma_path\":\"%s\",\"dma_pixels\":%d,"
                     "\"contacts\":%u,\"dropped\":%u,\"input_drops\":%u,\"overflows\":%u,"
                     "\"min_heap\":%u,\"end\":[%d,%d,%d,%d],\"parts\":[",
-                    probe/2,probe&1,w.tick,ATLAS_FW_REVISION,int(app->faceMode),unsigned(app->perfMask),usedBand?"band":"strip",
+                    probe/2,probe&1,w.tick,ATLAS_FW_REVISION,int(app->faceMode),unsigned(app->perfMask),unsigned(app->tuning),usedBand?"band":"strip",
                     dmaCapacity,unsigned(w.contacts),app->stats.dropped,
                     inputDrops-drops,overflow,lowHeap,int(w.x*100),int(w.feet*100),int(w.z*100),int(w.yaw*100));
       parts[0].report();
@@ -505,6 +515,10 @@ struct Benchmark {
       parts[1].report();
       Serial.printf("],\"tiers\":\"%s\",\"rates\":%d,\"sampling\":%u,\"flora\":%u,\"samples\":\"%s\",\"fallbacks\":%u,\"render_us\":[",tiers,int(rates),unsigned(app->sampling),unsigned(app->flora),samples,sampleFallbacks-fallbacks);
       for(int i=0;i<24;++i) Serial.printf("%s%u",i?",":"",time[i]);
+      if(proof){
+        Serial.print("],\"panel_fnv32\":[");
+        for(int i=0;i<24;++i)Serial.printf("%s%u",i?",":"",checks[i]);
+      }
       Serial.println("]}");
     } else if (complete) {
       uint32_t sum=0;
@@ -535,7 +549,9 @@ struct Benchmark {
       if (!(frame%12)) profileGap=0;
       if(rates)atlas::turnSample(*app,frame);
       else atlas::motionFrame(*app,probe/2,frame);
+      if(proof){checks[frame]=2166136261u;panelCheck=&checks[frame];}
       present();
+      panelCheck=nullptr;
       overflow+=app->stats.overflow;
       samples[frame]=char('0'+activeSampling);
       tiers[frame]=char('0'+app->stats.divisor);
@@ -575,7 +591,7 @@ void status() {
   const auto* slot=esp_ota_get_running_partition();
   Serial.printf("{\"type\":\"status\",\"build\":\"%s\",\"edition\":10,\"pack\":%u,\"seed\":%u,\"overlay\":%d,"
                 "\"firmware\":\"%s\",\"revision\":\"%s\",\"dma_path\":\"%s\",\"dma_policy\":\"%s\","
-                "\"dma_transfers\":%d,\"dma_peak_pixels\":%d,\"face_mode\":%d,\"perf\":%u,"
+                "\"dma_transfers\":%d,\"dma_peak_pixels\":%d,\"face_mode\":%d,\"perf\":%u,\"tuning\":%u,"
                 "\"handheld\":%d,\"worker\":%d,\"worker_margin\":%u,\"idle_yields\":%u,\"dma_pixels\":%d,\"previous_reply_us\":%u,"
                 "\"city\":%d,\"pumps\":%d,\"logs\":%u,\"level\":%d,"
                 "\"x100\":%d,\"z100\":%d,\"yaw100\":%d,\"feet100\":%d,\"climbing\":%d,"
@@ -593,7 +609,7 @@ void status() {
                 identity,unsigned(app->pack),w.seed,app->menu||app->map||app->journal,
                 ATLAS_FW_VERSION,firmware+sizeof("atlas-fw:" ATLAS_FW_VERSION ":")-1,
                 usedBand?"band":"strip",forcedSmall?"forced-small":dmaCapacity==BandPixels?"auto":"fallback",
-                lastTransfers,lastPeak,int(app->faceMode),unsigned(app->perfMask),
+                lastTransfers,lastPeak,int(app->faceMode),unsigned(app->perfMask),unsigned(app->tuning),
                 app->handheld,app->assisted,atlas::workerMargin(),app->idleYields,dmaCapacity,replyUs,
                 w.city,w.cityPower,unsigned(w.cityNotes),int(w.feet),
                 int(w.x*100),int(w.z*100),int(w.yaw*100),int(w.feet*100),w.climbing,
@@ -663,12 +679,13 @@ void command(const char* cmd) {
     }
     fence();app->world.berth(1);app->idle=0;
     app->menu=app->map=app->journal=app->paused=false;lastUs=micros();
-  } else if((n==6||n==7)&&!strncmp(cmd,"perf ",5)&&arg>=0&&arg<=9&&cmd[5]>='0'&&cmd[5]<='9'){
+  } else if((n==6||n==7)&&(!strncmp(cmd,"perf ",5)||!strncmp(cmd,"tune ",5))&&arg>=0&&arg<=9&&cmd[5]>='0'&&cmd[5]<='9'){
     const int mask=n==6?arg:10*(cmd[5]-'0')+arg;
     if(mask>63){Serial.println("ERR perf mask");return;}
     if(app->held||last.down||count){Serial.println("ERR finish interaction");return;}
     atlas::releaseFittings();history.release();
-    app->perfMask=uint8_t(mask);
+    if(cmd[0]=='t')app->tuning=uint8_t(mask);
+    else{app->perfMask=uint8_t(mask);app->tuning=0;}
   } else if(n==7&&!strncmp(cmd,"flora ",6)&&arg>=0&&arg<=3){
     if(app->held||last.down||count){Serial.println("ERR finish interaction");return;}
     atlas::releaseFittings();history.release();

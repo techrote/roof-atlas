@@ -96,6 +96,23 @@ void bandPreemption(Frame& live,Frame& reference){
     const int nativeRows=wing&&landscape?16:24;
     full(Native,nativeRows);
     full(Half,wing&&landscape?40:56);
+    if(wing&&landscape){
+      // Switch band schedules at the same pose. Cached hull masks must
+      // not cross the new boundaries, even with no intervening movement.
+      const auto original=live.pixels;
+      std::array<uint16_t,App::DepthWords+2> scratch{};
+      scratch.front()=scratch.back()=0xfab2;
+      a.bandDepth=scratch.data()+1;
+      for(int mask:{63,0,1,16,17,63}){
+        a.tuning=uint8_t(mask);
+        full(Half,(mask&16)?44:40);
+        assert(live.pixels==original&&a.stagedHull);
+        assert(scratch.front()==0xfab2&&scratch.back()==0xfab2);
+      }
+      a.bandDepth=nullptr;
+      full(Half,40);
+      assert(live.pixels==original);
+    }
     full(Third,wing&&landscape?48:72);
     full(Auto,nativeRows);
 
@@ -260,7 +277,12 @@ void motionSampling(Frame& live,Frame& reference){
   for(const char* invalid:{"motion ","motion 11 16","motion 1 0 rates","motion 12",
                            "motion 11 02","motion 1x","motion 2 2 auto!"})assert(!m.parse(invalid));
   assert(m.parse("motion 11 14 rates")&&m.adaptive&&m.rates);
-  assert(m.parse("motion 11 15 +0 native")&&m.perfMask==0);
+  assert(m.parse("motion 11 15 p63 native")&&m.proof&&m.tuning==63);
+  assert(m.parse("motion 13 15 t0 weave")&&!m.proof&&!m.tuning&&m.sampling==2);
+  assert(m.parse("motion 11 15 third")&&!m.proof&&m.quality==Third);
+  assert(!m.parse("motion 13 15 p64 native")&&!m.parse("motion 11 15 t00 weave"));
+  assert(!m.parse("motion 11 15 p+1 half")&&!m.parse("motion 11 15 p12"));
+  assert(m.parse("motion 11 15 +0 native")&&m.perfMask==0&&!m.tuning);
   assert(m.parse("motion 13 15 +16 weave")&&m.perfMask==16&&m.sampling==2);
   assert(!m.parse("motion 1 15 +0 native")&&!m.parse("motion 11 15 +64 native"));
   assert(!m.parse("motion 11 15 +")&&!m.parse("motion 11 15 +1"));

@@ -1,6 +1,6 @@
 # Salt Choir · 010 development chapter
 
-[**Last Watch**](salt-choir/last-watch.md) · Hold **Journal** in the menu or choose **Board Last Watch**. Restart an abandoned ship, then take the eastern bridge lock outside to the antennas. [Browser and CYD builds](../evaluation/README.md) · [Native and Half Weave on COM14 and COM15](salt-choir/last-watch-performance.md)
+[**Last Watch**](salt-choir/last-watch.md) · Hold **Journal** in the menu or choose **Board Last Watch**. Restart an abandoned ship, then take the eastern bridge lock outside to the antennas. [Browser and CYD builds](../evaluation/README.md) · [Native and Half Weave on COM14 and COM15](salt-choir/native-lights.md)
 
 [**CYD 4e88c36** · Compare Native and Half Weave in Grow Ladder and Blackwater Deep](salt-choir/lighting-strips.md)
 

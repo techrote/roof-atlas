@@ -28,7 +28,7 @@ Extract the ZIP and open **index.html**. Select **Board Salt Choir** or walk nor
 
 [**Sampling Room**](evaluation/43b12c0/Sampling-Room-43b12c0.zip) · [Compare nine methods with COM19 timings](docs/salt-choir/scaling.md). Extract the ZIP. Open **Sampling-Room.html** for the walk, pan and frozen-scene shimmer test. Open **Falls-Walk.html** for the draw distance comparison.
 
-**CYD walking** · [Experimental Hybrid b905458](evaluation/b905458/roof-atlas-cyd-010-dev-hybrid.zip) reached **18.30 FPS** on Grow Ladder at Half Weave and **11.445 FPS** at Native. [Frame times, the three ship views and Blackwater checks](docs/salt-choir/last-watch-performance.md)
+**CYD walking** · [Experimental Hybrid 527eef1](evaluation/527eef1/roof-atlas-cyd-010-dev-hybrid.zip) held **18.34 FPS** in Grow Ladder and **18.15 FPS** in Last Watch cryo at Half Weave. Native reached 11.55 and 10.84 FPS on those walks, and 16.46 FPS in a short turn across the hull. [Nine walks, frame times and panel checks](docs/salt-choir/native-lights.md)
 
 **Earlier comparison** · [Experimental Hybrid 4e88c36](evaluation/4e88c36/roof-atlas-cyd-010-dev-hybrid.zip) reached **19.15–20.28 FPS** in Native across three cave walks. All 720 measured frames met the 15 FPS budget. Grow Ladder reached **11.22 FPS** Native and **18.08 FPS** Half Weave. [Compare seven walks offline](evaluation/4e88c36/Walks-4e88c36.zip) · [Frame times and buffer checks](docs/salt-choir/lighting-strips.md) · [Previous cave build](evaluation/e3bf075/)
 

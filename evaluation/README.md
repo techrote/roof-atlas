@@ -1,5 +1,11 @@
 # Salt Choir development builds
 
+## Native lighting · 527eef1 · experimental CYD
+
+[**Hybrid ZIP**](527eef1/roof-atlas-cyd-010-dev-hybrid.zip) · [Stone](527eef1/roof-atlas-cyd-010-dev-stone.zip) · [Neon](527eef1/roof-atlas-cyd-010-dev-neon.zip) · [Checksums](527eef1/SHA256SUMS.txt) · [Install and recover](../docs/CYD-010.md) · [Portable browser](527eef1/Salt-Choir-010-web.zip)
+
+Use Half Weave for Grow Ladder and Last Watch interiors. Try Native on the outside of the ship and in Blackwater Deep. Only the Hybrid application ran on the two CYDs. Full images erase saves and have package checks only, as do the other profiles. [Measurements and pixel checks](../docs/salt-choir/native-lights.md) · [Source](https://github.com/techrote/roof-atlas/tree/527eef186ca33eed8a8518e73e071c82a009784b)
+
 ## Last Watch · b905458 · browser and experimental CYD
 
 [**Browser ZIP**](b905458/Salt-Choir-010-web.zip) · [**Hybrid**](b905458/roof-atlas-cyd-010-dev-hybrid.zip) · [Stone](b905458/roof-atlas-cyd-010-dev-stone.zip) · [Neon](b905458/roof-atlas-cyd-010-dev-neon.zip) · [Checksums](b905458/SHA256SUMS.txt) · [Install and recover](../docs/CYD-010.md)

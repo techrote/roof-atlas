@@ -1,6 +1,6 @@
 # Last Watch · A ship overdue by 61 years
 
-[**Portable game**](../../evaluation/b905458/Salt-Choir-010-web.zip) · [**Watch the 39-second tour**](last-watch/tour.mp4) · [Board measurements](last-watch-performance.md) · [CYD builds and checksums](../../evaluation/README.md) · [Source](https://github.com/techrote/roof-atlas/tree/b90545857437b60db201cbae6ee4d166daefc658)
+[**Portable game**](../../evaluation/b905458/Salt-Choir-010-web.zip) · [**Watch the 39-second tour**](last-watch/tour.mp4) · [Latest board measurements](native-lights.md) · [CYD builds and checksums](../../evaluation/README.md) · [Source](https://github.com/techrote/roof-atlas/tree/b90545857437b60db201cbae6ee4d166daefc658)
 
 The sleeper is still sending roll calls. The last voice on the bridge counted twelve sealed pods and thirteen people on the manifest. Read **Journal** again after you restart the drive.
 

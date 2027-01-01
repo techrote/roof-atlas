@@ -1,6 +1,6 @@
 # Last Watch · Comparing the surface and fittings passes
 
-[**Play Last Watch**](last-watch.md) · [**Downloads**](../../evaluation/README.md) · [Source b905458](https://github.com/techrote/roof-atlas/tree/b90545857437b60db201cbae6ee4d166daefc658) · [Source CI](https://github.com/techrote/roof-atlas/actions/runs/53179525989) · [Timings and panel signatures](last-watch/timings.json) · [Prior report](lighting-strips.md)
+[**Next measurements**](native-lights.md) | [**Play Last Watch**](last-watch.md) · [**Downloads**](../../evaluation/README.md) · [Source b905458](https://github.com/techrote/roof-atlas/tree/b90545857437b60db201cbae6ee4d166daefc658) · [Source CI](https://github.com/techrote/roof-atlas/actions/runs/53179525989) · [Timings and panel signatures](last-watch/timings.json) · [Prior report](lighting-strips.md)
 
 **Use Half Weave for Grow Ladder and Last Watch.** All 240 Half garden frames were within 66.67 ms. The dense Native garden improved by 1.97% but missed on every frame. Blackwater Deep retained its detail and stayed within budget on all 1,200 measured cave frames.
 

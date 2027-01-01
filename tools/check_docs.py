@@ -382,3 +382,46 @@ for version in ('first','second','source'):
         assert any(b['revision']==sleeper['reference'] and all(b[k]==r[k] for k in
                    ('route','method','panel_fnv32')) for b in sleeper['checks'])
 print('Last Watch browser, three kits, seven walks, panel signatures and ship samples verified')
+
+lights=json.loads((ship/'native-lights.json').read_bytes())
+rev,drop=checked_drop(lights)
+assert lights['reference']==sleeper['source']
+with ZipFile(drop/'Salt-Choir-010-web.zip') as kit:
+    assert kit.read('SOURCE.txt').decode().splitlines()[0]==rev
+    assert hashlib.sha256(kit.read('index.html')).hexdigest()==lights['html_sha256']
+for version in ('first','source'):
+    timed=[r for r in lights['runs'] if r['revision']==lights[version]]
+    for r in timed:
+        assert 'panel_fnv32' not in r and len(r['period_us'])==r['frames']==r['ticks']//6
+        assert not any(r[k] for k in ('contacts','dropped','input_drops','overflows','fallbacks'))
+        assert all(not part['replay_frames'] for part in r['parts'])
+    walks=[r for r in timed if r['frames']==240]
+    assert len(walks)==9 and {(r['route'],r['method']) for r in walks}=={
+        (i,mode) for i in (5,8,9,10,11) for mode in ('stride','stride1') if i!=10 or mode!='stride'}
+    for r in walks:
+        native=r['method']=='stride1'
+        assert (r['quality'],r['sampling'])==((3,0) if native else (2,2))
+        assert not r['wrong_mode'] and r['dma_pixels']==23040
+        if not (native and r['route'] in (5,11)):
+            assert max(r['period_us'])*15<=1000000
+        if r['route']!=11:
+            assert any(b['revision']==lights['reference'] and all(r[k]==b[k] for k in
+                       ('route','method','board','pipeline','end','ticks','dma_pixels')) for b in lights['runs'])
+    for route in (11,12,13):
+        views=[r for r in timed if r['route']==route and r['frames']==24 and r['dma_pixels']==23040]
+        assert len(views)==2 and {r['method'] for r in views}=={'native','weave'}
+        for r in views:
+            old=next(b for b in lights['runs'] if b['revision']==lights['reference'] and
+                     all(r[k]==b[k] for k in ('board','route','method','end','ticks','dma_pixels')))
+            if version=='source':
+                assert r['wall_us']<old['wall_us']
+                if route==12 or r['method']=='weave':
+                    assert max(r['period_us'])*15<=1000000
+    checks=[r for r in lights['checks'] if r['revision']==lights[version]]
+    assert len(checks)==28
+    assert any(r['route']==11 and r['dma_pixels']==2560 and r['method']=='native' for r in checks)
+    for r in checks:
+        assert len(r['panel_fnv32'])==24 and 'period_us' not in r
+        assert any(b['revision']==lights['reference'] and all(b[k]==r[k] for k in
+                   ('route','method','panel_fnv32')) for b in lights['checks'])
+print('Native lights packages, nine walks, paired ship views and panel signatures verified')

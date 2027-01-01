@@ -20,7 +20,7 @@
 #if defined(ATLAS_HANDHELD)
     if(fast)lo=firstNew;
 #endif
-    const bool eva=w.wing==6,on=w.driveOnline;
+    const bool eva=w.wing==6,on=w.shipActive();
     const float inv=1/f;
     const int phase=(a.artTime/6)%64;
     const float live=phase>=22&&phase<=24?.25f:1.f;

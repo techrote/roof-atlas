@@ -331,12 +331,11 @@
 #if defined(ATLAS_HANDHELD)
       if constexpr(direct){
         // Keep the reference float accumulation even behind occluders.
-        const unsigned low=s.ink,high=255;
+        const unsigned low=0x4000u|(s.wet<<8)|(s.ink&255),high=s.ink>>8;
         auto* z=m.depth+i;
         auto* dst=m.color+i;
         auto* highBytes=m.glow+i;
-        auto* stop=z+(x1-x0);
-        for(;z<stop;++z,++dst,++highBytes,q+=dq){
+        for(int n=x1-x0;n>0;--n,++z,++dst,++highBytes,q+=dq){
           const int depth=int(q);
           if(depth>*z){
             *z=uint16_t(depth);
@@ -347,14 +346,6 @@
         continue;
       }
       if constexpr(beforeShade){
-        if(directTrim){
-          // Near-plane cuts with five or six vertices take the general
-          // crossing path but still own their final RGB565 sample.
-          for(int n=x1-x0;n>0;--n,++i,q+=dq)if(int(q)>m.depth[i]){
-            m.depth[i]=uint16_t(int(q));m.color[i]=s.ink;m.glow[i]=255;
-          }
-          continue;
-        }
         if(a.tuning&8){
           // One plate colour for the whole row. Hull visibility only
           // changes when the hull ID behind a winning pixel changes.

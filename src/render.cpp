@@ -208,7 +208,11 @@ struct OxideBlend {
     }
   }
 };
+#if defined(ARDUINO)
+static DRAM_ATTR const OxideBlend blend{};
+#else
 constexpr OxideBlend blend;
+#endif
 
 uint32_t ATLAS_HOT clockUs(){
 #if defined(ARDUINO)
@@ -1252,6 +1256,18 @@ struct Renderer {
     dst=static_cast<uint16_t*>(__builtin_assume_aligned(dst,4));
     glow=static_cast<uint8_t*>(__builtin_assume_aligned(glow,2));
 #endif
+    // A continuous cutout across four covered samples requires one
+    // marker test. Test both pairs of depths, including at the sky.
+    while(endRow-dst>=4){
+      uint32_t left,right;
+      std::memcpy(&left,dst,4);std::memcpy(&right,dst+2,4);
+      if((left&right&0x40004000u)!=0x40004000u)break;
+      if(!std::min(std::min(depth[0],depth[1]),std::min(depth[2],depth[3])))break;
+      restore(0,glow[0]);restore(1,glow[1]);
+      restore(2,glow[2]);restore(3,glow[3]);
+      std::memset(glow,0,4);
+      dst+=4;depth+=4;glow+=4;
+    }
     // Both selected widths are even. The single orphan
     // on the right of a winning run can never be followed by a winner.
     while(dst<endRow){
@@ -1270,7 +1286,7 @@ struct Renderer {
     }
     return int(dst-m.color);
   }
-  struct NativeRay {float originU,originV,rayU,rayV,stepU,stepV,scale;};
+  struct NativeRay {float originU,originV,rayU,rayV,stepU,stepV;};
   // Horizontal decks and head-on walls often cover most of a scanline
   // at one quantized depth. Select the mip pair and fractional blend
   // once, even at grazing incidence. Step only the column. Accumulating
@@ -1302,8 +1318,35 @@ struct Renderer {
       if(*dst&0x8000)col=uint16_t(((col>>1)&0x7bef)+((col>>2)&0x39e7));
       *dst++=col;
       ++depth;column+=1.f;
-    }while(dst<stop&&*depth==q&&(*dst&0x7fff)==id&&!m.glow[dst-m.color]);
+    }while(dst<stop&&*depth==q&&(*dst&0x7fff)==id);
     return int(dst-m.color);
+  }
+  // On a level deck or a wall facing the viewer, all samples in a run
+  // often share depth. Hoist the range test, bias and LUT base out of
+  // the loop. Keep the exact individual ray and UV rounding at each x.
+#if defined(ARDUINO)
+  __attribute__((noinline))
+#endif
+  int ATLAS_HOT nearRow(const NativeRay& ray,int j,int remaining,int id,int q){
+    auto* const dst=m.color+j;
+    const auto* depth=m.depth+j;
+    const auto& g=m.faces[id];
+    const auto* tile=skin::oxidePairs[OxideBlend::slot(g.mat&15)];
+    const auto* lut=m.lut[g.mat&15][g.planeAxis>>6];
+    const float distance=distances.values[q];
+    const int base=5-int(distance*.39f);
+    float column=width-remaining+.5f-cx;
+    int k=0;
+    do{
+      const float u=ray.originU+(ray.rayU+ray.stepU*column)*distance;
+      const float v=ray.originV+(ray.rayV+ray.stepV*column)*distance;
+      const unsigned pos=((coord64(v)&124)<<3)|((coord64(u)>>2)&31);
+      uint16_t col=lut[std::min(15,base+(tile[pos]>>4))];
+      if(dst[k]&0x8000)col=uint16_t(((col>>1)&0x7bef)+((col>>2)&0x39e7));
+      dst[k++]=col;
+      column+=1.f;
+    }while(k<remaining&&depth[k]==q&&(dst[k]&0x7fff)==id);
+    return j+k;
   }
   // Oxide, without luminous borders or ceiling attenuation. For q in
   // [778*div,4095], (10000/q)*(16*div/183) < 1.125. The oblique
@@ -1341,38 +1384,9 @@ struct Renderer {
       ++depth;column+=1.f;
       if(dst==stop)break;
       const unsigned q=*depth;
-      if(q*q-limit-1u>=span||(*dst&0x7fff)!=id||m.glow[dst-stripColor])break;
+      if(q*q-limit-1u>=span||(*dst&0x7fff)!=id)break;
     }while(true);
     return int(dst-stripColor);
-  }
-  // In the two direct modes every winning fitting already contains its
-  // final RGB565 colour. The glow strip is zero on entry and untouched
-  // until the matching surface is shaded. Consume four markers per word,
-  // without fetching colour or depth again. The host distinguishes cards.
-  int ATLAS_HOT finishedRun(int j,int stop,int y){
-    auto* marker=m.glow;
-    (void)y;
-    while((j&3)&&j<stop){
-      if(!marker[j])return j;
-#if !defined(ARDUINO)
-      if(marker[j]==254)++a.cardHits[y];
-#endif
-      marker[j++]=0;
-    }
-    while(j+4<=stop){
-      uint32_t word;
-      std::memcpy(&word,marker+j,4);
-      if(word!=0xffffffffu)break;
-      std::memset(marker+j,0,4);
-      j+=4;
-    }
-    while(j<stop&&marker[j]){
-#if !defined(ARDUINO)
-      if(marker[j]==254)++a.cardHits[y];
-#endif
-      marker[j++]=0;
-    }
-    return j;
   }
   // The depth pass borrows the colour strip for a face ID and an edge bit.
   // Shade contiguous runs of the nearest surface once. A shared depth in a
@@ -1397,20 +1411,13 @@ struct Renderer {
       if(nearest){
         const float h=ch*forward,s=sh*forward,v=sp+up*cp;
         const float d=-sh*invF,e=ch*invF;
-        rays[0]={eye.z,eye.y,h,v,d,0,invF*16.f};
-        rays[1]={eye.x,eye.z,s,h,e,d,invF*16.f};
-        rays[2]={eye.x,eye.y,s,v,e,0,invF*16.f};
+        rays[0]={eye.z,eye.y,h,v,d,0};
+        rays[1]={eye.x,eye.z,s,h,e,d};
+        rays[2]={eye.x,eye.y,s,v,e,0};
       }
       auto* wet=a.ripple&&div==2&&width<=160?a.ripple->beginRow(y):nullptr;
       int x=0,j=(y-first)*width;
       while(x<width){
-        if constexpr(tuned){
-          if(directTrim&&stripGlow[j]){
-            const int stop=finishedRun(j,j+width-x,y);
-            x+=stop-j;j=stop;
-            continue;
-          }
-        }
         const unsigned q=stripDepth[j];
         if(!q){if(earlyGarden)stripColor[j]=0x08a3;x++;j++;continue;}
         const int id=stripColor[j]&0x7fff;
@@ -1460,7 +1467,8 @@ struct Renderer {
           if(def.repeat==2&&def.contrast==8){
             const unsigned limit=std::max(minQ*minQ,unsigned(slope*88890000.f)+8u);
             if(q*q>limit){
-              const int stop=nativePrefix(rays[axis],j,width-x,id,limit);
+              const int stop=x+7<width&&stripDepth[j+1]==q&&stripDepth[j+7]==q
+                ?nearRow(rays[axis],j,width-x,id,q):nativePrefix(rays[axis],j,width-x,id,limit);
               x+=stop-j;j=stop;
               continue;
             }
@@ -1534,7 +1542,7 @@ struct Renderer {
               }
               *dst=col;
               ++dst;++depth;column+=1.f;
-            }while(dst<stop && *depth && (*dst&0x7fff)==id && !stripGlow[dst-stripColor]);
+            }while(dst<stop && *depth && (*dst&0x7fff)==id);
             x=width-int(stop-dst);j=int(dst-stripColor);
             continue;
           }
@@ -1575,7 +1583,7 @@ struct Renderer {
               }
               stripColor[j]=col;
               ++x;++j;
-            }while(x<width && stripDepth[j] && (stripColor[j]&0x7fff)==id && (!tuned||!stripGlow[j]));
+            }while(x<width && stripDepth[j] && (stripColor[j]&0x7fff)==id);
             continue;
           }
         }
@@ -1621,7 +1629,7 @@ struct Renderer {
           stripColor[j]=col;
           if(edge&&outline){stripGlow[j]=uint8_t(energy);markGlow(x,y);}
           ++x;++j;
-        }while(x<width && stripDepth[j] && (stripColor[j]&0x7fff)==id && (!tuned||!stripGlow[j]));
+        }while(x<width && stripDepth[j] && (stripColor[j]&0x7fff)==id);
       }
     }
   }
@@ -2092,7 +2100,7 @@ struct Renderer {
   int lendRows=0;
   uint32_t rowsDone=0,hullStart=0,hullDone=0;
   uint32_t facetsDone=0,shadeDone=0;
-  void gardenRows(){
+  void ATLAS_HOT gardenRows(){
     gardenFacets();
     facetsDone=clockUs();
     gardenShade();

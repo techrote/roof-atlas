@@ -80,6 +80,8 @@ struct Stats { uint32_t faces=0,segments=0,overflow=0,dropped=0,frames=0; int di
 unsigned workerMargin();
 bool checkProjectionMath();
 struct NativeTables;
+namespace botany { struct Raster; }
+const botany::Raster* prepareWeavePlants(void* alignedStorage);
 const NativeTables* prepareNativeTables(void* alignedStorage);
 struct HandheldTiming {
   uint32_t setup,faces,sky,lines,glow,submit,visibility,shade,arches;
@@ -121,6 +123,9 @@ struct App {
   // and the worker's depth strip. Null on smaller displays or buffers.
   static constexpr int TableWords=40*320;
   const NativeTables* nativeTables=nullptr;
+  // Half Weave can use the last 16 spare rows for just the cutouts.
+  static constexpr int PlantWords=16*320;
+  const botany::Raster* weavePlants=nullptr;
   bool nativeLight=(PipelineDefault&64)!=0,nativeTrim=(PipelineDefault&128)!=0;
   bool nativeSurface=(PipelineDefault&256)!=0,nativeFinish=(PipelineDefault&512)!=0;
   bool handoff=(PipelineDefault&32)!=0; // finish the last Native light pair on the panel core

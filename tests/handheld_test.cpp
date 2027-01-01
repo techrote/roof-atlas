@@ -548,6 +548,13 @@ int main(){
   const auto* resident=prepareNativeTables(band+begin);
   assert(resident&&band[begin-1]==0x5a&&band[last]==0x5a);
   assert(last+2*App::DepthWords==sizeof band);
+  alignas(4) static unsigned char weave[320*72*2];
+  std::fill_n(weave,sizeof weave,0x96);
+  constexpr int tileOffset=2*320*40;
+  static_assert(tileOffset+2*App::PlantWords==last);
+  assert(!prepareWeavePlants(nullptr)&&!prepareWeavePlants(weave+1));
+  const auto* leaves=prepareWeavePlants(weave+tileOffset);
+  assert(leaves&&weave[tileOffset-1]==0x96&&weave[last]==0x96);
   // The irrigated pan crosses depth edges and nearly level surfaces.
   // Exercise the direct ray and paired RGB565 paths separately too.
   for(auto quality:{Half,Native}){
@@ -559,11 +566,12 @@ int main(){
     scratch[1]=scratch[App::DepthWords+2]=0xd1ce;
     for(int i=0;i<24;++i){
       motionFrame(view,6,i);
-      view.pipeline(0);view.nativeTables=nullptr;view.bandDepth=nullptr;
+      view.pipeline(0);view.nativeTables=nullptr;view.weavePlants=nullptr;view.bandDepth=nullptr;
       reference.draw(view,true);
       for(int mask:{2,4,7,15,31,63,127,191,319,575,1023,2047,4095,6143,10239,18431,32767}){
         view.pipeline(uint16_t(mask));
         view.nativeTables=view.tableCache&&quality==Native?resident:nullptr;
+        view.weavePlants=view.tableCache&&quality==Half?leaves:nullptr;
         assert(view.pipeline()==unsigned(mask));
         // Force every split even where host scheduling is much faster.
         view.bandDepth=scratch.data()+2;

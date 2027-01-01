@@ -288,6 +288,7 @@ void dispatch() {
 
 atlas::Temporal history;
 const atlas::NativeTables* tables=nullptr;
+const atlas::botany::Raster* weaveTiles=nullptr;
 bool selectBuffer(bool small) {
   tail.close();
   const auto caps=MALLOC_CAP_DMA|MALLOC_CAP_INTERNAL;
@@ -304,7 +305,7 @@ bool selectBuffer(bool small) {
   }
   if (!next) return false;
   // Called at boot or between frames after the previous DMA has drained.
-  tables=nullptr;
+  tables=nullptr;weaveTiles=nullptr;
   if (dma) heap_caps_free(dma);
   dma=next;dmaCapacity=capacity;forcedSmall=small;
   return true;
@@ -345,7 +346,8 @@ void beginStrip(int n) {
   // first 12 landscape rows (16 portrait) still hold a complete strip.
   const int reserved=history.usingTail()?atlas::Temporal::Words:
                      app->bandDepth?atlas::App::DepthWords:0;
-  const int limit=dmaCapacity-reserved-(app->nativeTables?atlas::App::TableWords:0);
+  const int extra=app->nativeTables?atlas::App::TableWords:app->weavePlants?atlas::App::PlantWords:0;
+  const int limit=dmaCapacity-reserved-extra;
   if (staged+n>limit) sendBand();
   if (!staged && !splitTransfer) {
     const uint32_t now=micros();
@@ -369,9 +371,11 @@ void scaledStrip(void*,int y,int rows,const uint16_t* src,int div) {
       for(int py=y;py<y+rows;py+=2,src+=w/2){
         // Optionally stage a six-row prefix while the previous suffix
         // transfers. The two regions and the depth tail are disjoint.
-        static_assert(BandPixels-atlas::App::DepthWords>=46*320);
+        // The suffix occupies rows [0,34), the next six-row prefix
+        // [34,40). Neither ever needs to touch the plant table.
+        static_assert(BandPixels-atlas::App::DepthWords-atlas::App::PlantWords==40*320);
         const int row=splitTransfer?py%40:40;
-        wireBase=row<6?40*320:0;
+        wireBase=row<6?34*320:0;
         beginStrip(2*w);
         auto* dst=dma+wireBase+staged;
         atlas::weaveWire(dst,src,w/2);
@@ -470,8 +474,15 @@ void present(bool allowYield=false,uint32_t* done=nullptr,bool measure=false,uin
     }
     app->nativeTables=tables;
   }else tables=nullptr;
+  if(weave&&app->tableCache&&app->bandDepth){
+    if(!weaveTiles){
+      tail.close();
+      weaveTiles=atlas::prepareWeavePlants(app->bandDepth-atlas::App::PlantWords);
+    }
+    app->weavePlants=weaveTiles;
+  }else weaveTiles=nullptr;
   app->render(strip,nullptr);
-  app->nativeTables=nullptr;
+  app->nativeTables=nullptr;app->weavePlants=nullptr;
   app->bandDepth=nullptr;app->ripple=nullptr;
   const uint32_t finish=micros();
   sendBand();

@@ -155,6 +155,11 @@ struct NativeTables {
   Distances ranges;
   botany::Raster plants;
 };
+const botany::Raster* prepareWeavePlants(void* storage){
+  static_assert(sizeof(botany::Raster)<=App::PlantWords*sizeof(uint16_t));
+  if(!storage||(uintptr_t(storage)&3u))return nullptr;
+  return new(storage) botany::Raster(botany::raster);
+}
 const NativeTables* prepareNativeTables(void* storage){
   static_assert(sizeof(NativeTables)<=App::TableWords*sizeof(uint16_t));
   static_assert(alignof(NativeTables)<=4);
@@ -238,7 +243,7 @@ struct Renderer {
   uint16_t *hullDepth=m.depth,*hullColor=m.color;
 #if defined(ATLAS_HANDHELD)
   const Distances& distances=a.nativeTables?a.nativeTables->ranges:distanceTable;
-  const botany::Raster& plants=a.nativeTables?a.nativeTables->plants:botany::raster;
+  const botany::Raster& plants=a.nativeTables?a.nativeTables->plants:a.weavePlants?*a.weavePlants:botany::raster;
   const bool fast=a.handheld && w.city;
   const bool spansFast=fast && a.faceMode>=4;
   const bool earlyGarden=fast && w.wing && a.faceMode>=4;
@@ -584,13 +589,16 @@ struct Renderer {
   }
 #endif
   void point(int x,int y,int q,uint16_t color,int power){
+    auto* const stripDepth=m.depth;
+    auto* const stripColor=m.color;
+    auto* const stripGlow=m.glow;
     if(x<0||x>=width||y<first||y>=end)return;
     int i=(y-first)*width+x;
     // A one-pixel depth bias keeps lines on their supporting faces.
-    if(int(m.depth[i])>q+q/35+4)return;
-    m.color[i]=add(m.color[i],color);
+    if(int(stripDepth[i])>q+q/35+4)return;
+    stripColor[i]=add(stripColor[i],color);
     if(power>0){
-      m.glow[i]=std::max(m.glow[i],uint8_t(power));
+      stripGlow[i]=std::max(stripGlow[i],uint8_t(power));
 #if defined(ATLAS_HANDHELD)
       markGlow(x,y);
 #endif
@@ -651,7 +659,8 @@ struct Renderer {
   bool ATLAS_HOT sweep(const Point* p,int n,int y0,int y1,float top,float bottom,uint16_t id){
     struct Edge {Point s;float inverse,dx,dq,thick;};
     const bool splitEdges=w.wing==1&&(a.perfMask&4);
-    const bool streams=nativeGarden&&a.fastHull;
+    const bool streams=a.fastHull&&(nativeGarden||
+      (earlyGarden&&w.wing==1&&a.sampling==2&&div==2));
     auto ceilInt=[splitEdges](float x){
 #if defined(__XTENSA__)
       if(!splitEdges)return int(x)+(x>int(x));
@@ -1239,12 +1248,14 @@ struct Renderer {
   __attribute__((noinline))
 #endif
   int ATLAS_HOT nativePrefix(const NativeRay& ray,int j,int remaining,int id,unsigned limit){
+    auto* const stripDepth=m.depth;
+    auto* const stripColor=m.color;
     const auto& g=m.faces[id];
     const int mat=g.mat&15;
     const auto* tile=skin::oxidePairs[OxideBlend::slot(mat)];
     const auto* lut=m.lut[mat][g.planeAxis>>6];
-    auto* dst=m.color+j;
-    const auto* depth=m.depth+j;
+    auto* dst=stripColor+j;
+    const auto* depth=stripDepth+j;
     const auto* stop=dst+remaining;
     // The caller has proved limit < 4095^2. One unsigned interval
     // test admits exactly limit < q^2 <= 4095^2, including no sky.
@@ -1266,12 +1277,15 @@ struct Renderer {
       const unsigned q=*depth;
       if(q*q-limit-1u>=span||(*dst&0x7fff)!=id)break;
     }while(true);
-    return int(dst-m.color);
+    return int(dst-stripColor);
   }
   // The depth pass borrows the colour strip for a face ID and an edge bit.
   // Shade contiguous runs of the nearest surface once. A shared depth in a
   // span means the same reciprocal and mip footprint for every such sample.
   template<bool tuned> ATLAS_INLINE void shade(int band){
+    auto* const stripDepth=m.depth;
+    auto* const stripColor=m.color;
+    auto* const stripGlow=m.glow;
     const bool compact=(a.tuning&4)!=0;
     const bool paired=a.faceMode>=10&&pack&&skin::Oxide>=0&&pack==&skin::packs[skin::Oxide];
     const bool nearest=tuned&&div==1&&a.nativeSurface&&compact&&paired&&(a.perfMask&32)&&!stagger;
@@ -1293,9 +1307,9 @@ struct Renderer {
       auto* wet=a.ripple&&div==2&&width<=160?a.ripple->beginRow(y):nullptr;
       int x=0,j=(y-first)*width;
       while(x<width){
-        const unsigned q=m.depth[j];
-        if(!q){if(earlyGarden)m.color[j]=0x08a3;x++;j++;continue;}
-        const int id=m.color[j]&0x7fff;
+        const unsigned q=stripDepth[j];
+        if(!q){if(earlyGarden)stripColor[j]=0x08a3;x++;j++;continue;}
+        const int id=stripColor[j]&0x7fff;
         // Steel and plant facets can resolve a pixel before the expensive
         // voxel shader. Bit 14 can't be a face index. Restore its true RGB
         // high byte from the glow lane, which remains black for solid steel.
@@ -1312,15 +1326,15 @@ struct Renderer {
               const int stop=j+width-x;
               do{
 #if !defined(ARDUINO)
-                if(m.color[j]&0x200)++a.cardHits[y];
+                if(stripColor[j]&0x200)++a.cardHits[y];
 #endif
 #if defined(__XTENSA__) || defined(_WIN32) || (defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__)
-                reinterpret_cast<unsigned char*>(&m.color[j])[1]=m.glow[j];
+                reinterpret_cast<unsigned char*>(&stripColor[j])[1]=stripGlow[j];
 #else
-                m.color[j]=uint16_t((m.glow[j]<<8)|(m.color[j]&255));
+                stripColor[j]=uint16_t((stripGlow[j]<<8)|(stripColor[j]&255));
 #endif
-                m.glow[j++]=0;
-              }while(j<stop && m.depth[j] && (m.color[j]&0x4000));
+                stripGlow[j++]=0;
+              }while(j<stop && stripDepth[j] && (stripColor[j]&0x4000));
               x=width-(stop-j);
               continue;
             }
@@ -1328,7 +1342,7 @@ struct Renderer {
             if(id&0x200)++a.cardHits[y];
 #endif
             if(wet&&(id&0x100))wet[x>>3]|=uint8_t(1u<<(x&7));
-            m.color[j]=uint16_t((m.glow[j]<<8)|(id&255));m.glow[j]=0;
+            stripColor[j]=uint16_t((stripGlow[j]<<8)|(id&255));stripGlow[j]=0;
             x++;j++;continue;
           }
         }
@@ -1363,8 +1377,8 @@ struct Renderer {
             // Quarter-pixel phases are exact in binary32, even across
             // the full panel. Step the camera column only, never UVs.
             float column=x+.5f-center;
-            auto* dst=m.color+j;
-            const auto* depth=m.depth+j;
+            auto* dst=stripColor+j;
+            const auto* depth=stripDepth+j;
             const auto* stop=dst+(width-x);
             int lastZ=-1,d=0,shift=0,bits=0,mask=0;
             float distance=0;
@@ -1401,12 +1415,12 @@ struct Renderer {
               if(ceiling)col=uint16_t((col>>1)&0x7bef);
               if(*dst&0x8000){
                 col=outline?add(col,trim):uint16_t(((col>>1)&0x7bef)+((col>>2)&0x39e7));
-                if(outline){m.glow[dst-m.color]=uint8_t(energy);markGlow(width-int(stop-dst),y);}
+                if(outline){stripGlow[dst-stripColor]=uint8_t(energy);markGlow(width-int(stop-dst),y);}
               }
               *dst=col;
               ++dst;++depth;column+=1.f;
             }while(dst<stop && *depth && (*dst&0x7fff)==id);
-            x=width-int(stop-dst);j=int(dst-m.color);
+            x=width-int(stop-dst);j=int(dst-stripColor);
             continue;
           }
         }
@@ -1424,7 +1438,7 @@ struct Renderer {
             const int repeat=def->repeat,contrast=def->contrast;
             const bool ceiling=(g.mat&16)&&axis==1;
             do{
-              const int z=m.depth[j];
+              const int z=stripDepth[j];
               if(z!=lastZ){
                 lastZ=z;distance=z<4096?distances.values[z]:Scale/z;
                 d=13-int(distance*.39f);
@@ -1440,19 +1454,19 @@ struct Renderer {
               }
               uint16_t col=lut[cap(value,0,15)];
               if(ceiling)col=uint16_t((col>>1)&0x7bef);
-              if(m.color[j]&0x8000){
+              if(stripColor[j]&0x8000){
                 col=outline?add(col,trim):uint16_t(((col>>1)&0x7bef)+((col>>2)&0x39e7));
-                if(outline){m.glow[j]=uint8_t(energy);markGlow(x,y);}
+                if(outline){stripGlow[j]=uint8_t(energy);markGlow(x,y);}
               }
-              m.color[j]=col;
+              stripColor[j]=col;
               ++x;++j;
-            }while(x<width && m.depth[j] && (m.color[j]&0x7fff)==id);
+            }while(x<width && stripDepth[j] && (stripColor[j]&0x7fff)==id);
             continue;
           }
         }
         do{
-          const int z=m.depth[j];
-          const bool edge=m.color[j]&0x8000;
+          const int z=stripDepth[j];
+          const bool edge=stripColor[j]&0x8000;
           uint16_t col;
           if(neon){
             col=lut[std::min(15,z>>7)];
@@ -1489,10 +1503,10 @@ struct Renderer {
             if(def&&(g.mat&16)&&axis==1)col=uint16_t((col>>1)&0x7bef);
             if(edge)col=outline?add(col,trim):uint16_t(((col>>1)&0x7bef)+((col>>2)&0x39e7));
           }
-          m.color[j]=col;
-          if(edge&&outline){m.glow[j]=uint8_t(energy);markGlow(x,y);}
+          stripColor[j]=col;
+          if(edge&&outline){stripGlow[j]=uint8_t(energy);markGlow(x,y);}
           ++x;++j;
-        }while(x<width && m.depth[j] && (m.color[j]&0x7fff)==id);
+        }while(x<width && stripDepth[j] && (stripColor[j]&0x7fff)==id);
       }
     }
   }

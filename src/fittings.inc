@@ -1259,48 +1259,12 @@
     }
     return used;
   }
-  // Keep a dense list of individual edge samples instead of repeating
-  // all four depth checks and colour writes for each exceptional block.
-  // Until x, <= 3*x/2 slots are used. The next factor starts at
-  // Span/2+x, so an edge index never overwrites an unread anchor.
-#if defined(ARDUINO)
-  __attribute__((noinline))
-#endif
-  static int ATLAS_HOT nativeResolve(uint16_t* color,const uint16_t* depth,uint16_t* edges){
-    auto* ink=edges+Span/2;
-#if defined(__GNUC__)
-    ink=static_cast<uint16_t*>(__builtin_assume_aligned(ink,4));
-#endif
-    int used=0;
-    for(int x=0;x<Span;x+=2){
-      const unsigned q=depth[x],tolerance=(q*43691u)>>21;
-      const unsigned low=q-tolerance,range=tolerance*2;
-      const unsigned top=depth[x+1]-low;
-      const unsigned left=depth[x+Span]-low,right=depth[x+Span+1]-low;
-      unsigned v;
-      std::memcpy(&v,ink+x,4);
-      const unsigned gain=v>>16,tint=uint16_t(v)*0x10001u;
-      if(top<=range)lightPair(color+x,gain,tint);
-      else{
-        color[x]=litGardenPixel(color[x],v);
-        edges[used++]=uint16_t(x+1);
-      }
-      if(std::max(left,right)<=range)lightPair(color+x+Span,gain,tint);
-      else{
-        if(left>range)edges[used++]=uint16_t(x+Span);
-        else color[x+Span]=litGardenPixel(color[x+Span],v);
-        if(right>range)edges[used++]=uint16_t(x+Span+1);
-        else color[x+Span+1]=litGardenPixel(color[x+Span+1],v);
-      }
-    }
-    return used;
-  }
 #if defined(ARDUINO)
   __attribute__((noinline))
 #endif
   void ATLAS_HOT nativeLamps(){
     // Use the low half of m.out after classification, before staging.
-    // Two rows per producer keep the factors and compacted edge lists
+    // Two rows per producer keep the factors and edge indices
     // disjoint from the stroke lists in the upper half of this buffer.
     static_assert(offsetof(Memory,out)%4==0&&sizeof(Memory::out)>=8*Span*sizeof(uint16_t));
     auto* ink=m.out+(helper?2*Span:0);
@@ -1316,17 +1280,6 @@
       const GardenRow row=ray(y),next=ray(y+1);
       const auto* depth=m.depth+(y-first)*pitch;
       auto* color=m.color+(y-first)*pitch;
-      if(a.fastLamp){
-        nativeAnchors(ink+Span/2,depth,row);
-        const int n=nativeResolve(color,depth,ink);
-        for(int j=0;j<n;j++){
-          const int k=ink[j],x=k<Span?k:k-Span;
-          const int idx=(x>>1)+(x&1)*(Span/2);
-          const auto factor=nativeCone(k<Span?row:next,idx,depth[k]);
-          color[k]=litGardenPixel(color[k],factor);
-        }
-        continue;
-      }
       nativeAnchors(ink,depth,row);
       const int n=nativeFill(color,depth,ink,edges);
       for(int j=0;j<n;j++){
@@ -1336,7 +1289,11 @@
         color[x]=litGardenPixel(color[x],v);
         auto edge=[&](int k,int col,const GardenRow& dir){
           const int z=depth[k];
-          const unsigned factor=std::abs(z-q)*48<=q?v:tunedCone(dir,2-2*Span+4*col,z);
+          // Keep covered pixels in the packed block. Only discontinuities
+          // need their own ray, with both even and odd directions cached.
+          const int idx=(col>>1)+(col&1)*(Span/2);
+          const unsigned factor=std::abs(z-q)*48<=q?v:
+            a.fastLamp?nativeCone(dir,idx,z):tunedCone(dir,2-2*Span+4*col,z);
           color[k]=litGardenPixel(color[k],factor);
         };
         edge(x+1,x+1,row);

@@ -1,5 +1,11 @@
 # Salt Choir development builds
 
+## Last Watch · b905458 · browser and experimental CYD
+
+[**Browser ZIP**](b905458/Salt-Choir-010-web.zip) · [**Hybrid**](b905458/roof-atlas-cyd-010-dev-hybrid.zip) · [Stone](b905458/roof-atlas-cyd-010-dev-stone.zip) · [Neon](b905458/roof-atlas-cyd-010-dev-neon.zip) · [Checksums](b905458/SHA256SUMS.txt) · [Install and recover](../docs/CYD-010.md)
+
+Extract and open **index.html**, then choose **Board Last Watch**. On a CYD hold **Journal** in the menu. Follow the [emergency route](../docs/salt-choir/last-watch.md). Only the Hybrid application ran on hardware. Stone, Neon and full images have package checks only. Full writes erase saves. [Board results](../docs/salt-choir/last-watch-performance.md) · [Source](https://github.com/techrote/roof-atlas/tree/b90545857437b60db201cbae6ee4d166daefc658)
+
 ## Native lighting and Blackwater Deep · experimental CYD 4e88c36
 
 [**Hybrid**](4e88c36/roof-atlas-cyd-010-dev-hybrid.zip) · [Stone](4e88c36/roof-atlas-cyd-010-dev-stone.zip) · [Neon](4e88c36/roof-atlas-cyd-010-dev-neon.zip) · [Checksums](4e88c36/SHA256SUMS.txt) · [Source](https://github.com/techrote/roof-atlas/tree/4e88c3666f373365bf3166a504cdfdd9ab784d64) · [Install and recover](../docs/CYD-010.md)

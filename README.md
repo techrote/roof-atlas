@@ -2,13 +2,19 @@
 
 ## 010 · Salt Choir · Development branch
 
+[**Last Watch**](docs/salt-choir/last-watch.md) · Board an overdue interstellar sleeper. Pass the empty cryo banks, wake the drive and cycle the bridge airlock for a walk on the hull. [Watch the tour](docs/salt-choir/last-watch/tour.mp4) · [Download the game](evaluation/b905458/Salt-Choir-010-web.zip) · [CYD builds](evaluation/README.md) · [Board results](docs/salt-choir/last-watch-performance.md)
+
+[![The intake](docs/salt-choir/last-watch/intake.png)](docs/salt-choir/last-watch.md) [![Spacewalk under the eclipse](docs/salt-choir/last-watch/outside.png)](docs/salt-choir/last-watch.md)
+
+In the browser choose **Board Last Watch**. On a CYD hold **Journal** in the menu. The ship resets when you leave. Your expedition is preserved.
+
 [**Blackwater Deep**](docs/salt-choir/blackwater.md) · Follow the old railway through 480 metres of overgrown caverns. [Watch all eight reaches](docs/salt-choir/blackwater/tour.mp4) or select **Enter Blackwater Deep** in the portable browser build. On a CYD, hold **Map** in the menu.
 
 [![Moth Chamber](docs/salt-choir/blackwater/moth-chamber.png)](docs/salt-choir/blackwater.md) [![Drowned Rail](docs/salt-choir/blackwater/drowned-rail.png)](docs/salt-choir/blackwater.md)
 
 Board Salt Choir from the north end of Tideworks. At the Grow Ladder hatch, flowering vines hang from the torn feed and pollen drifts beneath the work lamp. Water from a broken return line runs under the grating toward the west lift. Follow water through Grow Ladder, release the pressure lock beneath Greenglass and start the spindle in the Instrument Wells.
 
-[**Download the portable browser evaluator**](https://github.com/techrote/roof-atlas/raw/refs/heads/feature/salt-choir-010/evaluation/e3bf075/Salt-Choir-010-web.zip) · [Chapter guide](docs/salt-choir.md) · [Gallery](docs/salt-choir/README.md) · [Integration walk](docs/salt-choir/walk.mp4) · [Save and reopen](docs/salt-choir/reopen.mp4) · [CYD measurements](docs/salt-choir/hardware.md)
+[**Download the portable browser evaluator**](https://github.com/techrote/roof-atlas/raw/refs/heads/feature/salt-choir-010/evaluation/b905458/Salt-Choir-010-web.zip) · [Chapter guide](docs/salt-choir.md) · [Gallery](docs/salt-choir/README.md) · [Integration walk](docs/salt-choir/walk.mp4) · [Save and reopen](docs/salt-choir/reopen.mp4) · [CYD measurements](docs/salt-choir/hardware.md)
 
 Extract the ZIP and open **index.html**. Select **Board Salt Choir** or walk north from Flood Street. Open a view below for a short film of the machinery in use.
 
@@ -22,7 +28,9 @@ Extract the ZIP and open **index.html**. Select **Board Salt Choir** or walk nor
 
 [**Sampling Room**](evaluation/43b12c0/Sampling-Room-43b12c0.zip) · [Compare nine methods with COM19 timings](docs/salt-choir/scaling.md). Extract the ZIP. Open **Sampling-Room.html** for the walk, pan and frozen-scene shimmer test. Open **Falls-Walk.html** for the draw distance comparison.
 
-**CYD walking** · [Experimental Hybrid 4e88c36](evaluation/4e88c36/roof-atlas-cyd-010-dev-hybrid.zip) reached **19.15–20.28 FPS** in Native across three cave walks. All 720 measured frames met the 15 FPS budget. Grow Ladder reached **11.22 FPS** Native and **18.08 FPS** Half Weave. [Compare seven walks offline](evaluation/4e88c36/Walks-4e88c36.zip) · [Frame times and buffer checks](docs/salt-choir/lighting-strips.md) · [Previous cave build](evaluation/e3bf075/)
+**CYD walking** · [Experimental Hybrid b905458](evaluation/b905458/roof-atlas-cyd-010-dev-hybrid.zip) reached **18.30 FPS** on Grow Ladder at Half Weave and **11.445 FPS** at Native. [Frame times, the three ship views and Blackwater checks](docs/salt-choir/last-watch-performance.md)
+
+**Earlier comparison** · [Experimental Hybrid 4e88c36](evaluation/4e88c36/roof-atlas-cyd-010-dev-hybrid.zip) reached **19.15–20.28 FPS** in Native across three cave walks. All 720 measured frames met the 15 FPS budget. Grow Ladder reached **11.22 FPS** Native and **18.08 FPS** Half Weave. [Compare seven walks offline](evaluation/4e88c36/Walks-4e88c36.zip) · [Frame times and buffer checks](docs/salt-choir/lighting-strips.md) · [Previous cave build](evaluation/e3bf075/)
 
 [**Previous 010 experimental CYD Hybrid · 52c9e65**](evaluation/52c9e65/roof-atlas-cyd-010-dev-hybrid.zip) · [Dual-core timings](docs/salt-choir/cores.md) · [Previous Native tests](docs/salt-choir/native.md) · [Previous walks](docs/salt-choir/cadence.md) · [Previous COM14 timings](docs/salt-choir/dispatch.md) · [Native and Half in motion](evaluation/52c9e65/Cores-52c9e65.zip) · [Faster Thicket on COM14](docs/salt-choir/thicket-com14.md) · [Fixed Half, doubled plant range and three new filters](docs/salt-choir/scaling.md) · [Previous range](docs/salt-choir/growth.md) · [Foliage fix and six methods on COM9 and COM19](docs/salt-choir/sampling.md) · [Watch the canopy pan](docs/salt-choir/sampling/canopy.gif) · [Adaptive steering and Native performance](docs/salt-choir/adaptive.md) · [Profiles and checksums](evaluation/README.md) · [Flowering canopy, COM14 and COM19 results](docs/salt-choir/flowering.md) · [Earlier lighting pass](docs/salt-choir/lighting.md) · [Breach reference kits](evaluation/f23aec0/) · [Install and recover](docs/CYD-010.md). [Rootbound snapshot](https://github.com/techrote/roof-atlas/tree/snapshot/rootbound-010) · [Rootbound browser ZIP](https://github.com/techrote/roof-atlas/raw/refs/heads/snapshot/rootbound-010/evaluation/0686194/Salt-Choir-010-web.zip). [Previous Oxide evaluator and firmware](evaluation/ab0f344/).
 

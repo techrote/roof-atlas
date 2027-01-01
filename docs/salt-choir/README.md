@@ -1,5 +1,9 @@
 # Salt Choir · Three wings aboard the ship
 
+[**Last Watch**](last-watch.md) · [Sleeper, airlock and hull walk](last-watch/tour.mp4) · [CYD comparisons](last-watch-performance.md)
+
+[![Cryo bank](last-watch/pods.png)](last-watch.md) [![Observation deck](last-watch/bridge.png)](last-watch.md)
+
 [**Blackwater Deep** · Eight reaches and board timings](blackwater.md) · [Watch the cave walk](blackwater/tour.mp4)
 
 [![Flowering bank at Siphon Bend](blackwater/siphon-bend.png)](blackwater.md)

@@ -347,3 +347,38 @@ for version in (strips['trial'],rev):
             refs=[q for q in current if q['pipeline']!=r['pipeline']]
         assert any(all(q[k]==r[k] for k in ('route','method','panel_fnv32')) for q in refs)
 print('Lighting, display buffers, seven moving comparisons and checksums verified')
+
+# Keep Last Watch's short ship samples separate from the seven sustained
+# walks. RGB signatures belong to untimed checks of the older routes.
+sleeper=json.loads((ship/'last-watch/timings.json').read_bytes())
+rev,drop=checked_drop(sleeper)
+with ZipFile(drop/'Salt-Choir-010-web.zip') as kit:
+    assert kit.read('SOURCE.txt').decode().splitlines()[0]==rev
+    page=kit.read('index.html')
+    assert b'Board Last Watch' in page and b'#derelict' in page and b'<!--engine-->' not in page
+    assert hashlib.sha256(page).hexdigest()==sleeper['html_sha256']
+for version in ('first','second','source'):
+    timed=[r for r in sleeper['runs'] if r['revision']==sleeper[version]]
+    assert all('panel_fnv32' not in r and r['frames']==len(r['period_us']) for r in timed)
+    for r in timed:
+        assert not any(r[k] for k in ('contacts','dropped','input_drops','overflows','fallbacks'))
+    walks=[r for r in timed if r['frames']==240]
+    assert len(walks)==7
+    for r in walks:
+        base=next(b for b in sleeper['runs'] if b['revision']==sleeper['reference'] and
+                  all(r[k]==b[k] for k in ('board','method','route','end','pipeline','ticks','dma_pixels')))
+        if version=='source':
+            assert r['wall_us']<base['wall_us']
+            if r['route']!=5 or r['method']!='stride1':
+                assert max(r['period_us'])*15<=1000000
+    for route in (11,12,13):
+        short=[r for r in timed if r['route']==route]
+        assert len(short)==2 and {r['method'] for r in short}=={'native','weave'}
+        assert all(r['frames']==24 for r in short) and short[0]['end']==short[1]['end']
+    checks=[r for r in sleeper['checks'] if r['revision']==sleeper[version]]
+    assert len(checks)>=20
+    for r in checks:
+        assert len(r['panel_fnv32'])==24
+        assert any(b['revision']==sleeper['reference'] and all(b[k]==r[k] for k in
+                   ('route','method','panel_fnv32')) for b in sleeper['checks'])
+print('Last Watch browser, three kits, seven walks, panel signatures and ship samples verified')

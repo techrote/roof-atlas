@@ -1,5 +1,7 @@
 # Salt Choir on the classic CYD · 29 December 2026
 
+[**Newer board checks**](last-watch-performance.md) · Grow Ladder, Blackwater Deep and Last Watch on COM14 and COM15.
+
 [**Longer foliage draw distance on COM19**](growth.md) · [384 timed frames](growth-timings.json) · [Sampling Room with COM19 timings](../../evaluation/367fa9b/Sampling-Room-367fa9b.zip)
 
 COM19 ran Hybrid 367fa9b and COM9 retained f687652. With the extended range, Weave measured 12.59 FPS walking. Native canopy frame 16 dropped from 411 to 156 ms. Both applications preserve the original checkpoint.

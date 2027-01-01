@@ -1,5 +1,7 @@
 # Salt Choir · 010 development chapter
 
+[**Last Watch**](salt-choir/last-watch.md) · Hold **Journal** in the menu or choose **Board Last Watch**. Restart an abandoned ship, then take the eastern bridge lock outside to the antennas. [Browser and CYD builds](../evaluation/README.md) · [Native and Half Weave on COM14 and COM15](salt-choir/last-watch-performance.md)
+
 [**CYD 4e88c36** · Compare Native and Half Weave in Grow Ladder and Blackwater Deep](salt-choir/lighting-strips.md)
 
 [**Blackwater Deep**](salt-choir/blackwater.md) is a separate continuous cave walk. Choose **Enter Blackwater Deep** in the browser or hold **Map** in the CYD menu. [Browser and CYD downloads](../evaluation/README.md).

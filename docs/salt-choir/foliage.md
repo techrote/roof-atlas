@@ -2,7 +2,7 @@
 
 [**Offline comparison ZIP**](../../evaluation/f055729/Grow-Ladder-f055729.zip) · [**Hybrid firmware**](../../evaluation/f055729/roof-atlas-cyd-010-dev-hybrid.zip) · [All profiles](../../evaluation/README.md) · [Checksums](../../evaluation/f055729/SHA256SUMS.txt) · [Installation and recovery](../CYD-010.md) · [Source](https://github.com/techrote/roof-atlas/tree/f055729852bb7b170446d2de32dc55a51e242d38)
 
-**Sprig** is the new CYD default. The bigger leaves do most of the performance work. Cutouts bring back the shapes of the hanging flowers and ivy for 0.19 FPS on the measured walk compared with Broad. Choose **Broad** for speed or **Full** to see the previous mesh.
+**Sprig** is the default in f055729. See [Thicket on COM15](thicket.md) for the next version. The bigger leaves do most of the performance work. Cutouts bring back the shapes of the hanging flowers and ivy for 0.19 FPS on the measured walk compared with Broad. Choose **Broad** for speed or **Full** to see the previous mesh.
 
 In Grow Ladder, open the menu and **hold Motion** for just over half a second to cycle foliage. A short tap still pauses or resumes artwork animation. **Hold the resolution tile** to cycle the [Half filters](scaling.md). The board starts at fixed Half with Weave. These choices reset on restart. Movement, collision and saves stay the same.
 

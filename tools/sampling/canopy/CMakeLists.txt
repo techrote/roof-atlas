@@ -24,3 +24,7 @@ add_custom_target(plants
   COMMAND Python3::Interpreter -B "${CMAKE_CURRENT_SOURCE_DIR}/../../growth/room.py" "$<TARGET_FILE:canopy>" --plants
   DEPENDS canopy
   VERBATIM)
+add_custom_target(thicket
+  COMMAND Python3::Interpreter -B "${CMAKE_CURRENT_SOURCE_DIR}/../../growth/room.py" "$<TARGET_FILE:canopy>" --thicket
+  DEPENDS canopy
+  VERBATIM)

@@ -1,5 +1,11 @@
 # Salt Choir development builds
 
+## Thicket · experimental CYD 34d49d5
+
+[**Hybrid**](34d49d5/roof-atlas-cyd-010-dev-hybrid.zip) · [Stone](34d49d5/roof-atlas-cyd-010-dev-stone.zip) · [Neon](34d49d5/roof-atlas-cyd-010-dev-neon.zip) · [**Offline comparison**](34d49d5/Thicket-34d49d5.zip) · [Checksums](34d49d5/SHA256SUMS.txt) · [Source](https://github.com/techrote/roof-atlas/tree/34d49d5c95a774a7769216ee0cc3254e53a3f812) · [COM15 measurements](../docs/salt-choir/thicket.md) · [Install and recover](../docs/CYD-010.md)
+
+Extract **Thicket.html** and press Play to compare Sprig and Thicket at Native or Half. In Grow Ladder hold **Motion** to cycle Full, Broad, Sprig and Thicket. The CYD starts on fixed Half with Weave and Thicket. COM15 ran the Hybrid application on both DMA buffer sizes. Stone, Neon and the full images received package checks only. Full writes erase saves.
+
 ## Broad leaves and cutout flowers · experimental CYD f055729
 
 [**Hybrid**](f055729/roof-atlas-cyd-010-dev-hybrid.zip) · [Stone](f055729/roof-atlas-cyd-010-dev-stone.zip) · [Neon](f055729/roof-atlas-cyd-010-dev-neon.zip) · [**Offline comparison**](f055729/Grow-Ladder-f055729.zip) · [Checksums](f055729/SHA256SUMS.txt) · [Source](https://github.com/techrote/roof-atlas/tree/f055729852bb7b170446d2de32dc55a51e242d38) · [COM19 measurements](../docs/salt-choir/foliage.md) · [Install and recover](../docs/CYD-010.md)

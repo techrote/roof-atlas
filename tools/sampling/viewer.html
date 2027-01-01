@@ -119,18 +119,28 @@ footer .mono{letter-spacing:.09em;font-size:11px}
 const $=id=>document.getElementById(id);
 const payload=JSON.parse($('data').textContent);
 const frames=payload.frames||payload;
-if(frames.sprig){
+const thicket=!!frames.thicketnative;
+const timingNote='Host renders, synchronized at 10 FPS. '+(payload.board||'COM19')+' · measured phase speed and individual frame time.';
+if(thicket){
+ document.querySelector('h1').textContent='Thicket';
+ document.title='Grow Ladder · Thicket comparison';
+ $('fixed').textContent='Freight hatch';
+}else if(frames.sprig){
  document.querySelector('h1').textContent='Grow Ladder';
  document.title='Grow Ladder · Foliage comparison';
 }
 if(payload.timing){
  document.body.classList.add('timed');
  document.querySelector('.kicker').textContent+=' · '+payload.source;
- document.querySelector('footer p').textContent='Host renders, synchronized at 10 FPS. COM19 · measured phase speed and individual frame time.';
+ document.querySelector('footer p').textContent=timingNote;
  document.querySelector('footer span').textContent='HYBRID · AUTO FX · BAND DMA';
 }
 $('data').remove();
 const info={
+ sprignative:['Sprig · Native'],
+ thicketnative:['Thicket · Native'],
+ sprigweave:['Sprig · Weave'],
+ thicketweave:['Thicket · Weave'],
  full:['Full','Individual petals, overlapping leaves and hanging stems at the previous detail budget.'],
  broad:['Broad','Large leaf blades and silhouettes, with fewer small flower and vine polygons.'],
  sprig:['Sprig','Broad leaves and depth-tested cutouts for the hanging clusters.'],
@@ -148,8 +158,8 @@ for(const id of ['left','right']){
  for(const [key,[name]] of Object.entries(info))if(frames[key])$(id).add(new Option(name,key));
  $(id).onchange=paint;
 }
-$('left').value=frames.full?'full':payload.timing?'weave':'half';
-$('right').value=frames.sprig?'sprig':frames.contour?'contour':'stagger';
+$('left').value=thicket?'sprignative':frames.full?'full':payload.timing?'weave':'half';
+$('right').value=thicket?'thicketnative':frames.sprig?'sprig':frames.contour?'contour':'stagger';
 let first=0,pos=0,playing=false,token=0,deadline=0,cut=50;
 const cache=new Map();
 function get(key,frame){
@@ -176,7 +186,7 @@ async function paint(){
    $(c).getContext('2d',{alpha:false}).drawImage(shots[i],0,0,320,240);
    $(c).setAttribute('aria-label',name+' frame '+(pos+1));
    $('l'+c).textContent=payload.timing?name+' · '+payload.timing[keys[i]][frame]:name;
-   $('c'+c).textContent=caption;
+   $('c'+c).textContent=payload.geometry?.[keys[i]]?.[frame]||caption;
   }
   $('num').textContent=String(pos+1).padStart(2,'0');
   $('status').textContent='';
@@ -205,13 +215,13 @@ function choose(a,b,second){
  $(a).setAttribute('aria-pressed',String(!second));
  $(b).setAttribute('aria-pressed',String(second));
 }
-function loop(second,frozen=false){
- first=frozen?48:second?24:0;
+function loop(index){
+ first=index;
  for(const [id,index] of [['walk',0],['canopy',24],['fixed',48]])
    $(id).setAttribute('aria-pressed',String(first===index));
- if(payload.timing)document.querySelector('footer p').textContent=frozen?
+ if(payload.timing)document.querySelector('footer p').textContent=first===48&&!thicket?
    'Held camera and artwork. Only the sampling phase advances. Host simulation at 10 steps per second.':
-   'Host renders, synchronized at 10 FPS. COM19 · measured phase speed and individual frame time.';
+   timingNote;
  deadline=performance.now()+100;
  setPosition(0);
 }
@@ -229,11 +239,11 @@ $('prev').onclick=()=>seek(pos-1);
 $('next').onclick=()=>seek(pos+1);
 $('play').onclick=()=>play(!playing);
 $('time').oninput=e=>seek(+e.target.value);
-$('walk').onclick=()=>loop(false);
-$('canopy').onclick=()=>loop(true);
-if(frames.ripple?.length===72){
+$('walk').onclick=()=>loop(0);
+$('canopy').onclick=()=>loop(24);
+if(thicket||frames.ripple?.length===72){
  $('fixed').hidden=false;
- $('fixed').onclick=()=>loop(false,true);
+ $('fixed').onclick=()=>loop(48);
 }
 $('wipe').onclick=()=>layout(true);
 $('side').onclick=()=>layout(false);

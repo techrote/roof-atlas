@@ -1302,7 +1302,7 @@ struct Renderer {
       if(*dst&0x8000)col=uint16_t(((col>>1)&0x7bef)+((col>>2)&0x39e7));
       *dst++=col;
       ++depth;column+=1.f;
-    }while(dst<stop&&*depth==q&&(*dst&0x7fff)==id);
+    }while(dst<stop&&*depth==q&&(*dst&0x7fff)==id&&!m.glow[dst-m.color]);
     return int(dst-m.color);
   }
   // Oxide, without luminous borders or ceiling attenuation. For q in
@@ -1341,63 +1341,38 @@ struct Renderer {
       ++depth;column+=1.f;
       if(dst==stop)break;
       const unsigned q=*depth;
-      if(q*q-limit-1u>=span||(*dst&0x7fff)!=id)break;
+      if(q*q-limit-1u>=span||(*dst&0x7fff)!=id||m.glow[dst-stripColor])break;
     }while(true);
     return int(dst-stripColor);
   }
-  // The remaining Oxide spans include grazing walls, ceilings and
-  // luminous floor markings. Loop over depth runs within one face so
-  // changing mip and edge state need not stay live across other shaders.
-  // Reuse the same mip address calculation as flatPrefix.
-#if defined(ARDUINO)
-  __attribute__((noinline))
+  // In the two direct modes every winning fitting already contains its
+  // final RGB565 colour. The glow strip is zero on entry and untouched
+  // until the matching surface is shaded. Consume four markers per word,
+  // without fetching colour or depth again. The host distinguishes cards.
+  int ATLAS_HOT finishedRun(int j,int stop,int y){
+    auto* marker=m.glow;
+    (void)y;
+    while((j&3)&&j<stop){
+      if(!marker[j])return j;
+#if !defined(ARDUINO)
+      if(marker[j]==254)++a.cardHits[y];
 #endif
-  int ATLAS_HOT mixedPrefix(const NativeRay& source,int j,int remaining,int id,int y){
-    auto* const stripColor=m.color;
-    auto* dst=stripColor+j;
-    const auto* stop=dst+remaining;
-    const auto* depth=m.depth+j;
-    const Face& g=m.faces[id];
-    const int mat=g.mat&15,axis=g.planeAxis>>6;
-    const auto* lut=m.lut[mat][axis];
-    const auto* tile=skin::oxidePairs[OxideBlend::slot(mat)];
-    const bool ceiling=axis==1&&(g.mat&16);
-    const bool outline=mat==Path&&a.style!=Stone;
-    const uint16_t trim=outline?light(w.cityPower?Aqua:Amber,84):0;
-    const NativeRay ray=source;
-    const float slope=slopes[baseIndex[axis]+(g.planeAxis&63)]*.5f;
-    float column=width-remaining+.5f-cx;
-    do{
-      const unsigned q=*depth;
-      const float t=distances.values[q];
-      const int step=skin::lod(t*std::max(ray.scale,t*slope));
-      const int base=13-int(t*.39f);
-      const int shift=(step>>3)+2;
-      const auto* mix=blend.bias[step&7];
-      // The terminal octave has no texture. Never index the fifth mip.
-      const auto* samples=step==32?nullptr:tile+OxideBlend::offset[step>>3];
-      do{
-        int value=base;
-        if(samples){
-          const float u=ray.originU+(ray.rayU+ray.stepU*column)*t;
-          const float v=ray.originV+(ray.rayV+ray.stepV*column)*t;
-          const unsigned packed=(((coord64(v)&124u)>>shift)<<7)|(coord64(u)&124u);
-          value+=mix[samples[packed>>shift]];
-        }
-        uint16_t col=lut[cap(value,0,15)];
-        if(ceiling)col=uint16_t((col>>1)&0x7bef);
-        if(*dst&0x8000){
-          if(outline){
-            col=addGlow(col,trim);
-            m.glow[dst-stripColor]=84;markGlow(width-int(stop-dst),y);
-          }else col=uint16_t(((col>>1)&0x7bef)+((col>>2)&0x39e7));
-        }
-        *dst++=col;
-        ++depth;column+=1.f;
-        if(dst==stop||unsigned(*depth)-1u>=4095u||(*dst&0x7fff)!=id)
-          return int(dst-stripColor);
-      }while(*depth==q);
-    }while(true);
+      marker[j++]=0;
+    }
+    while(j+4<=stop){
+      uint32_t word;
+      std::memcpy(&word,marker+j,4);
+      if(word!=0xffffffffu)break;
+      std::memset(marker+j,0,4);
+      j+=4;
+    }
+    while(j<stop&&marker[j]){
+#if !defined(ARDUINO)
+      if(marker[j]==254)++a.cardHits[y];
+#endif
+      marker[j++]=0;
+    }
+    return j;
   }
   // The depth pass borrows the colour strip for a face ID and an edge bit.
   // Shade contiguous runs of the nearest surface once. A shared depth in a
@@ -1429,6 +1404,13 @@ struct Renderer {
       auto* wet=a.ripple&&div==2&&width<=160?a.ripple->beginRow(y):nullptr;
       int x=0,j=(y-first)*width;
       while(x<width){
+        if constexpr(tuned){
+          if(directTrim&&stripGlow[j]){
+            const int stop=finishedRun(j,j+width-x,y);
+            x+=stop-j;j=stop;
+            continue;
+          }
+        }
         const unsigned q=stripDepth[j];
         if(!q){if(earlyGarden)stripColor[j]=0x08a3;x++;j++;continue;}
         const int id=stripColor[j]&0x7fff;
@@ -1471,24 +1453,26 @@ struct Renderer {
         if(winners)winners[id>>3]|=uint8_t(1u<<(id&7));
         const Face& g=m.faces[id];
         const int axis=g.planeAxis>>6,mat=g.mat&15;
-        if(nearest&&q<4096&&mat!=Air&&mat!=Dormant&&mat!=Power){
-          // The fast kernels require two-cell, contrast-eight pairs.
+        if(nearest&&q<4096&&mat!=Air&&mat!=Dormant&&mat!=Power&&mat!=Path&&!(axis==1&&(g.mat&16))){
+          const float slope=slopes[baseIndex[axis]+(g.planeAxis&63)]*.5f;
+          // Oxide pairs are defined only for two-cell tiles at contrast 8.
           const auto& def=pack->materials[mat];
           if(def.repeat==2&&def.contrast==8){
-            int stop=0;
-            if(mat!=Path&&!(axis==1&&(g.mat&16))){
-              const float slope=slopes[baseIndex[axis]+(g.planeAxis&63)]*.5f;
-              const unsigned limit=std::max(minQ*minQ,unsigned(slope*88890000.f)+8u);
-              if(q*q>limit)stop=nativePrefix(rays[axis],j,width-x,id,limit);
-              else if(x+3<width&&stripDepth[j+1]==q&&stripDepth[j+2]==q&&stripDepth[j+3]==q){
-                const float t=distances.values[q];
-                const int step=skin::lod(t*std::max(invF*16.f,t*slope));
-                if(step<32)stop=flatPrefix(rays[axis],j,width-x,id,step);
+            const unsigned limit=std::max(minQ*minQ,unsigned(slope*88890000.f)+8u);
+            if(q*q>limit){
+              const int stop=nativePrefix(rays[axis],j,width-x,id,limit);
+              x+=stop-j;j=stop;
+              continue;
+            }
+            if(x+3<width&&stripDepth[j+1]==q&&stripDepth[j+2]==q&&stripDepth[j+3]==q){
+              const float t=distances.values[q];
+              const int step=skin::lod(t*std::max(invF*16.f,t*slope));
+              if(step<32){
+                const int stop=flatPrefix(rays[axis],j,width-x,id,step);
+                x+=stop-j;j=stop;
+                continue;
               }
             }
-            if(!stop)stop=mixedPrefix(rays[axis],j,width-x,id,y);
-            x+=stop-j;j=stop;
-            continue;
           }
         }
         const bool signal=mat==Power||mat==Dormant,neon=a.style==Neon&&!signal;
@@ -1550,7 +1534,7 @@ struct Renderer {
               }
               *dst=col;
               ++dst;++depth;column+=1.f;
-            }while(dst<stop && *depth && (*dst&0x7fff)==id);
+            }while(dst<stop && *depth && (*dst&0x7fff)==id && !stripGlow[dst-stripColor]);
             x=width-int(stop-dst);j=int(dst-stripColor);
             continue;
           }
@@ -1591,7 +1575,7 @@ struct Renderer {
               }
               stripColor[j]=col;
               ++x;++j;
-            }while(x<width && stripDepth[j] && (stripColor[j]&0x7fff)==id);
+            }while(x<width && stripDepth[j] && (stripColor[j]&0x7fff)==id && (!tuned||!stripGlow[j]));
             continue;
           }
         }
@@ -1637,7 +1621,7 @@ struct Renderer {
           stripColor[j]=col;
           if(edge&&outline){stripGlow[j]=uint8_t(energy);markGlow(x,y);}
           ++x;++j;
-        }while(x<width && stripDepth[j] && (stripColor[j]&0x7fff)==id);
+        }while(x<width && stripDepth[j] && (stripColor[j]&0x7fff)==id && (!tuned||!stripGlow[j]));
       }
     }
   }
@@ -2162,7 +2146,7 @@ struct Renderer {
     if(partner){
       if(a.faceMode>=9&&(facetRows||nativeMasks)&&w.feet>=4&&!a.bandDepth&&!stamps.ahead&&!stamps.constrained)
         stamps.ahead=new(std::nothrow) NextStrip;
-      splitRig=partner->splitRig=a.faceMode>=9&&(facetRows||nativeMasks)&&w.feet>=4&&(a.bandDepth||stamps.ahead)&&stamps.reserveTail();
+      splitRig=partner->splitRig=w.wing==1&&a.faceMode>=9&&(facetRows||nativeMasks)&&w.feet>=4&&(a.bandDepth||stamps.ahead)&&stamps.reserveTail();
       // Fittings only read the world and write lines and paged stamps.
       // The foreground projects the hull while that work is under way.
       crew->begin([](void* p){
@@ -2543,7 +2527,7 @@ void App::render(Sink sink,void* context){
 #endif
   if(!sink||!initRenderer())return;
 #if defined(ATLAS_HANDHELD)
-  if(world.wing==1||world.wing==4){
+  if(world.wing==1||world.wing>=4){
     static StripWorker worker;
     crew=&worker;
   }
@@ -2591,7 +2575,7 @@ void App::render(Sink sink,void* context){
   stats.divisor=d;
   Renderer r(*this,d);
 #if defined(ATLAS_HANDHELD)
-  if(r.fast && faceMode>=5 && world.wing==1){
+  if(r.fast && faceMode>=5 && (world.wing==1||world.wing>=5)){
     assisted=crew->ready();
   }
   if(assisted){

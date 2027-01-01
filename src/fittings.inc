@@ -247,18 +247,18 @@
 #endif
     };
 #if defined(ATLAS_HANDHELD)
-    // The same two edges cover a run of rows. In direct mode cache
-    // their reciprocals too, with a correction on every crossing.
+    // A projected stamp often crosses the same two edges for the
+    // entire strip. Cache just their endpoints and deltas. Keep the
+    // original division per hit to retain exact depth and edge ties.
     struct Crossing {
       int y;
-      float dy,x,dx,q,dq,inv;
+      float dy,x,dx,q,dq;
     };
     Crossing edges[2]{};
     unsigned lastPair=0;
     auto cache=[&](int k,int j){
-      const float dy=float(ys[j]-ys[k]);
-      return Crossing{ys[k],dy,float(xs[k]),float(xs[j]-xs[k]),
-                      float(depthAt[k]),float(depthAt[j]-depthAt[k]),direct?quotient(1.f,dy):0.f};
+      return Crossing{ys[k],float(ys[j]-ys[k]),float(xs[k]),float(xs[j]-xs[k]),
+                      float(depthAt[k]),float(depthAt[j]-depthAt[k])};
     };
 #endif
     const int last=std::min(end,int(s.high));
@@ -303,21 +303,7 @@
             lastPair=pair;
           }
           auto cross=[&](const Crossing& e,float& x,float& q){
-            float n=float(row-e.y),t;
-            if constexpr(direct){
-              // n and dy are exact subpixel integers, |n|<=|dy|<65536.
-              // A non-exact quotient is at least 1/(2*65535) ulp from
-              // a rounding midpoint. The residual correction errs by
-              // less than 8*2^-24 ulp. Keep both multiply-adds fused.
-              t=n*e.inv;
-#if defined(__XTENSA__) && defined(ARDUINO) && defined(CONFIG_IDF_TARGET_ESP32)
-              asm("maddn.s %0, %2, %1\n\t"
-                  "maddn.s %1, %0, %3"
-                  : "+&f"(n), "+&f"(t) : "f"(-e.dy), "f"(e.inv));
-#else
-              t=std::fma(std::fma(-e.dy,t,n),e.inv,t);
-#endif
-            }else t=quotient(n,e.dy);
+            const float t=quotient(float(row-e.y),e.dy);
             x=(e.x+t*e.dx)*inv;
             q=e.q+t*e.dq;
           };
@@ -345,7 +331,7 @@
 #if defined(ATLAS_HANDHELD)
       if constexpr(direct){
         // Keep the reference float accumulation even behind occluders.
-        const unsigned low=0x4000u|(s.wet<<8)|(s.ink&255),high=s.ink>>8;
+        const unsigned low=s.ink,high=255;
         auto* z=m.depth+i;
         auto* dst=m.color+i;
         auto* highBytes=m.glow+i;
@@ -361,6 +347,14 @@
         continue;
       }
       if constexpr(beforeShade){
+        if(directTrim){
+          // Near-plane cuts with five or six vertices take the general
+          // crossing path but still own their final RGB565 sample.
+          for(int n=x1-x0;n>0;--n,++i,q+=dq)if(int(q)>m.depth[i]){
+            m.depth[i]=uint16_t(int(q));m.color[i]=s.ink;m.glow[i]=255;
+          }
+          continue;
+        }
         if(a.tuning&8){
           // One plate colour for the whole row. Hull visibility only
           // changes when the hull ID behind a winning pixel changes.
@@ -1176,13 +1170,16 @@
     for(unsigned i=0;i<Span/2;i++){
       const unsigned q=depth[2*i];
       if(q!=last){
-        if(q-1>=4095){
-          const unsigned v=q?nativeCone(row,i,q):(32u<<16);
+        if(!q||q==65535){
+          const unsigned v=32u<<16;
           std::memcpy(ink+2*i,&v,4);
           continue;
         }
+        // Reuse close fitting depths too. Outside the short reciprocal
+        // table use the same corrected binary32 divide as the rasterizer.
         last=q;
-        t=distances.values[q];y=eye.y+t*row.ray.y;
+        t=q<4096?distances.values[q]:quotient(Scale,float(q));
+        y=eye.y+t*row.ray.y;
         h=y-c->deck;dz=c->angle*h;loss=c->eight*std::abs(y-c->pool);
         reach=sprayReach(c,y,loss);
         fog=cap(int(t)-7,0,20);
@@ -1390,13 +1387,9 @@
       const int col=(x>>1)+(x&1)*(Span/2);
       const int q=depth[k];
       if(!q||q==65535)continue;
-      if(q>=4096){
-        color[k]=litGardenPixel(color[k],nativeCone(rays[r],col,q));
-        continue;
-      }
       const auto d=rays[r].ray;
       const auto p=lampColumns[col];
-      const float t=distances.values[q];
+      const float t=q<4096?distances.values[q]:quotient(Scale,float(q));
       const float X=eye.x+t*(d.x+p.dx),Y=eye.y+t*d.y,Z=eye.z+t*(d.z-p.dz);
       const float h=Y-c->deck,loss=c->eight*std::abs(Y-c->pool);
       const auto v=Y<c->floor?autoLight(X,Y,Z,t):

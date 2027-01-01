@@ -1,6 +1,6 @@
 # Grow Ladder · Thicket on COM15
 
-[**Offline comparison**](../../evaluation/34d49d5/Thicket-34d49d5.zip) · [Hybrid](../../evaluation/34d49d5/roof-atlas-cyd-010-dev-hybrid.zip) · [Other profiles](../../evaluation/README.md) · [Checksums](../../evaluation/34d49d5/SHA256SUMS.txt) · [Install and recover](../CYD-010.md) · [Source](https://github.com/techrote/roof-atlas/tree/34d49d5c95a774a7769216ee0cc3254e53a3f812)
+[Newer COM14 firmware and timings](thicket-com14.md) · [**Offline comparison**](../../evaluation/34d49d5/Thicket-34d49d5.zip) · [Hybrid](../../evaluation/34d49d5/roof-atlas-cyd-010-dev-hybrid.zip) · [Other profiles](../../evaluation/README.md) · [Checksums](../../evaluation/34d49d5/SHA256SUMS.txt) · [Install and recover](../CYD-010.md) · [Source](https://github.com/techrote/roof-atlas/tree/34d49d5c95a774a7769216ee0cc3254e53a3f812)
 
 **Thicket increases visible leaf cutout coverage from 6% to 30% on the Native walk.** It runs slightly faster than Sprig on COM15. For walking, fixed Half with Weave is still the better choice. It reached 13.78 FPS through the garden and 20.78 facing the freight hatch.
 

@@ -1,5 +1,11 @@
 # Salt Choir development builds
 
+## Thicket performance · experimental CYD 936d3df
+
+[**Hybrid**](936d3df/roof-atlas-cyd-010-dev-hybrid.zip) · [Stone](936d3df/roof-atlas-cyd-010-dev-stone.zip) · [Neon](936d3df/roof-atlas-cyd-010-dev-neon.zip) · [Checksums](936d3df/SHA256SUMS.txt) · [Source](https://github.com/techrote/roof-atlas/tree/936d3dfcf001fda3d1df0d60ec4bcb3aa0d8f583) · [COM14 results](../docs/salt-choir/thicket-com14.md) · [Install and recover](../docs/CYD-010.md)
+
+Use fixed Half with Weave to walk through Grow Ladder. Tap the resolution tile for Native. COM14 ran the Hybrid application with both DMA buffers. Stone, Neon and full images passed package checks only. Full writes erase saves. The 34d49d5 viewer below shows the same pixels with earlier timings.
+
 ## Thicket · experimental CYD 34d49d5
 
 [**Hybrid**](34d49d5/roof-atlas-cyd-010-dev-hybrid.zip) · [Stone](34d49d5/roof-atlas-cyd-010-dev-stone.zip) · [Neon](34d49d5/roof-atlas-cyd-010-dev-neon.zip) · [**Offline comparison**](34d49d5/Thicket-34d49d5.zip) · [Checksums](34d49d5/SHA256SUMS.txt) · [Source](https://github.com/techrote/roof-atlas/tree/34d49d5c95a774a7769216ee0cc3254e53a3f812) · [COM15 measurements](../docs/salt-choir/thicket.md) · [Install and recover](../docs/CYD-010.md)

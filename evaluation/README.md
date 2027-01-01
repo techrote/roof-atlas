@@ -1,5 +1,11 @@
 # Salt Choir development builds
 
+## Blackwater Deep · browser and experimental CYD e3bf075
+
+[**Portable browser**](e3bf075/Salt-Choir-010-web.zip) · [**Hybrid**](e3bf075/roof-atlas-cyd-010-dev-hybrid.zip) · [Stone](e3bf075/roof-atlas-cyd-010-dev-stone.zip) · [Neon](e3bf075/roof-atlas-cyd-010-dev-neon.zip) · [Checksums](e3bf075/SHA256SUMS.txt) · [Source](https://github.com/techrote/roof-atlas/tree/e3bf07525427bd1869befd472dab97e4f8594775) · [Install and recover](../docs/CYD-010.md)
+
+Extract the browser archive and open **index.html**. Choose **Enter Blackwater Deep**, then **Guided walk** or steer the whole passage yourself. On a CYD hold **Map** in the menu to enter. [See the eight reaches and board results](../docs/salt-choir/blackwater.md). Only the Hybrid application ran on COM14 and COM15. Stone, Neon and the full images received package checks only. Full writes erase saves.
+
 ## Grow Ladder · experimental CYD 52c9e65
 
 [**Hybrid**](52c9e65/roof-atlas-cyd-010-dev-hybrid.zip) · [Stone](52c9e65/roof-atlas-cyd-010-dev-stone.zip) · [Neon](52c9e65/roof-atlas-cyd-010-dev-neon.zip) · [Checksums](52c9e65/SHA256SUMS.txt) · [Source](https://github.com/techrote/roof-atlas/tree/52c9e65003904787d0eee523449861f07815a6b3) · [Install and recover](../docs/CYD-010.md)

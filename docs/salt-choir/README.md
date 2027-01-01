@@ -1,5 +1,9 @@
 # Salt Choir · Three wings aboard the ship
 
+[**Blackwater Deep** · Eight reaches and board timings](blackwater.md) · [Watch the cave walk](blackwater/tour.mp4)
+
+[![Flowering bank at Siphon Bend](blackwater/siphon-bend.png)](blackwater.md)
+
 [Chapter guide](../salt-choir.md) · [Capture manifest](manifest.json) · [New flowering canopy and spillway](flowering.md) · [Watch the lift and valve](bloom/flowering.mp4)
 
 The 25 views below retain the Breach lighting and vegetation (mask 15). The new study pairs identical cameras with both additional layers on and off.

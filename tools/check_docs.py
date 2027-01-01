@@ -243,3 +243,55 @@ for filename in ('native-trial.json','native.json','cores-trial.json','cores.jso
         assert len(chart['frames']['thicket'+method])==len(series)==72
     previous=result
 print('Native and dual-core timings, paired controls, panel checks and offline viewer verified')
+
+# The long cave series measures two independent stretches. Keep the
+# short RGB565 checks separate so hashes cannot bias the timing samples.
+deep=ship/'blackwater'
+walk=json.loads((deep/'timings.json').read_bytes())
+assert walk['grow_reference']==previous['source']
+rev,drop=checked_drop(walk)
+with ZipFile(drop/'Salt-Choir-010-web.zip') as kit:
+    assert kit.read('SOURCE.txt').decode().splitlines()[0]==rev
+    assert b'Enter Blackwater Deep' in kit.read('index.html') and kit.read('concept.html')
+assert len(walk['gallery_frames'])==8
+assert set(walk['gallery_frames'])=={p.name for p in deep.glob('*.png')}
+for name,frame in walk['gallery_frames'].items():
+    assert 0<=frame<1725 and (deep/name).read_bytes()[16:24]==bytes.fromhex('00000140000000f0')
+assert (deep/'tour.mp4').read_bytes()[4:8]==b'ftyp'
+for row in walk['runs']+walk['checks']:
+    assert row['revision'] in (rev,walk['prototype'])
+    assert row['ticks']==row['frames']*6 and row['width']==320
+    assert row['fx']==1 and row['mask']==63 and row['flora']==3
+    assert not any(row.get(k) for k in ('contacts','dropped','input_drops','overflows','fallbacks','wrong_mode'))
+for row in walk['runs']:
+    assert len(row['period_us'])==row['frames'] and 'panel_fnv32' not in row
+    assert 0<=row['wall_us']-sum(row['period_us'])<17000
+    assert all(not part['replay_frames'] for part in row['parts'])
+    if row['frames']==24:
+        method=row['method']
+        assert row['tiers']==('1' if method=='native' else '2')*24
+        assert row['samples']==dict(native='0',weave='2',contour='5',current='6')[method]*24
+    else:
+        assert row['frames']==240 and row['pipeline']==32767
+        assert (row['quality'],row['sampling'])=={'stride1':(3,0),'stride':(2,2)}[row['method']]
+for version in (walk['prototype'],rev):
+    checks=[r for r in walk['checks'] if r['revision']==version]
+    cave=[r for r in checks if r['route']==8]
+    assert {(r['board'],r['dma_pixels']) for r in cave}=={
+        (p,size) for p in ('COM14','COM15') for size in (23040,2560)}
+    assert all(r['method']=='native' and r['panel_fnv32']==cave[0]['panel_fnv32'] for r in cave)
+    assert len(checks)==11 and all(len(r['panel_fnv32'])==24 for r in checks)
+    for r in checks:
+        if r['route']<8:
+            assert any(all(r[k]==q[k] for k in ('method','route','panel_fnv32')) for q in previous['checks'])
+for port,route,on_time in (('COM14',8,232),('COM15',9,226),('COM14',5,0),('COM15',5,240)):
+    old,new=[r for r in walk['runs'] if r['route']==route and r['board']==port and r['frames']==240]
+    assert old['revision']==walk['prototype'] and new['revision']==rev
+    assert all(old[k]==new[k] for k in ('end','method','dma_pixels'))
+    assert sum(t*15<=1000000 for t in new['period_us'])==on_time
+    if route==5:
+        assert new['end']==previous['stride'][port]['end']
+    else:
+        assert new['method']=='stride1'
+        assert all(sum(new['period_us'][i:i+48])*15<48000000 for i in range(0,240,48))
+print('Blackwater downloads, gallery, two-board timings and buffer checks verified')

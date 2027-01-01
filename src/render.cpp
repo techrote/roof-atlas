@@ -222,6 +222,46 @@ uint32_t ATLAS_HOT clockUs(){
 Memory* mem=nullptr;
 constexpr int cap(int n,int a,int b){return n<a?a:n>b?b:n;}
 constexpr uint16_t rgb(int r,int g,int b){return uint16_t((cap(r,0,255)>>3)<<11|(cap(g,0,255)>>2)<<5|(cap(b,0,255)>>3));}
+#if defined(ATLAS_HANDHELD)
+  static ATLAS_INLINE float ratio(float n,float d){
+#if defined(__XTENSA__) && defined(ARDUINO) && defined(CONFIG_IDF_TARGET_ESP32)
+    float q,inv,minusD,err,rem,adj;
+    asm(
+      "div0.s    %1, %7\n\t"
+      "nexp01.s  %2, %7\n\t"
+      "mov.s     %5, %7\n\t"
+      "mkdadj.s  %5, %6\n\t"
+      "nexp01.s  %4, %6\n\t"
+      "neg.s     %4, %4\n\t"
+      "const.s   %0, 0\n\t"
+      "const.s   %3, 1\n\t"
+      "maddn.s   %0, %4, %1\n\t"
+      "maddn.s   %3, %2, %1\n\t"
+      "maddn.s   %4, %2, %0\n\t"
+      "maddn.s   %1, %3, %1\n\t"
+      "const.s   %3, 1\n\t"
+      "maddn.s   %3, %2, %1\n\t"
+      "maddn.s   %1, %3, %1\n\t"
+      "const.s   %3, 1\n\t"
+      "maddn.s   %0, %4, %1\n\t"
+      "maddn.s   %3, %2, %1\n\t"
+      "nexp01.s  %4, %6\n\t"
+      "maddn.s   %1, %3, %1\n\t"
+      "neg.s     %4, %4\n\t"
+      "maddn.s   %4, %2, %0\n\t"
+      "addexpm.s %0, %5\n\t"
+      "addexp.s  %1, %5\n\t"
+      "divn.s    %0, %4, %1"
+      : "=&f"(q),"=&f"(inv),"=&f"(minusD),"=&f"(err),"=&f"(rem),"=&f"(adj)
+      : "f"(n),"f"(d));
+    return q;
+#else
+    return n/d;
+#endif
+  }
+#else
+inline float ratio(float n,float d){return n/d;}
+#endif
 #include "blackwater.inc"
 deep::Frame* surveyBuffer=nullptr;
 uint16_t add(uint16_t a,uint16_t b){
@@ -402,42 +442,7 @@ struct Renderer {
   // all live FP registers on every vertex. Use the LX6 normalized division
   // sequence including the exponent adjustment and final rounded divn.
   // Do not multiply by a rounded reciprocal for general edge crossings.
-  static ATLAS_INLINE float quotient(float n,float d){
-#if defined(__XTENSA__) && defined(ARDUINO) && defined(CONFIG_IDF_TARGET_ESP32)
-    float q,inv,minusD,err,rem,adj;
-    asm(
-      "div0.s    %1, %7\n\t"
-      "nexp01.s  %2, %7\n\t"
-      "mov.s     %5, %7\n\t"
-      "mkdadj.s  %5, %6\n\t"
-      "nexp01.s  %4, %6\n\t"
-      "neg.s     %4, %4\n\t"
-      "const.s   %0, 0\n\t"
-      "const.s   %3, 1\n\t"
-      "maddn.s   %0, %4, %1\n\t"
-      "maddn.s   %3, %2, %1\n\t"
-      "maddn.s   %4, %2, %0\n\t"
-      "maddn.s   %1, %3, %1\n\t"
-      "const.s   %3, 1\n\t"
-      "maddn.s   %3, %2, %1\n\t"
-      "maddn.s   %1, %3, %1\n\t"
-      "const.s   %3, 1\n\t"
-      "maddn.s   %0, %4, %1\n\t"
-      "maddn.s   %3, %2, %1\n\t"
-      "nexp01.s  %4, %6\n\t"
-      "maddn.s   %1, %3, %1\n\t"
-      "neg.s     %4, %4\n\t"
-      "maddn.s   %4, %2, %0\n\t"
-      "addexpm.s %0, %5\n\t"
-      "addexp.s  %1, %5\n\t"
-      "divn.s    %0, %4, %1"
-      : "=&f"(q),"=&f"(inv),"=&f"(minusD),"=&f"(err),"=&f"(rem),"=&f"(adj)
-      : "f"(n),"f"(d));
-    return q;
-#else
-    return n/d;
-#endif
-  }
+  static ATLAS_INLINE float quotient(float n,float d){return ratio(n,d);}
   Point project(Point p)const{
     float inv=quotient(1.f,p.q);return {cx+f*p.x*inv-.5f,cy-f*p.y*inv-.5f,Scale*inv};
   }

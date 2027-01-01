@@ -1,6 +1,20 @@
 // Scratch alternates with the packed world's Memory, including its strip.
 namespace deep {
 using namespace grotto;
+static ATLAS_INLINE int upper(float x){
+#if defined(__XTENSA__)
+  int out;
+  asm("ceil.s %0, %1, 0" : "=a"(out) : "f"(x));
+  return out;
+#else
+  return int(x)+(x>int(x));
+#endif
+}
+#if defined(ARDUINO)
+#define CAVE_KERNEL ATLAS_HOT __attribute__((noinline))
+#else
+#define CAVE_KERNEL
+#endif
 enum Stonework {Slate,Leaf,Trail,Pool,Beam,Cinder,Reef,Flow,Arch,Crystal,Bark,Light,Kinds};
 constexpr int block(int x,int y,int seed){
   unsigned h=unsigned(x)*934993u+unsigned(y)*8933u+seed*375427u;
@@ -44,6 +58,9 @@ struct Tri {P p[3];uint8_t tile,lux;uint16_t last;};
 struct Card {float x,y,w,h;int q,kind,fade;bool reverse;};
 struct Frame {
   static constexpr int Rows=16,Max=842,Plants=180;
+  // One bit per triangle and output band. Keep front to back order.
+  static constexpr int Groups=(Max+31)/32;
+  uint32_t bands[320/Rows][Groups];
   Tri tris[Max];
   Card cards[Plants];
   alignas(4) uint16_t color[Rows*320],depth[Rows*320],out[8*320];
@@ -54,22 +71,29 @@ struct View {
   App& a;
   const World& w;
   int div,W,H;
-  float sn,cs,up,tilt,f;
+  float sn,cs,up,tilt,f,clipX,clipY;
   int n=0,tops=0;
   View(Frame& frame,App& app,int d):m(frame),a(app),w(a.world),div(d),W((app.width()+d-1)/d),
     H((app.height()+d-1)/d),sn(std::sin(w.yaw)),cs(std::cos(w.yaw)),up(std::sin(w.pitch)),
-    tilt(std::cos(w.pitch)),f((app.landscape?184.f:175.f)/d){}
+    tilt(std::cos(w.pitch)),f((app.landscape?184.f:175.f)/d),clipX((W*.5f+1.f)/f),clipY((H*.5f+1.f)/f){}
   P camera(Vec v,float u=0,float t=0)const{
     float x=v.x-w.x,y=v.y-w.feet-1.43f,z=v.z-w.z;
     float q=sn*x+cs*z;
     return {cs*x-sn*z,tilt*y-up*q,tilt*q+up*y,u,t};
   }
-  static P blend(P x,P y,float t){
+  static ATLAS_INLINE P blend(const P& x,const P& y,float t){
     return {x.x+(y.x-x.x)*t,x.y+(y.y-x.y)*t,x.q+(y.q-x.q)*t,
             x.u+(y.u-x.u)*t,x.v+(y.v-x.v)*t};
   }
-  void tri(P x,P y,P z,int tile,int light){
+  void CAVE_KERNEL tri(P x,P y,P z,int tile,int light){
     if(std::max({x.q,y.q,z.q})<.2f)return;
+    // Reject any face wholly outside one common side plane before
+    // clipping. Leave a whole sample for roundoff at the frustum.
+    const float X=clipX,Y=clipY;
+    if((x.x> X*x.q&&y.x> X*y.q&&z.x> X*z.q)||
+       (x.x<-X*x.q&&y.x<-X*y.q&&z.x<-X*z.q)||
+       (x.y> Y*x.q&&y.y> Y*y.q&&z.y> Y*z.q)||
+       (x.y<-Y*x.q&&y.y<-Y*y.q&&z.y<-Y*z.q))return;
     P v[]={x,y,z},b[4];
     int size=0;
     for(int i=0;i<3;i++){
@@ -77,13 +101,13 @@ struct View {
       if(p.q>=.2f)b[size++]=p;
       if((p.q>=.2f)!=(r.q>=.2f)){
         if(p.q>r.q)std::swap(p,r);
-        b[size++]=blend(p,r,(.2f-p.q)/(r.q-p.q));
+        b[size++]=blend(p,r,ratio(.2f-p.q,r.q-p.q));
       }
     }
     float lo=W,hi=0,L=H,R=0;
     for(int i=0;i<size;i++){
       P& p=b[i];
-      float inv=1/p.q;
+      float inv=ratio(1,p.q);
       p.x=W*.5f-.5f+p.x*(f*inv);p.y=H*.5f-.5f-p.y*(f*inv);
       p.q=10000*inv;p.u*=p.q;p.v*=p.q;
       lo=std::min(lo,p.x);hi=std::max(hi,p.x);L=std::min(L,p.y);R=std::max(R,p.y);
@@ -96,23 +120,30 @@ struct View {
       if(t.p[0].y>t.p[1].y)std::swap(t.p[0],t.p[1]);
       if(t.p[1].y>t.p[2].y)std::swap(t.p[1],t.p[2]);
       if(t.p[0].y>t.p[1].y)std::swap(t.p[0],t.p[1]);
-      t.last=uint16_t(std::ceil(t.p[2].y));
+      // One triangle of a clipped fan can be entirely above the
+      // display even though the other triangle is visible.
+      const int first=std::max(0,upper(t.p[0].y));
+      const int last=std::min(H,upper(t.p[2].y));
+      if(last<=first){--n;continue;}
+      t.last=uint16_t(last);
+      for(int b=first/Frame::Rows;b<=(last-1)/Frame::Rows;b++)
+        m.bands[b][(n-1)>>5]|=1u<<((n-1)&31);
       t.tile=uint8_t(tile);t.lux=uint8_t(cap(light,0,11));
     }
   }
-  void quad(Vec a0,Vec b,Vec c,Vec d,int tile,int light,float du=64,float dv=64,int offset=0){
+  void CAVE_KERNEL quad(Vec a0,Vec b,Vec c,Vec d,int tile,int light,float du=64,float dv=64,int offset=0){
     auto A=camera(a0,0,float(offset)),B=camera(b,du,float(offset)),C=camera(c,du,dv+offset),D=camera(d,0,dv+offset);
     tri(A,B,C,tile,light);tri(A,C,D,tile,light);
   }
-  void plant(Vec anchor,int kind,float size,float aspect,bool flip=false){
+  void CAVE_KERNEL plant(Vec anchor,int kind,float size,float aspect,bool flip=false){
     P v=camera(anchor);
     if(v.q<.36f||v.q>29)return;
-    float k=f/v.q,h=size*k,wid=h*aspect;
+    float k=ratio(f,v.q),h=size*k,wid=h*aspect;
     float x=W*.5f+v.x*k-wid*.5f,y=H*.5f-v.y*k-((kind==1||kind==6)?0:h);
     if(x+wid<0||x>=W||y+h<0||y>=H||h<1.f)return;
     if(tops==Frame::Plants){++a.stats.overflow;return;}
     const int gain=kind==8||kind==4||kind==2||kind==6?32:kind==5?17:25;
-    m.cards[tops++]={x,y,wid,h,int(10000/v.q),kind,cap(gain-std::max(0,int((v.q-6)*1.25f)),3,32),flip};
+    m.cards[tops++]={x,y,wid,h,int(ratio(10000,v.q)),kind,cap(gain-std::max(0,int((v.q-6)*1.25f)),3,32),flip};
   }
   // Fourteen uneven facets around each cross-section. A cut below the
   // ballast drops from the rail viaduct to the lower pool.
@@ -248,33 +279,42 @@ struct View {
   }
   // Perspective correction at bounded intervals. The depth test and
   // texture lookup still run on every native sample, including edges.
-  void ATLAS_HOT wall(const Tri& t,int base,int lo,int hi){
+  void CAVE_KERNEL wall(const Tri& t,int base,int lo,int hi){
     const P* v=t.p;
-    lo=std::max(lo,int(std::ceil(v[0].y)));
+    lo=std::max(lo,upper(v[0].y));
     hi=std::min(hi,int(t.last));
     if(lo>=hi)return;
     const auto* tile=grain.value[patterns[t.tile]];
     const auto* shade=palette.color[a.style][t.tile][t.lux];
-    const float inv=1.f/(v[2].y-v[0].y);
+    const float inv=ratio(1.f,v[2].y-v[0].y);
+    const int limit=int(std::max({v[0].q,v[1].q,v[2].q}))+2;
     for(int y=lo;y<hi;y++){
       const int p=y<v[1].y?0:1;
       P l=blend(v[0],v[2],(y-v[0].y)*inv);
-      P r=blend(v[p],v[p+1],(y-v[p].y)/(v[p+1].y-v[p].y));
+      P r=blend(v[p],v[p+1],ratio(y-v[p].y,v[p+1].y-v[p].y));
       if(l.x>r.x)std::swap(l,r);
-      int x=std::max(0,int(std::ceil(l.x))),end=std::min(W,int(std::ceil(r.x)));
+      int x=std::max(0,upper(l.x)),end=std::min(W,upper(r.x));
       if(end<=x||r.x-l.x<.00001f)continue;
-      const float ds=1/(r.x-l.x);
       int j=(y-base)*W+x;
+      // An earlier bend often covers a distant span in full. The
+      // greatest reciprocal depth is at a vertex. Never skip a tie.
+      if(m.depth[j]>limit){
+        int probe=j+1;
+        const int until=j+(end-x);
+        while(probe<until&&m.depth[probe]>limit)++probe;
+        if(probe==until)continue;
+      }
+      const float ds=ratio(1,r.x-l.x);
       P from=blend(l,r,ds*(x-l.x));
-      const float factor=65536.f/from.q;
+      const float factor=ratio(65536.f,from.q);
       int U=int(from.u*factor),V=int(from.v*factor);
       while(x<end){
         int run=std::min(16,end-x);
         float stop=std::min(r.x,float(x+run));
         P to=blend(l,r,ds*(stop-l.x));
-        const float fscale=65536.f/to.q;
+        const float fscale=ratio(65536.f,to.q);
         const int u=int(to.u*fscale),b=int(to.v*fscale);
-        const float invStep=stop-x>.01f?1.f/(stop-x):0;
+        const float invStep=stop-x==16.f?.0625f:stop-x>.01f?ratio(1.f,stop-x):0;
         const int du=int((u-U)*invStep),dv=int((b-V)*invStep);
         // Q14 reciprocal depth, computed from the two ends afresh.
         unsigned q=unsigned(from.q*16384.f);
@@ -289,17 +329,17 @@ struct View {
       }
     }
   }
-  void ATLAS_HOT leaf(const Card& c,int base,int lo,int hi){
-    const int x0=std::max(0,int(std::ceil(c.x))),x1=std::min(W,int(std::ceil(c.x+c.w)));
-    if(x0>=x1)return;
-    const float scale=65536.f/c.w;
+  void CAVE_KERNEL leaf(const Card& c,int base,int lo,int hi){
+    const int x0=std::max(0,upper(c.x)),x1=std::min(W,upper(c.x+c.w));
+    if(x0>=x1||lo>=hi)return;
+    const float scale=ratio(65536.f,c.w);
     int u=int((x0-c.x)*scale),step=int(scale);
     if(c.reverse){u=65535-u;step=-step;}
-    lo=std::max(lo,int(std::ceil(c.y)));
-    hi=std::min(hi,int(std::ceil(c.y+c.h)));
+    lo=std::max(lo,upper(c.y));
+    hi=std::min(hi,upper(c.y+c.h));
     for(int y=lo;y<hi;y++){
       int j=(y-base)*W+x0;
-      const int sy=cap(int((y-c.y)*(64.f/c.h)),0,63);
+      const int sy=cap(int((y-c.y)*(ratio(64.f,c.h))),0,63);
       for(int x=x0,col=u;x<x1;x++,j++,col+=step){
         if(m.depth[j]>=c.q)continue;
         const unsigned tint=c.kind==8?0xff91:texel(c.kind,cap(col>>10,0,63),sy);
@@ -311,15 +351,25 @@ struct View {
       }
     }
   }
-  void rows(int base,int lo,int hi,bool worker){
+  void CAVE_KERNEL rows(int base,int lo,int hi,bool worker){
     const int start=(lo-base)*W;
     std::fill_n(m.depth+start,(hi-lo)*W,0);
     std::fill_n(m.color+start,(hi-lo)*W,0x0843);
-    for(int i=0;i<n;i++){
-      const Tri& t=m.tris[i];
-      if(t.last>lo&&t.p[0].y<hi)wall(t,base,lo,hi);
+    const auto* band=m.bands[base/Frame::Rows];
+    for(int i=0;i<(n+31)/32;i++){
+      uint32_t bits=band[i];
+      while(bits){
+#if defined(__GNUC__)
+        const int j=__builtin_ctz(bits);
+#else
+        int j=0;while(!(bits&(1u<<j)))++j;
+#endif
+        const auto& t=m.tris[i*32+j];
+        if(t.last>lo&&t.p[0].y<hi)wall(t,base,lo,hi);
+        bits&=bits-1;
+      }
 #if defined(ATLAS_HANDHELD)
-      if(!worker&&!(i%48)&&a.service)a.service();
+      if(!worker&&!(i%3)&&a.service)a.service();
 #else
       (void)worker;
 #endif
@@ -334,6 +384,7 @@ struct View {
     uint32_t start=clockUs();
 #endif
     a.stats.overflow=0;
+    std::memset(m.bands,0,sizeof m.bands);
     const int focus=int(w.z/3);
     // Looking through several bends requires a common angular interval
     // through every intervening throat. Work in X/Z to keep this valid
@@ -411,6 +462,7 @@ struct View {
 #endif
     }
     ++a.stats.frames;
+#undef CAVE_KERNEL
   }
 };
 }

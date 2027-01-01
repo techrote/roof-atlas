@@ -39,6 +39,7 @@ int main(int argc,char** argv){
   w.save(original.data());
   assert(w.blackwater()&&w.city&&w.wing==4);
   int count=0,views=0;
+  uint32_t signature=2166136261u;
   unsigned tris=0,plants=0;
   while(w.z<grotto::Length-2){
     assert(++count<2700);
@@ -46,12 +47,14 @@ int main(int argc,char** argv){
     assert(w.stand(w.x,w.feet,w.z));
     if(continuous||(gallery&&count%12==1)||count%25==1){
       draw();
+      for(uint16_t c:pixels)signature=(signature^c)*16777619u;
       tris=std::max(tris,a.stats.faces);plants=std::max(plants,a.stats.segments);
       if(gallery&&count%12==1){
         std::printf("%d %.2f %.2f %.2f\n",views,w.x,w.feet,w.z);shot(views++);
       }
     }
   }
+  std::printf("Survey RGB565 %08x\\n",signature);
   assert(w.nearby()==Exit&&!w.contacts&&!a.stats.dropped);
   w.save(after.data());assert(original==after);
   Input action;action.action=true;w.step(action);

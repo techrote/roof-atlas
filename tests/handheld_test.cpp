@@ -260,7 +260,11 @@ void motionSampling(Frame& live,Frame& reference){
   for(const char* invalid:{"motion ","motion 11 16","motion 1 0 rates","motion 12",
                            "motion 11 02","motion 1x","motion 2 2 auto!"})assert(!m.parse(invalid));
   assert(m.parse("motion 11 14 rates")&&m.adaptive&&m.rates);
-  assert(m.parse("motion 11 15 native")&&m.mode==15);
+  assert(m.parse("motion 11 15 +0 native")&&m.perfMask==0);
+  assert(m.parse("motion 13 15 +16 weave")&&m.perfMask==16&&m.sampling==2);
+  assert(!m.parse("motion 1 15 +0 native")&&!m.parse("motion 11 15 +64 native"));
+  assert(!m.parse("motion 11 15 +")&&!m.parse("motion 11 15 +1"));
+  assert(m.parse("motion 11 15 native")&&m.mode==15&&m.perfMask==App::PerfDefault);
   std::array<uint16_t,App::DepthWords+2> scratch{};
   scratch.front()=scratch.back()=0xa59e;
   for(bool rates:{true,false}){
@@ -317,6 +321,25 @@ void sampledStrips(Frame& live,Frame& reference){
       }
     }
     assert(edits);
+  }
+  // Cover every adjacent value in the largest channel plus simultaneous
+  // red/blue carries, both panel orientations and the single-pixel case.
+  for(int width:{1,120,160}){
+    uint16_t wire[640],in[160],expected[320];
+    for(unsigned i=0;i<4096;++i){
+      for(int x=0;x<width;++x){
+        const int c=(x&1)?i>>6:i&63;
+        in[x]=uint16_t((c<<5)|((c&31)<<11)|(31-(c&31)));
+      }
+      weaveWire(wire,in,width);
+      for(int k=0;k<2;++k){
+        weaveRow(expected,nullptr,in,nullptr,width,k,0);
+        for(int x=0;x<2*width;++x){
+          const auto v=expected[x];
+          assert(wire[2*k*width+x]==uint16_t((v>>8)|(v<<8)));
+        }
+      }
+    }
   }
   static HalfStream stream;
   static Temporal bounded;

@@ -8,7 +8,7 @@ namespace atlas {
 struct MotionOptions {
   int route=-1,mode=-1;
   Quality quality=Auto;
-  uint8_t sampling=0;
+  uint8_t sampling=0,perfMask=App::PerfDefault;
   bool adaptive=false,rates=false;
   bool parse(const char* cmd){
     *this={};
@@ -28,6 +28,13 @@ struct MotionOptions {
     if(*p++!=' '||!number(mode,15))return false;
     if(!*p)return true;
     if(*p++!=' ')return false;
+    // Optional +mask only on the fixed Grow Ladder comparison routes.
+    if(*p=='+'){
+      int value;
+      ++p;
+      if(route<11||mode!=15||!number(value,63)||*p++!=' ')return false;
+      perfMask=uint8_t(value);
+    }
     if(!std::strcmp(p,"native"))quality=Native;
     else if(!std::strcmp(p,"half"))quality=Half;
     else if(!std::strcmp(p,"third"))quality=Third;

@@ -678,7 +678,84 @@
   __attribute__((noinline))
 #endif
   void ATLAS_HOT lightGardenAuto(){lightPairs<true>();}
+  // Auto's invalid-depth sentinels can use unity gain and no tint.
+  // litGardenPixel(c,32<<16) is exactly c, including both colour extremes.
+  // Keep the same 2x2 anchors across both cores. Neighbours sampling across
+  // a depth edge take the same ray as before, including the row phase.
+  // The ESP32 stores immediate floats behind L32R + WFR in IRAM routines.
+  // One small RAM table allows its FPU to load the hot constants directly.
+  // Preserve the binary32 operation order at every falloff boundary.
+#if defined(ARDUINO)
+  __attribute__((noinline))
+#endif
+  unsigned ATLAS_HOT gardenSample(const Vec& dir,float off,int q)const{
+    if(unsigned(q-1)>=65534)return 32u<<16;
+    const float t=q<4096?distances.values[q]:Scale/q;
+    const float x=eye.x+t*(dir.x+ch*off),y=eye.y+t*dir.y,z=eye.z+t*(dir.z-sh*off);
+    struct Lamps {
+      float floor=4.6f,deck=5,angle=.21f,gate=26,west=14,three=3,bulb=6.5f,four=4,drain=10.5f,
+            slope=.54f,tilt=.43f,slot=24.8f,step=3.9f,seven=7,ten=10,gain=4.5f,
+            low=4.9f,sprayStart=11,sprayMid=16,feed=15.1f,pool=5.5f,eight=8;
+    };
+    static Lamps lamps;
+    const Lamps* c=&lamps;
+#if defined(ARDUINO)
+    asm("" : "+r"(c)); // Keep GCC from folding RAM loads back into literals.
+#endif
+    if(y<c->floor)return autoLight(x,y,z,t);
+    const float h=y-c->deck,along=z-c->angle*h;
+    if(along>c->gate)return autoLight(x,y,z,t);
+    const float across=x+c->slope*h+c->tilt*along-c->slot;
+    const float band=std::min(std::abs(across)*c->seven,std::abs(across+c->step)*c->ten);
+    const int amber=std::max(0,31-int(band+c->gain*std::abs(along-c->west)));
+    const int fog=cap(int(t)-7,0,20);
+    int light=13+cap(int(along)-5,0,6)+(amber>>1)-(fog>>1),blue=fog;
+    if(x<c->west){
+      const int lamp=22-int(c->three*std::abs(x-c->bulb)+c->four*std::abs(z-c->drain));
+      light+=std::max(0,lamp);blue+=std::max(0,lamp)>>1;
+    }
+    if(z>c->sprayStart&&y>c->low){
+      const int spray=25-int(c->deck*std::abs(x-c->feed)+c->eight*std::abs(y-c->pool)+c->deck*std::abs(z-c->sprayMid));
+      blue+=std::max(0,spray);
+    }
+    static constexpr Tints shades{};
+    const auto packed=shades.value[amber>>2][(blue+2)>>2];
+    return (unsigned(cap(light,8,packed>>16))<<16)|(packed&65535);
+  }
+#if defined(ARDUINO)
+  __attribute__((noinline))
+#endif
+  void ATLAS_HOT gardenBlocks(){
+    const int pitch=width;
+    const float inv=1/f;
+    auto ray=[&](int y){
+      const float up=(cy-y-.5f)*inv,forward=cp-up*sp;
+      return Vec{sh*forward,sp+up*cp,ch*forward};
+    };
+    for(int y=firstNew;y<end;y+=2){
+      if(!(y&7))service();
+      const Vec row=ray(y),next=ray(y+1);
+      const float shift=sampleX(y),top=.5f-cx+shift,bottom=.5f-cx-shift;
+      const int base=(y-first)*pitch;
+      const auto* depth=m.depth+base;
+      auto* color=m.color+base;
+      for(int x=0;x<pitch;x+=2){
+        const int q=depth[x];
+        const auto ink=gardenSample(row,(x+top)*inv,q);
+        color[x]=litGardenPixel(color[x],ink);
+        auto use=[&](int k,int col,float phase,const Vec& dir){
+          const int z=depth[k];
+          const unsigned s=std::abs(z-q)*48<=q?ink:gardenSample(dir,(col+phase)*inv,z);
+          color[k]=litGardenPixel(color[k],s);
+        };
+        use(x+1,x+1,top,row);
+        use(x+pitch,x,bottom,next);
+        use(x+pitch+1,x+1,bottom,next);
+      }
+    }
+  }
   void lightGardenPairs(){
+    if((a.perfMask&2)&&a.faceMode>=14&&!((width|firstNew|end)&1)){gardenBlocks();return;}
     if(a.faceMode>=8)lightGardenAuto();
     else lightPairs<false>();
   }

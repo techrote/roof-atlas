@@ -58,7 +58,7 @@
       const int mid=int(s.x[0]+t*(s.x[1]-s.x[0]))-int(8*sampleX(y));
       const int hw=std::max(1,int(s.q[2]+t*(s.q[3]-s.q[2])));
       const int left=mid-hw;
-      const int x0=std::max(0,(left+7)>>3),x1=std::min(width,(mid+hw+7)>>3);
+      int x0=std::max(0,(left+7)>>3),x1=std::min(width,(mid+hw+7)>>3);
       if(x0>=x1)continue;
       const int depth=int(s.q[0]+t*(s.q[1]-s.q[0]));
       const int row=cap(int((v0+dv*t)*(24.f/4096))/depth,0,23);
@@ -66,8 +66,56 @@
       const int du=65536/hw;
       int off=(8*x0-left)*du;
       int step=8*du;
+      // Clip in quantized texture coordinates, including the fractional
+      // offset of clipped and staggered stems. Keep the original texel phase.
+      if(x1-x0>=10&&(a.perfMask&1)){
+        const auto& span=botany::raster.bounds[s.ink&255][row];
+        if(!span[1])continue;
+        const int lo=((s.ink&256)?16-span[1]:span[0])<<13;
+        const int hi=((s.ink&256)?16-span[0]:span[1])<<13;
+        if(off+(x1-x0-1)*step>=hi)x1=x0+(hi-off+step-1)/step;
+        if(off<lo){
+          const int skip=(lo-off+step-1)/step;
+          off+=skip*step;
+          x0+=skip;
+        }
+        if(x0>=x1)continue;
+      }
       if(s.ink&256){off=(16<<13)-1-off;step=-step;}
       int i=(y-first)*width+x0;
+      if constexpr(beforeShade){
+        if(a.perfMask&8){
+          // Neighbouring leaf pixels often cover the same hull face. Keep
+          // its visibility bit sticky without another read/modify/write.
+          auto* const z=m.depth;
+          auto* const surface=m.color;
+          auto* const glow=m.glow;
+          auto* const marks=behindTrim;
+          unsigned previous=~0u;
+          unsigned prefix=0x4000u|(s.wet<<8);
+#if !defined(ARDUINO)
+          prefix|=0x200u;
+#endif
+          const int stop=i+(x1-x0);
+          for(;i<stop;++i,off+=step){
+            const unsigned old=z[i];
+            if(unsigned(depth)<=old)continue;
+            const unsigned color=tex[off>>13];
+            if(!color)continue;
+            if(marks&&old){
+              const unsigned id=surface[i]&0x7fff;
+              if(id!=previous&&!(id&0x4000)){
+                marks[id>>3]|=uint8_t(1u<<(id&7));
+                previous=id;
+              }
+            }
+            surface[i]=uint16_t(prefix|(color&255));
+            glow[i]=uint8_t(color>>8);
+            z[i]=uint16_t(depth);
+          }
+          continue;
+        }
+      }
       for(int x=x0;x<x1;++x,++i,off+=step){
         if(depth<=m.depth[i])continue;
         const unsigned color=tex[off>>13];

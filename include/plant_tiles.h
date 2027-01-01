@@ -282,11 +282,17 @@ inline constexpr Cutout atlas[]={
 // Decode once at compile time. Zero is transparent.
 struct Raster {
   uint16_t pixels[sizeof(atlas)/sizeof(*atlas)][24][16]{};
+  // Half-open bounds per row. Zero upper bound marks an empty scanline.
+  uint8_t bounds[sizeof(atlas)/sizeof(*atlas)][24][2]{};
   constexpr Raster(){
     for(unsigned i=0;i<sizeof(atlas)/sizeof(*atlas);i++)
       for(int y=0;y<24;y++)for(int x=0;x<16;x++){
         const char c=atlas[i].cells[16*y+x];
-        if(c!=' ')pixels[i][y][x]=atlas[i].palette[c-'0'];
+        if(c!=' '){
+          pixels[i][y][x]=atlas[i].palette[c-'0'];
+          if(!bounds[i][y][1])bounds[i][y][0]=uint8_t(x);
+          bounds[i][y][1]=uint8_t(x+1);
+        }
       }
   }
 };

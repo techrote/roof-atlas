@@ -28,7 +28,15 @@ void panel(void*,int y,int rows,const uint16_t* p){
 // Mirror scaledStrip in cyd.cpp. Overlay only after reconstruction.
 void scaled(void*,int y,int rows,const uint16_t* src,int div){
   check(div==2&&rows<=8,"Half strip");
-  if(a.sampling){
+  if(a.sampling==2&&(a.perfMask&16)&&!((y|rows)&1)){
+    alignas(4) uint16_t wire[2*W];
+    for(int py=y;py<y+rows;py+=2,src+=W/2){
+      weaveWire(wire,src,W/2);
+      if(py+2>H-29)a.overlay(py,2,wire,true);
+      for(auto& c:wire)c=uint16_t((c<<8)|(c>>8));
+      panel(nullptr,py,2,wire);
+    }
+  }else if(a.sampling){
     stream.push(y,rows,src,W,H,a.sampling,a.samplePhase,[](int py,uint16_t* pair,const uint16_t* row){
       if(a.sampling==4){
         history.resolve(pair,row,py);

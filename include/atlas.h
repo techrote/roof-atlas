@@ -93,6 +93,12 @@ struct App {
   bool handheld=true;
   bool stableGrowth=true; // same plant groups in motion and at rest
   bool extendedGrowth=true; // separate distance comparison with the first sampling build
+  // Each path has a same-binary control for motion traces. This mask
+  // belongs to the renderer and is never serialized with the expedition.
+  // 1 leaf bounds, 2 Auto lights, 4 span edges, 8 visibility marks,
+  // 16 display staging, 32 nearest-level Oxide texture fetch.
+  static constexpr uint8_t PerfDefault=63;
+  uint8_t perfMask=PerfDefault;
   uint8_t flora=3; // Full, Broad, Sprig, Thicket
 #if !defined(ARDUINO)
   // Host-only diagnostics: count winners before lighting and HUD. Threads

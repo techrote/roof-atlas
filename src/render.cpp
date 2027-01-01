@@ -541,7 +541,17 @@ struct Renderer {
   // reference interpolation order rather than accumulating deltas per row.
   bool ATLAS_HOT sweep(const Point* p,int n,int y0,int y1,float top,float bottom,uint16_t id){
     struct Edge {Point s;float inverse,dx,dq,thick;};
-    auto ceilInt=[](float x){return int(x)+(x>int(x));};
+    const bool splitEdges=w.wing==1&&(a.perfMask&4);
+    auto ceilInt=[splitEdges](float x){
+#if defined(__XTENSA__)
+      if(!splitEdges)return int(x)+(x>int(x));
+      int out;
+      asm("ceil.s %0, %1, 0" : "=a"(out) : "f"(x));
+      return out;
+#else
+      return int(x)+(x>int(x));
+#endif
+    };
     for(int y=y0;y<y1;){
       int active=0,stop=y1;
       Edge edges[2];
@@ -570,22 +580,50 @@ struct Renderer {
         int q=int((ql+grad*(x0-l))*256);
         int j=(y-first)*width+x0;
         const bool horizontal=y-top<1.f||bottom-y<=1.f;
-        if(horizontal||(x1-x0>=6 && lt==1.f && rt==1.f)){
-          const int begin=horizontal?x1:x0+(x0-l<1.f);
-          const int finish=x1-(r-(x1-1)<=1.f);
+        if(!splitEdges){
+          if(horizontal||(x1-x0>=6 && lt==1.f && rt==1.f)){
+            const int begin=horizontal?x1:x0+(x0-l<1.f);
+            const int finish=x1-(r-(x1-1)<=1.f);
+            for(int x=x0;x<x1;++x,++j,q+=dq){
+              const int z=q>>8;
+              if(z<=hullDepth[j])continue;
+              hullDepth[j]=uint16_t(z);
+              hullColor[j]=uint16_t(id|((x<begin||x>=finish)?0x8000:0));
+            }
+            continue;
+          }
           for(int x=x0;x<x1;++x,++j,q+=dq){
             const int z=q>>8;
             if(z<=hullDepth[j])continue;
             hullDepth[j]=uint16_t(z);
-            hullColor[j]=uint16_t(id|((x<begin||x>=finish)?0x8000:0));
+            hullColor[j]=uint16_t(id|((horizontal||x-l<lt||r-x<=rt)?0x8000:0));
           }
           continue;
         }
-        for(int x=x0;x<x1;++x,++j,q+=dq){
+        const uint16_t edge=uint16_t(id|0x8000);
+        int x=x0;
+        if(!horizontal){
+          // Both outline tests are monotone across a span. Keep the
+          // original subtraction order, even for grazing or clipped edges.
+          while(x<x1 && x-l<lt){
+            const int z=q>>8;
+            if(z>hullDepth[j]){hullDepth[j]=uint16_t(z);hullColor[j]=edge;}
+            ++x;++j;q+=dq;
+          }
+          int finish=x1;
+          while(finish>x && r-(finish-1)<=rt)--finish;
+          for(;x<finish;++x,++j,q+=dq){
+            const int z=q>>8;
+            if(z<=hullDepth[j])continue;
+            hullDepth[j]=uint16_t(z);
+            hullColor[j]=id;
+          }
+        }
+        for(;x<x1;++x,++j,q+=dq){
           const int z=q>>8;
           if(z<=hullDepth[j])continue;
           hullDepth[j]=uint16_t(z);
-          hullColor[j]=uint16_t(id|((horizontal||x-l<lt||r-x<=rt)?0x8000:0));
+          hullColor[j]=edge;
         }
       }
     }
@@ -1036,7 +1074,8 @@ struct Renderer {
                 lastZ=z;distance=z<4096?distances.values[z]:Scale/z;
                 d=13-int(distance*.39f);
                 const int step=skin::lod(distance*std::max(invF*16.f,distance*slope));
-                if(step==32)samples=nullptr;
+                if(step==0&&(a.perfMask&32)){samples=tile;mix=nullptr;}
+                else if(step==32)samples=nullptr;
                 else{
                   const int level=step>>3;
                   samples=tile+OxideBlend::offset[level];
@@ -1049,7 +1088,10 @@ struct Renderer {
                 const float across=x+.5f-center;
                 const unsigned tu=unsigned(int((originU+(rayU+stepU*across)*distance)*64));
                 const unsigned tv=unsigned(int((originV+(rayV+stepV*across)*distance)*64));
-                value+=mix[samples[(((tv>>shift)&mask)<<bits)+((tu>>shift)&mask)]];
+                // The nearest footprint always selects the high nibble
+                // of the level-zero pair, with no fractional blend.
+                if(!mix)value+=(samples[((tv&124)<<3)+((tu>>2)&31)]>>4)-8;
+                else value+=mix[samples[(((tv>>shift)&mask)<<bits)+((tu>>shift)&mask)]];
               }
               uint16_t col=lut[cap(value,0,15)];
               if(ceiling)col=uint16_t((col>>1)&0x7bef);
@@ -1800,6 +1842,12 @@ struct Renderer {
       for(int y=base*div;y<last;y+=8){
         const int rows=std::min(8,last-y);
 #if defined(ATLAS_HANDHELD)
+        // The synchronous panel sink can consume finished native rows
+        // directly until we reach the HUD. No extra full-width copy.
+        if(fast&&w.wing==1&&div==1&&(a.perfMask&16)&&y+rows<=a.height()-29){
+          sink(context,y,rows,m.color+(y-first)*width);
+          continue;
+        }
         // A sink that composites prompts in wire order can take every
         // row. Other scaled sinks still leave the final 29 rows here.
         if(fast&&a.faceMode>=6&&div>1&&a.submitScaled&&(a.scaledPrompt||y+rows<=a.height()-29)){

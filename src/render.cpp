@@ -1265,7 +1265,7 @@ struct Renderer {
     }
     return int(dst-m.color);
   }
-  struct NativeRay {float originU,originV,rayU,rayV,stepU,stepV;};
+  struct NativeRay {float originU,originV,rayU,rayV,stepU,stepV,scale;};
   // Horizontal decks and head-on walls often cover most of a scanline
   // at one quantized depth. Select the mip pair and fractional blend
   // once, even at grazing incidence. Step only the column. Accumulating
@@ -1340,6 +1340,60 @@ struct Renderer {
     }while(true);
     return int(dst-stripColor);
   }
+  // The remaining Oxide spans include grazing walls, ceilings and
+  // luminous floor markings. Loop over depth runs within one face so
+  // changing mip and edge state need not stay live across other shaders.
+  // Reuse the same mip address calculation as flatPrefix.
+#if defined(ARDUINO)
+  __attribute__((noinline))
+#endif
+  int ATLAS_HOT mixedPrefix(const NativeRay& source,int j,int remaining,int id,int y){
+    auto* const stripColor=m.color;
+    auto* dst=stripColor+j;
+    const auto* stop=dst+remaining;
+    const auto* depth=m.depth+j;
+    const Face& g=m.faces[id];
+    const int mat=g.mat&15,axis=g.planeAxis>>6;
+    const auto* lut=m.lut[mat][axis];
+    const auto* tile=skin::oxidePairs[OxideBlend::slot(mat)];
+    const bool ceiling=axis==1&&(g.mat&16);
+    const bool outline=mat==Path&&a.style!=Stone;
+    const uint16_t trim=outline?light(w.cityPower?Aqua:Amber,84):0;
+    const NativeRay ray=source;
+    const float slope=slopes[baseIndex[axis]+(g.planeAxis&63)]*.5f;
+    float column=width-remaining+.5f-cx;
+    do{
+      const unsigned q=*depth;
+      const float t=distances.values[q];
+      const int step=skin::lod(t*std::max(ray.scale,t*slope));
+      const int base=13-int(t*.39f);
+      const int shift=(step>>3)+2;
+      const auto* mix=blend.bias[step&7];
+      // The terminal octave has no texture. Never index the fifth mip.
+      const auto* samples=step==32?nullptr:tile+OxideBlend::offset[step>>3];
+      do{
+        int value=base;
+        if(samples){
+          const float u=ray.originU+(ray.rayU+ray.stepU*column)*t;
+          const float v=ray.originV+(ray.rayV+ray.stepV*column)*t;
+          const unsigned packed=(((coord64(v)&124u)>>shift)<<7)|(coord64(u)&124u);
+          value+=mix[samples[packed>>shift]];
+        }
+        uint16_t col=lut[cap(value,0,15)];
+        if(ceiling)col=uint16_t((col>>1)&0x7bef);
+        if(*dst&0x8000){
+          if(outline){
+            col=addGlow(col,trim);
+            m.glow[dst-stripColor]=84;markGlow(width-int(stop-dst),y);
+          }else col=uint16_t(((col>>1)&0x7bef)+((col>>2)&0x39e7));
+        }
+        *dst++=col;
+        ++depth;column+=1.f;
+        if(dst==stop||unsigned(*depth)-1u>=4095u||(*dst&0x7fff)!=id)
+          return int(dst-stripColor);
+      }while(*depth==q);
+    }while(true);
+  }
   // The depth pass borrows the colour strip for a face ID and an edge bit.
   // Shade contiguous runs of the nearest surface once. A shared depth in a
   // span means the same reciprocal and mip footprint for every such sample.
@@ -1363,9 +1417,9 @@ struct Renderer {
       if(nearest){
         const float h=ch*forward,s=sh*forward,v=sp+up*cp;
         const float d=-sh*invF,e=ch*invF;
-        rays[0]={eye.z,eye.y,h,v,d,0};
-        rays[1]={eye.x,eye.z,s,h,e,d};
-        rays[2]={eye.x,eye.y,s,v,e,0};
+        rays[0]={eye.z,eye.y,h,v,d,0,invF*16.f};
+        rays[1]={eye.x,eye.z,s,h,e,d,invF*16.f};
+        rays[2]={eye.x,eye.y,s,v,e,0,invF*16.f};
       }
       auto* wet=a.ripple&&div==2&&width<=160?a.ripple->beginRow(y):nullptr;
       int x=0,j=(y-first)*width;
@@ -1412,26 +1466,24 @@ struct Renderer {
         if(winners)winners[id>>3]|=uint8_t(1u<<(id&7));
         const Face& g=m.faces[id];
         const int axis=g.planeAxis>>6,mat=g.mat&15;
-        if(nearest&&q<4096&&mat!=Air&&mat!=Dormant&&mat!=Power&&mat!=Path&&!(axis==1&&(g.mat&16))){
-          const float slope=slopes[baseIndex[axis]+(g.planeAxis&63)]*.5f;
-          // Oxide pairs are defined only for two-cell tiles at contrast 8.
+        if(nearest&&q<4096&&mat!=Air&&mat!=Dormant&&mat!=Power){
+          // The fast kernels require two-cell, contrast-eight pairs.
           const auto& def=pack->materials[mat];
           if(def.repeat==2&&def.contrast==8){
-            const unsigned limit=std::max(minQ*minQ,unsigned(slope*88890000.f)+8u);
-            if(q*q>limit){
-              const int stop=nativePrefix(rays[axis],j,width-x,id,limit);
-              x+=stop-j;j=stop;
-              continue;
-            }
-            if(x+3<width&&stripDepth[j+1]==q&&stripDepth[j+2]==q&&stripDepth[j+3]==q){
-              const float t=distances.values[q];
-              const int step=skin::lod(t*std::max(invF*16.f,t*slope));
-              if(step<32){
-                const int stop=flatPrefix(rays[axis],j,width-x,id,step);
-                x+=stop-j;j=stop;
-                continue;
+            int stop=0;
+            if(mat!=Path&&!(axis==1&&(g.mat&16))){
+              const float slope=slopes[baseIndex[axis]+(g.planeAxis&63)]*.5f;
+              const unsigned limit=std::max(minQ*minQ,unsigned(slope*88890000.f)+8u);
+              if(q*q>limit)stop=nativePrefix(rays[axis],j,width-x,id,limit);
+              else if(x+3<width&&stripDepth[j+1]==q&&stripDepth[j+2]==q&&stripDepth[j+3]==q){
+                const float t=distances.values[q];
+                const int step=skin::lod(t*std::max(invF*16.f,t*slope));
+                if(step<32)stop=flatPrefix(rays[axis],j,width-x,id,step);
               }
             }
+            if(!stop)stop=mixedPrefix(rays[axis],j,width-x,id,y);
+            x+=stop-j;j=stop;
+            continue;
           }
         }
         const bool signal=mat==Power||mat==Dormant,neon=a.style==Neon&&!signal;

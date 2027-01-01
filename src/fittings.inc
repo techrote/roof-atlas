@@ -247,18 +247,18 @@
 #endif
     };
 #if defined(ATLAS_HANDHELD)
-    // A projected stamp often crosses the same two edges for the
-    // entire strip. Cache just their endpoints and deltas. Keep the
-    // original division per hit to retain exact depth and edge ties.
+    // The same two edges cover a run of rows. In direct mode cache
+    // their reciprocals too, with a correction on every crossing.
     struct Crossing {
       int y;
-      float dy,x,dx,q,dq;
+      float dy,x,dx,q,dq,inv;
     };
     Crossing edges[2]{};
     unsigned lastPair=0;
     auto cache=[&](int k,int j){
-      return Crossing{ys[k],float(ys[j]-ys[k]),float(xs[k]),float(xs[j]-xs[k]),
-                      float(depthAt[k]),float(depthAt[j]-depthAt[k])};
+      const float dy=float(ys[j]-ys[k]);
+      return Crossing{ys[k],dy,float(xs[k]),float(xs[j]-xs[k]),
+                      float(depthAt[k]),float(depthAt[j]-depthAt[k]),direct?quotient(1.f,dy):0.f};
     };
 #endif
     const int last=std::min(end,int(s.high));
@@ -303,7 +303,21 @@
             lastPair=pair;
           }
           auto cross=[&](const Crossing& e,float& x,float& q){
-            const float t=quotient(float(row-e.y),e.dy);
+            float n=float(row-e.y),t;
+            if constexpr(direct){
+              // n and dy are exact subpixel integers, |n|<=|dy|<65536.
+              // A non-exact quotient is at least 1/(2*65535) ulp from
+              // a rounding midpoint. The residual correction errs by
+              // less than 8*2^-24 ulp. Keep both multiply-adds fused.
+              t=n*e.inv;
+#if defined(__XTENSA__) && defined(ARDUINO) && defined(CONFIG_IDF_TARGET_ESP32)
+              asm("maddn.s %0, %2, %1\n\t"
+                  "maddn.s %1, %0, %3"
+                  : "+&f"(n), "+&f"(t) : "f"(-e.dy), "f"(e.inv));
+#else
+              t=std::fma(std::fma(-e.dy,t,n),e.inv,t);
+#endif
+            }else t=quotient(n,e.dy);
             x=(e.x+t*e.dx)*inv;
             q=e.q+t*e.dq;
           };
@@ -335,7 +349,8 @@
         auto* z=m.depth+i;
         auto* dst=m.color+i;
         auto* highBytes=m.glow+i;
-        for(int n=x1-x0;n>0;--n,++z,++dst,++highBytes,q+=dq){
+        auto* stop=z+(x1-x0);
+        for(;z<stop;++z,++dst,++highBytes,q+=dq){
           const int depth=int(q);
           if(depth>*z){
             *z=uint16_t(depth);

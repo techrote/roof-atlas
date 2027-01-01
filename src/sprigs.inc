@@ -125,9 +125,15 @@
 #if !defined(ARDUINO)
         prefix|=0x200u;
 #endif
-        for(;n>0;--n,++z,++dst,++highBytes,off+=step){
+        // Pin the start of this texture row. Otherwise LX6 adds the
+        // atlas base and the row offset separately at each leaf pixel.
+#if defined(__XTENSA__)
+        asm("" : "+r"(tex));
+#endif
+        auto* stop=z+n;
+        for(;z<stop;++z,++dst,++highBytes,off+=step){
           if(*z>=depth)continue;
-          const unsigned color=tex[off>>13];
+          const unsigned color=tex[unsigned(off)>>13];
           if(!color)continue;
           *dst=uint16_t(prefix|(color&255));
           *highBytes=uint8_t(color>>8);

@@ -1186,6 +1186,18 @@ struct Renderer {
       for(int j=0;j<stride;j++){
         if(!(j&15))service();
         unsigned bits=mask[j];
+#if defined(__GNUC__)
+        // Sparse Native visibility lists: visit only the surviving IDs.
+        // The low bit is always first, preserving the winner on ties.
+        if(nativeGarden&&a.fastHull){
+          while(bits){
+            const int id=8*j+__builtin_ctz(bits);
+            drawFace(m.faces[id],band+1);
+            bits&=bits-1;
+          }
+          continue;
+        }
+#endif
         for(int i=8*j;bits;i++,bits>>=1)
           if(bits&1)drawFace(m.faces[i],band+1);
       }
@@ -1998,7 +2010,14 @@ struct Renderer {
       for(int j=0;j<MaskWords && j*16<used;++j){
         if(!(j&7))service();
         unsigned bits=words[j];
-        for(int i=j*16;bits;i++,bits>>=1)if(bits&1){
+        while(bits){
+#if defined(__GNUC__)
+          const int i=j*16+__builtin_ctz(bits);
+#else
+          int i=j*16;
+          while(!(bits&(1u<<(i-j*16))))++i;
+#endif
+          bits&=bits-1;
           const auto& s=stamps[i];
           if(s.low<end&&s.high>firstNew)frontFacet(s);
         }
@@ -2235,7 +2254,7 @@ struct Renderer {
             int lend=0;
             if(chained&&nativeGarden&&a.handoff&&end-cut>=4){
               lend=2;
-              if(a.balance)lend=std::min(end-cut-2,2*(1+a.pairShift[band]));
+              if(a.balance)lend=std::min(end-cut,2*(1+a.pairShift[band]));
               a.timing.pairs+=lend/2;
             }
             partner->lendRows=lend;
@@ -2419,14 +2438,15 @@ struct Renderer {
         const int32_t skew=int32_t(partner->hullDone-submitted);
         if(skew<0)a.timing.earlyUs+=uint32_t(-skew);
         if(chained&&nativeGarden&&a.handoff&&a.balance){
-          // One complete light pair costs roughly 0.4 ms on the ESP32.
-          // When waiting on the next hull let that core start it sooner.
-          // Return work if the hull was ahead by more than a full pair.
-          // Keep the threshold asymmetric to avoid flip-flopping at zero.
+          // The panel core may take every remaining pair, leaving the
+          // worker free to start the next hull as soon as shading ends.
+          // Never hand a pair back to a worker already late on lighting.
+          // A pair shifts work in both directions, so retain a dead band.
           static_assert(NativeBands-1==sizeof a.pairShift);
           auto& adjust=a.pairShift[band];
-          if(skew>350&&adjust<2)++adjust;
-          else if(skew < -650&&adjust>-1)--adjust;
+          const int32_t lightLag=int32_t(partner->rowsDone-rowsDone);
+          if(skew>260&&adjust<3)++adjust;
+          else if(skew < -530&&adjust>-1&&lightLag<=0)--adjust;
         }
       }
 #endif

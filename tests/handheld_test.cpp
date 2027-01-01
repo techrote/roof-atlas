@@ -575,12 +575,12 @@ int main(){
         assert(view.pipeline()==unsigned(mask));
         // Force every split even where host scheduling is much faster.
         view.bandDepth=scratch.data()+2;
-        for(auto& shift:view.pairShift)shift=int8_t(i%4-1);
+        for(auto& shift:view.pairShift)shift=int8_t(i%5-1);
         live.draw(view,true);
         assert(scratch[1]==0xd1ce&&scratch[App::DepthWords+2]==0xd1ce);
         assert(live.pixels==reference.pixels);
         if(quality==Native&&view.balance&&view.handoff){
-          assert(view.stagedHull&&view.timing.pairs==14u*unsigned(i%4));
+          assert(view.stagedHull&&view.timing.pairs==14u*unsigned(i%5));
           if(view.exchangeHull&&live.width==320&&view.stats.segments<=650)
             assert(view.timing.copyUs==0);
         }

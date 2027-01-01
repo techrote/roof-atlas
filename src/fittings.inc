@@ -1149,29 +1149,32 @@
                               const GardenRow& row)const{
     const auto* c=gardenLamps();
     const auto* columns=lampColumns;
-    for(unsigned i=0;i<Span/2;){
-      const unsigned q=depth[2*i];
-      if(q-1>=4095){
-        const unsigned v=q?nativeCone(row,i,q):(32u<<16);
-        std::memcpy(ink+2*i,&v,4);
-        ++i;
-        continue;
-      }
-      const float t=distances.values[q],y=eye.y+t*row.ray.y;
-      const float h=y-c->deck,dz=c->angle*h,loss=c->eight*std::abs(y-c->pool);
-      const float reach=sprayReach(c,y,loss);
-      const int fog=cap(int(t)-7,0,20);
-      do{
-        const auto p=columns[i];
-        const float x=eye.x+t*(row.ray.x+p.dx),z=eye.z+t*(row.ray.z-p.dz);
-        const unsigned v=y<c->floor?autoLight(x,y,z,t):deckLight(c,x,z,h,z-dz,fog,loss,reach);
-        auto* dst=ink+2*i;
 #if defined(__GNUC__)
-        dst=static_cast<uint16_t*>(__builtin_assume_aligned(dst,4));
+    ink=static_cast<uint16_t*>(__builtin_assume_aligned(ink,4));
 #endif
-        std::memcpy(dst,&v,4);
-        ++i;
-      }while(i<Span/2&&depth[2*i]==q);
+    unsigned last=65536;
+    float t=0,y=0,h=0,dz=0,loss=0,reach=0;
+    int fog=0;
+    // A single induction variable for isolated samples and runs. No
+    // lookahead, pointer rebuilds or separate loop exit on a depth edge.
+    for(unsigned i=0;i<Span/2;i++){
+      const unsigned q=depth[2*i];
+      if(q!=last){
+        if(q-1>=4095){
+          const unsigned v=q?nativeCone(row,i,q):(32u<<16);
+          std::memcpy(ink+2*i,&v,4);
+          continue;
+        }
+        last=q;
+        t=distances.values[q];y=eye.y+t*row.ray.y;
+        h=y-c->deck;dz=c->angle*h;loss=c->eight*std::abs(y-c->pool);
+        reach=sprayReach(c,y,loss);
+        fog=cap(int(t)-7,0,20);
+      }
+      const auto p=columns[i];
+      const float x=eye.x+t*(row.ray.x+p.dx),z=eye.z+t*(row.ray.z-p.dz);
+      const unsigned v=y<c->floor?autoLight(x,y,z,t):deckLight(c,x,z,h,z-dz,fog,loss,reach);
+      std::memcpy(ink+2*i,&v,4);
     }
   }
   // Light two RGB565 pixels with a shared 2x2 anchor in two multiplies.
@@ -1323,8 +1326,8 @@
 #if defined(__GNUC__)
     ink=static_cast<const uint16_t*>(__builtin_assume_aligned(ink,4));
 #endif
-    int used=0;
-    for(int x=0;x<pitch;x+=2){
+    auto* edge=edges;
+    for(unsigned x=0;x<pitch;x+=2){
       const unsigned q=depth[x],tolerance=(q*43691u)>>21;
       const unsigned low=q-tolerance;
       const unsigned top=depth[x+1]-low;
@@ -1337,21 +1340,21 @@
         if constexpr(queue){
           if(top>range){
             color[x]=litGardenPixel(color[x],v);
-            edges[used++]=x+1;
+            *edge++=x+1;
           }else lightPair(color+x,gain,tint);
           if(std::max(left,right)>range){
-            if(left>range)edges[used++]=x+pitch;
+            if(left>range)*edge++=x+pitch;
             else color[x+pitch]=litGardenPixel(color[x+pitch],v);
-            if(right>range)edges[used++]=x+pitch+1;
+            if(right>range)*edge++=x+pitch+1;
             else color[x+pitch+1]=litGardenPixel(color[x+pitch+1],v);
           }else lightPair(color+x+pitch,gain,tint);
-        }else edges[used++]=uint16_t(x);
+        }else *edge++=uint16_t(x);
         continue;
       }
       lightPair(color+x,gain,tint);
       lightPair(color+x+pitch,gain,tint);
     }
-    return used;
+    return int(edge-edges);
   }
 #if defined(ARDUINO)
   __attribute__((noinline))

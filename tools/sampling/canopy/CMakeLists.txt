@@ -36,3 +36,7 @@ add_custom_target(cadence
   COMMAND Python3::Interpreter -B "${CMAKE_CURRENT_SOURCE_DIR}/../../growth/room.py" "$<TARGET_FILE:canopy>" --cadence
   DEPENDS canopy
   VERBATIM)
+add_custom_target(native_walk
+  COMMAND Python3::Interpreter -B "${CMAKE_CURRENT_SOURCE_DIR}/../../growth/room.py" "$<TARGET_FILE:canopy>" --native
+  DEPENDS canopy
+  VERBATIM)

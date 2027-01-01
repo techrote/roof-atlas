@@ -129,12 +129,13 @@ const $=id=>document.getElementById(id);
 const payload=JSON.parse($('data').textContent);
 const frames=payload.frames||payload;
 const thicket=!!frames.thicketnative;
-const dispatch=payload.baseline===0;
-const timingNote=payload.cadence?
+const dispatch=payload.baseline===0||payload.native;
+const timingNote=payload.native?
+ 'Host renders at 10 FPS. COM14 Native walk and hatch, COM15 Native canopy and Half Weave. Select a bar for the transfer interval. Grey shows m63, green meets 15 FPS and orange misses it. Sequence rates include the final drain.':payload.cadence?
  'Host renders at 10 FPS. COM14 Half Weave and COM15 Native. Bars show transfer completion intervals, grey m0 vs colour m'+payload.default+'. Green meets 15 FPS. Select a frame. Sequence rates include the final drain.':dispatch?
  'Host renders at 10 FPS. '+payload.board+' render times. Grey shows the control (t'+payload.baseline+'). Coloured bars show t'+payload.default+'. Green meets 15 FPS, orange exceeds 66.7 ms. Select a bar to inspect a frame.':'Host renders, synchronized at 10 FPS. '+(payload.board||'COM19')+' · measured phase speed and individual frame time.';
 if(thicket){
- document.querySelector('h1').textContent=payload.cadence?'Grow Ladder / Cadence':dispatch?'Thicket / COM14':'Thicket';
+ document.querySelector('h1').textContent=payload.native?'Grow Ladder / Native':payload.cadence?'Grow Ladder / Cadence':dispatch?'Thicket / COM14':'Thicket';
  document.title='Grow Ladder · Thicket comparison';
  $('fixed').textContent='Freight hatch';
 }else if(frames.sprig){

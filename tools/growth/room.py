@@ -10,7 +10,8 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[2]
 plants = "--plants" in sys.argv
-cadence = "--cadence" in sys.argv
+native = "--native" in sys.argv
+cadence = "--cadence" in sys.argv or native
 dispatch = "--dispatch" in sys.argv or cadence
 thicket = "--thicket" in sys.argv or dispatch
 if thicket and plants:
@@ -18,7 +19,8 @@ if thicket and plants:
 board = "COM14" if dispatch else "COM15" if thicket else "COM19"
 filename = "thicket-timings.json" if thicket else "foliage-timings.json" if plants else "scaling-timings.json"
 if dispatch:
-    filename = "cadence.json" if cadence else "dispatch-com14.json"
+    filename = "native.json" if native else "cadence.json" if cadence else "dispatch-com14.json"
+baseline = 63 if native else 0
 variant = "pipeline" if cadence else "tuning"
 time_key = "period_us" if cadence else "render_us"
 data = json.loads((ROOT / "docs/salt-choir" / filename).read_text())
@@ -73,6 +75,8 @@ for route in routes:
     for name, (method, preset) in methods.items():
         if route:
             port = ("COM15" if method == "native" else "COM14") if cadence else board
+            if native:
+                port = "COM14" if method == "native" and route != 6 else "COM15"
             run, = [r for r in data["runs"][port] if r["route"] == route and
                     r["method"] == method and r["dma_pixels"] == 23040
                     and (preset is None or r["flora"] == preset)
@@ -80,7 +84,7 @@ for route in routes:
             if dispatch:
                 control, = [r for r in data["runs"][port] if r["route"] == route and
                             r["method"] == method and r["dma_pixels"] == run["dma_pixels"]
-                            and r["flora"] == preset and r[variant] == 0]
+                            and r["flora"] == preset and r[variant] == baseline]
                 assert control["end"] == run["end"] and control["tiers"] == run["tiers"]
                 budgets[name].extend(zip(control[time_key], run[time_key]))
                 before, after = sum(control[time_key]), sum(run[time_key])
@@ -119,13 +123,15 @@ if thicket:
     payload["geometry"] = geometry
 if dispatch:
     payload["budgets"] = budgets
-    payload["baseline"] = 0
+    payload["baseline"] = baseline
     payload["default"] = data["default"]
 if cadence:
     payload["cadence"] = True
+    if native:
+        payload["native"] = True
     payload["board"] = "COM14 / COM15"
 html = template.replace("__FRAMES__", json.dumps(payload, separators=(",", ":")))
 viewer = "Thicket-COM14.html" if dispatch else "Thicket.html" if thicket else "Grow-Ladder.html" if plants else "Sampling-Room.html"
 if cadence:
-    viewer = "Cadence.html"
+    viewer = "Native.html" if native else "Cadence.html"
 (out / viewer).write_text(html, encoding="utf-8", newline="\n")

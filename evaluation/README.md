@@ -1,5 +1,11 @@
 # Salt Choir development builds
 
+## Grow Ladder · experimental CYD 540ad58
+
+[**Hybrid**](540ad58/roof-atlas-cyd-010-dev-hybrid.zip) · [Stone](540ad58/roof-atlas-cyd-010-dev-stone.zip) · [Neon](540ad58/roof-atlas-cyd-010-dev-neon.zip) · [Checksums](540ad58/SHA256SUMS.txt) · [Source](https://github.com/techrote/roof-atlas/tree/540ad588bd7c640c4edd13a6a00e508c39ee42f4) · [Install and recover](../docs/CYD-010.md)
+
+[**Frame viewer**](540ad58/Cadence-540ad58.zip) · [Measurements on COM14 and COM15](../docs/salt-choir/cadence.md). Extract and open **Cadence.html**. On a 240-frame walk with band DMA, fixed Half Weave averaged 16.85 FPS with all 240 frames under 66.67 ms. Native averaged 8.46 FPS. Only the Hybrid application ran on the boards. Stone, Neon and full images received package checks only. Full writes erase saves.
+
 ## Thicket · experimental CYD 54b9870
 
 [**Hybrid**](54b9870/roof-atlas-cyd-010-dev-hybrid.zip) · [Stone](54b9870/roof-atlas-cyd-010-dev-stone.zip) · [Neon](54b9870/roof-atlas-cyd-010-dev-neon.zip) · [Checksums](54b9870/SHA256SUMS.txt) · [Source](https://github.com/techrote/roof-atlas/tree/54b98701d97e6d0d9cb7c93adbb3e46cecffbbb3) · [Install and recover](../docs/CYD-010.md)

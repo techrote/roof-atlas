@@ -10,14 +10,17 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[2]
 plants = "--plants" in sys.argv
-dispatch = "--dispatch" in sys.argv
+cadence = "--cadence" in sys.argv
+dispatch = "--dispatch" in sys.argv or cadence
 thicket = "--thicket" in sys.argv or dispatch
 if thicket and plants:
     raise SystemExit("Choose either --plants or --thicket")
 board = "COM14" if dispatch else "COM15" if thicket else "COM19"
 filename = "thicket-timings.json" if thicket else "foliage-timings.json" if plants else "scaling-timings.json"
 if dispatch:
-    filename = "dispatch-com14.json"
+    filename = "cadence.json" if cadence else "dispatch-com14.json"
+variant = "pipeline" if cadence else "tuning"
+time_key = "period_us" if cadence else "render_us"
 data = json.loads((ROOT / "docs/salt-choir" / filename).read_text())
 exe = Path(sys.argv[1]).resolve()
 out = exe.parent
@@ -69,21 +72,26 @@ for route in routes:
                     f"{row['polygons']} detail polygons · {row['cards']} cutouts · {coverage:.1f}% cutout coverage")
     for name, (method, preset) in methods.items():
         if route:
-            run, = [r for r in data["runs"][board] if r["route"] == route and
+            port = ("COM15" if method == "native" else "COM14") if cadence else board
+            run, = [r for r in data["runs"][port] if r["route"] == route and
                     r["method"] == method and r["dma_pixels"] == 23040
                     and (preset is None or r["flora"] == preset)
-                    and (not dispatch or r["tuning"] == data["default"])]
+                    and (not dispatch or r[variant] == data["default"])]
             if dispatch:
-                control, = [r for r in data["runs"][board] if r["route"] == route and
+                control, = [r for r in data["runs"][port] if r["route"] == route and
                             r["method"] == method and r["dma_pixels"] == run["dma_pixels"]
-                            and r["flora"] == preset and r["tuning"] == 0]
+                            and r["flora"] == preset and r[variant] == 0]
                 assert control["end"] == run["end"] and control["tiers"] == run["tiers"]
-                budgets[name].extend(zip(control["render_us"], run["render_us"]))
-                before, after = sum(control["render_us"]), sum(run["render_us"])
+                budgets[name].extend(zip(control[time_key], run[time_key]))
+                before, after = sum(control[time_key]), sum(run[time_key])
+                if cadence:
+                    before, after = control["wall_us"], run["wall_us"]
                 label = (f"Sequence  {24e6/before:.2f} \u2192 {24e6/after:.2f} FPS   \u00b7   "
-                         f"{(before/after-1)*100:+.1f}%   \u00b7   slowest frame {max(run['render_us'])/1000:.1f} ms")
+                         f"{(before/after-1)*100:+.1f}%   \u00b7   slowest frame {max(run[time_key])/1000:.1f} ms")
+                if cadence:
+                    label = port + "   " + label
                 geometry[name].extend([label] * 24)
-            times = run["render_us"]
+            times = run[time_key]
             assert not run["fallbacks"] and len(times) == 24
         raw = (folder / (name + ".rgb565")).read_bytes()
         assert len(raw) == 24 * size
@@ -113,6 +121,11 @@ if dispatch:
     payload["budgets"] = budgets
     payload["baseline"] = 0
     payload["default"] = data["default"]
+if cadence:
+    payload["cadence"] = True
+    payload["board"] = "COM14 / COM15"
 html = template.replace("__FRAMES__", json.dumps(payload, separators=(",", ":")))
 viewer = "Thicket-COM14.html" if dispatch else "Thicket.html" if thicket else "Grow-Ladder.html" if plants else "Sampling-Room.html"
+if cadence:
+    viewer = "Cadence.html"
 (out / viewer).write_text(html, encoding="utf-8", newline="\n")

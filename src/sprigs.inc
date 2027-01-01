@@ -49,6 +49,13 @@
     s.x[1]=int16_t(cap(int(8*b.x),-32767,32767));
     s.y[0]=int16_t(cap(int(8*a.y),-32767,32767));
     s.y[1]=int16_t(cap(int(8*b.y),-32767,32767));
+    if(r.directTrim){
+      // A two-point cutout leaves two x slots unused. Store its exact
+      // inverse height once for all strips, including the other core.
+      static_assert(sizeof(float)==2*sizeof(*s.x));
+      const float inv=quotient(1.f,float(std::max(1,s.y[1]-s.y[0])));
+      std::memcpy(s.x+2,&inv,sizeof inv);
+    }
     s.y[2]=int16_t(u*4096);s.y[3]=int16_t(v*4096);
     s.q[0]=uint16_t(cap(int(a.q),1,62501));s.q[1]=uint16_t(cap(int(b.q),1,62501));
     s.q[2]=uint16_t(cap(int(8*a.q*scale),1,32767));
@@ -59,8 +66,10 @@
     else if(r.facetRows)r.indexFacet(lo,hi,int(std::min(right,float(r.width))-std::max(left,0.f)));
   }
   template<bool beforeShade,bool direct> ATLAS_INLINE void drawSprig(const Stamp& s,int start){
-    const auto& tile=botany::raster.pixels[s.ink&255];
-    const float inv=quotient(1.f,float(std::max(1,s.y[1]-s.y[0])));
+    const auto& tile=plants.pixels[s.ink&255];
+    float inv;
+    if constexpr(direct)std::memcpy(&inv,s.x+2,sizeof inv);
+    else inv=quotient(1.f,float(std::max(1,s.y[1]-s.y[0])));
     const float v0=float(s.y[2])*s.q[0],dv=float(s.y[3])*s.q[1]-v0;
     const int last=std::min(end,int(s.high));
     const float center=s.x[0],dx=float(s.x[1]-s.x[0]);
@@ -74,6 +83,15 @@
       int x0=std::max(0,(left+7)>>3),x1=std::min(width,(mid+hw+7)>>3);
       if(x0>=x1)continue;
       const int depth=int(q+t*dq);
+      // A cutout has one exact depth per row. Reject fully occluded
+      // rows before either texture division or reading the atlas. For
+      // partial rows keep the original left edge as the texture origin.
+      const bool wide=x1-x0>=10;
+      if constexpr(direct){
+        const auto* z=m.depth+(y-first)*width;
+        while(x0<x1&&z[x0]>=depth)++x0;
+        if(x0==x1)continue;
+      }
       const int row=cap(int((v0+dv*t)*(24.f/4096))/depth,0,23);
       const uint16_t* tex=tile[row];
       const int du=65536/hw;
@@ -81,8 +99,8 @@
       int step=8*du;
       // Clip in quantized texture coordinates, including the fractional
       // offset of clipped and staggered stems. Keep the original texel phase.
-      if(x1-x0>=10&&(a.perfMask&1)){
-        const auto& span=botany::raster.bounds[s.ink&255][row];
+      if(wide&&(a.perfMask&1)){
+        const auto& span=plants.bounds[s.ink&255][row];
         if(!span[1])continue;
         const int lo=((s.ink&256)?16-span[1]:span[0])<<13;
         const int hi=((s.ink&256)?16-span[0]:span[1])<<13;
@@ -97,18 +115,10 @@
       if(s.ink&256){off=(16<<13)-1-off;step=-step;}
       int i=(y-first)*width+x0;
       if constexpr(direct){
-        // With the Native hull's complete geometric mask, overwritten
-        // faces cannot disappear from later animated frames. Skip the
-        // hidden prefix and sample each remaining texel at its exact phase.
+        // With the complete geometric hull mask, overwritten faces
+        // cannot disappear from later animated frames.
         auto* z=m.depth+i;
         int n=x1-x0;
-        if(*z>=depth){
-          const int total=n;
-          do{++z;--n;}while(n&&*z>=depth);
-          if(!n)continue;
-          off+=(total-n)*step;
-          i+=total-n;
-        }
         auto* dst=m.color+i;
         auto* highBytes=m.glow+i;
         unsigned prefix=0x4000u|(s.wet<<8);

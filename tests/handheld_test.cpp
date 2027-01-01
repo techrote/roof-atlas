@@ -291,7 +291,8 @@ void motionSampling(Frame& live,Frame& reference){
   assert(m.parse("motion 11 15 m63 stride")&&m.stride&&m.pipeline==63&&m.quality==Half&&m.sampling==2);
   assert(m.parse("motion 11 15 stride1")&&m.stride&&m.quality==Native&&!m.sampling);
   assert(!m.parse("motion 11 15 k63 stride")&&!m.parse("motion 13 15 stride1"));
-  assert(!m.parse("motion 11 15 m1024 native")&&!m.parse("motion 11 15 k01 weave"));
+  assert(!m.parse("motion 11 15 m2048 native")&&!m.parse("motion 11 15 k01 weave"));
+  assert(m.parse("motion 11 15 m2047 stride1")&&m.pipeline==2047);
   assert(m.parse("motion 11 15 m1023 stride1")&&m.pipeline==1023);
   assert(m.parse("motion 11 15 k575 native")&&m.pipeline==575&&m.proof);
   assert(!m.parse("motion 11 15 k10000 native")&&!m.parse("motion 11 15 m0100 native"));
@@ -538,17 +539,27 @@ int main(){
   App a;a.init();a.service=sample;a.faceMode=15;
   static Frame reference,live;
   assert(checkProjectionMath());
+  alignas(4) static unsigned char band[320*72*2];
+  constexpr int begin=320*16*2,last=begin+2*App::TableWords;
+  std::fill_n(band,sizeof band,0x5a);
+  assert(!prepareNativeTables(nullptr)&&!prepareNativeTables(band+1));
+  const auto* resident=prepareNativeTables(band+begin);
+  assert(resident&&band[begin-1]==0x5a&&band[last]==0x5a);
+  assert(last+2*App::DepthWords==sizeof band);
   // The irrigated pan crosses depth edges and nearly level surfaces.
   // Exercise the direct ray and paired RGB565 paths separately too.
   for(auto quality:{Half,Native}){
     App view;view.init(Hybrid);view.pack=1;view.fx=1;
     assert(motionStart(view,6));
     view.quality=quality;view.service=sample;
+    view.sampling=quality==Half?2:0;
     for(int i=0;i<24;++i){
       motionFrame(view,6,i);
-      view.pipeline(0);reference.draw(view,true);
-      for(int mask:{2,4,7,15,31,63,127,191,319,575,1023}){
+      view.pipeline(0);view.nativeTables=nullptr;
+      reference.draw(view,true);
+      for(int mask:{2,4,7,15,31,63,127,191,319,575,1023,2047}){
         view.pipeline(uint16_t(mask));
+        view.nativeTables=view.tableCache&&quality==Native?resident:nullptr;
         assert(view.pipeline()==unsigned(mask));
         live.draw(view,true);
         assert(live.pixels==reference.pixels);

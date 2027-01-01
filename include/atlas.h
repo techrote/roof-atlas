@@ -79,6 +79,8 @@ struct Stats { uint32_t faces=0,segments=0,overflow=0,dropped=0,frames=0; int di
 #if defined(ATLAS_HANDHELD)
 unsigned workerMargin();
 bool checkProjectionMath();
+struct NativeTables;
+const NativeTables* prepareNativeTables(void* alignedStorage);
 struct HandheldTiming {
   uint32_t setup,faces,sky,lines,glow,submit,visibility,shade,arches;
   // Overlapping diagnostics. Never add these to the phase totals.
@@ -107,7 +109,12 @@ struct App {
   uint8_t tuning=TuneDefault;
   // Session-only: overlap final Weave transfer, direct light, packed
   // lighting blocks, optional split Weave transfer.
-  static constexpr uint16_t PipelineDefault=1023;
+  static constexpr uint16_t PipelineDefault=2047;
+  bool tableCache=(PipelineDefault&1024)!=0;
+  // Landscape Native only. These 40 lines fit between outgoing pixels
+  // and the worker's depth strip. Null on smaller displays or buffers.
+  static constexpr int TableWords=40*320;
+  const NativeTables* nativeTables=nullptr;
   bool nativeLight=(PipelineDefault&64)!=0,nativeTrim=(PipelineDefault&128)!=0;
   bool nativeSurface=(PipelineDefault&256)!=0,nativeFinish=(PipelineDefault&512)!=0;
   bool handoff=(PipelineDefault&32)!=0; // finish the last Native light pair on the panel core
@@ -116,11 +123,11 @@ struct App {
   bool overlapLCD=(PipelineDefault&1)!=0,splitLCD=(PipelineDefault&8)!=0;
   void pipeline(uint16_t v){
     overlapLCD=v&1;lightTuned=v&2;blockTuned=v&4;splitLCD=v&8;runTuned=v&16;handoff=v&32;
-    nativeLight=v&64;nativeTrim=v&128;nativeSurface=v&256;nativeFinish=v&512;
+    nativeLight=v&64;nativeTrim=v&128;nativeSurface=v&256;nativeFinish=v&512;tableCache=v&1024;
   }
   unsigned pipeline()const{
     return overlapLCD+2*lightTuned+4*blockTuned+8*splitLCD+16*runTuned+32*handoff
-          +64*nativeLight+128*nativeTrim+256*nativeSurface+512*nativeFinish;
+          +64*nativeLight+128*nativeTrim+256*nativeSurface+512*nativeFinish+1024*tableCache;
   }
   uint8_t flora=3; // Full, Broad, Sprig, Thicket
 #if !defined(ARDUINO)

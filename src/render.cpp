@@ -132,15 +132,27 @@ struct Memory {
 #endif
 };
 #if defined(ATLAS_HANDHELD)
-// A fixed reciprocal table for the usual depth range. It lives in flash,
-// leaves DRAM for the panel and uses the same binary32 division as mode 2.
+// The standard depth and plant tables stay in flash. Native can borrow
+// the middle of a large panel band for the duration of its run.
 struct Distances {
   float values[4096]{};
   constexpr Distances(){
     for(int i=1;i<4096;i++)values[i]=Scale/i;
   }
 };
-constexpr Distances distances;
+constexpr Distances distanceTable;
+} // anonymous namespace
+struct NativeTables {
+  Distances ranges;
+  botany::Raster plants;
+};
+const NativeTables* prepareNativeTables(void* storage){
+  static_assert(sizeof(NativeTables)<=App::TableWords*sizeof(uint16_t));
+  static_assert(alignof(NativeTables)<=4);
+  if(!storage||(uintptr_t(storage)&3u))return nullptr;
+  return new(storage) NativeTables{distanceTable,botany::raster};
+}
+namespace {
 StripWorker* crew=nullptr;
 // Optional, short-lived hull scratch. No colour, glow,
 // texture or framebuffer copy. IDs only matter where depth is nonzero.
@@ -216,6 +228,8 @@ struct Renderer {
   Vec eye;
   uint16_t *hullDepth=m.depth,*hullColor=m.color;
 #if defined(ATLAS_HANDHELD)
+  const Distances& distances=a.nativeTables?a.nativeTables->ranges:distanceTable;
+  const botany::Raster& plants=a.nativeTables?a.nativeTables->plants:botany::raster;
   const bool fast=a.handheld && w.city;
   const bool spansFast=fast && a.faceMode>=4;
   const bool earlyGarden=fast && w.wing && a.faceMode>=4;
@@ -1132,6 +1146,57 @@ struct Renderer {
     return unsigned(int(p*64.f));
 #endif
   }
+  // The Native garden often has long runs of foliage winners. Process
+  // aligned pairs, testing both depths before reading the marker bits
+  // (uncovered pixels can still contain an old marker). The low colour
+  // bytes stay put. Restore the high bytes and clear both glow lanes.
+#if defined(ARDUINO)
+  __attribute__((noinline))
+#endif
+  int ATLAS_HOT restorePairs(int j,int remaining,int y){
+    static_assert(alignof(Memory)>=4 && offsetof(Memory,color)%4==0 && offsetof(Memory,glow)%2==0);
+    auto* dst=m.color+j;
+    auto* endRow=dst+remaining;
+    auto* depth=m.depth+j;
+    auto* glow=m.glow+j;
+    auto restore=[&](int n,uint8_t high){
+#if !defined(ARDUINO)
+      if(dst[n]&0x200)++a.cardHits[y];
+#else
+      (void)y;
+#endif
+#if defined(__XTENSA__) || defined(_WIN32) || (defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__)
+      reinterpret_cast<unsigned char*>(dst+n)[1]=high;
+#else
+      dst[n]=uint16_t((high<<8)|(dst[n]&255));
+#endif
+    };
+    if(j&1){
+      restore(0,*glow);
+      *glow++=0;++dst;++depth;
+    }
+#if defined(__GNUC__)
+    dst=static_cast<uint16_t*>(__builtin_assume_aligned(dst,4));
+    glow=static_cast<uint8_t*>(__builtin_assume_aligned(glow,2));
+#endif
+    // Both Native orientations have an even width. The single orphan
+    // on the right of a winning run can never be followed by a winner.
+    while(dst<endRow){
+      if(!std::min(depth[0],depth[1]))break;
+      uint32_t words;
+      std::memcpy(&words,dst,4);
+      if((words&0x40004000u)!=0x40004000u)break;
+      const uint8_t lo=glow[0],hi=glow[1];
+      std::memset(glow,0,2);
+      restore(0,lo);restore(1,hi);
+      dst+=2;depth+=2;glow+=2;
+    }
+    if(dst<endRow&&*depth&&(*dst&0x4000)){
+      restore(0,*glow);
+      *glow=0;++dst;
+    }
+    return int(dst-m.color);
+  }
   // Native Oxide, without luminous borders or ceiling attenuation.
   // For q in [778,4095], (10000/q)*(16/183) < 1.125. The oblique
   // term is below the same mip threshold when q^2 > slope*1e8/1.125.
@@ -1149,6 +1214,9 @@ struct Renderer {
     auto* dst=m.color+j;
     const auto* depth=m.depth+j;
     const auto* stop=dst+remaining;
+    // The caller has proved limit < 4095^2. One unsigned interval
+    // test admits exactly limit < q^2 <= 4095^2, including no sky.
+    const unsigned span=4095u*4095u-limit;
     float column=width-remaining+.5f-cx;
     do{
       const float distance=distances.values[*depth];
@@ -1164,7 +1232,7 @@ struct Renderer {
       ++depth;column+=1.f;
       if(dst==stop)break;
       const unsigned q=*depth;
-      if(q>=4096||q*q<=limit||(*dst&0x7fff)!=id)break;
+      if(q*q-limit-1u>=span||(*dst&0x7fff)!=id)break;
     }while(true);
     return int(dst-m.color);
   }
@@ -1193,13 +1261,19 @@ struct Renderer {
       auto* wet=a.ripple&&div==2&&width<=160?a.ripple->beginRow(y):nullptr;
       int x=0,j=(y-first)*width;
       while(x<width){
-        if(!m.depth[j]){if(earlyGarden)m.color[j]=0x08a3;x++;j++;continue;}
+        const unsigned q=m.depth[j];
+        if(!q){if(earlyGarden)m.color[j]=0x08a3;x++;j++;continue;}
         const int id=m.color[j]&0x7fff;
         // Steel and plant facets can resolve a pixel before the expensive
         // voxel shader. Bit 14 can't be a face index. Restore its true RGB
         // high byte from the glow lane, which remains black for solid steel.
         if constexpr(tuned){
           if(id&0x4000){
+            if(nearest&&!(width&1)){
+              const int stop=restorePairs(j,width-x,y);
+              x+=stop-j;j=stop;
+              continue;
+            }
             if(compact&&!wet){
               // The low byte is already final. Keep the depth check
               // because an uncovered sample can hold an old face ID.
@@ -1229,13 +1303,12 @@ struct Renderer {
         if(winners)winners[id>>3]|=uint8_t(1u<<(id&7));
         const Face& g=m.faces[id];
         const int axis=g.planeAxis>>6,mat=g.mat&15;
-        if(nearest&&mat!=Air&&mat!=Dormant&&mat!=Power&&mat!=Path&&!(axis==1&&(g.mat&16))){
-          const unsigned q=m.depth[j];
+        if(nearest&&q-778u<4096u-778u&&mat!=Air&&mat!=Dormant&&mat!=Power&&mat!=Path&&!(axis==1&&(g.mat&16))){
           const float slope=slopes[baseIndex[axis]+(g.planeAxis&63)]*.5f;
           const unsigned limit=std::max(777u*777u,unsigned(slope*88890000.f)+8u);
           // Oxide pairs are defined only for two-cell tiles at contrast 8.
           const auto& def=pack->materials[mat];
-          if(q<4096&&q*q>limit&&def.repeat==2&&def.contrast==8){
+          if(q*q>limit&&def.repeat==2&&def.contrast==8){
             const int stop=nativePrefix(rays[axis],j,width-x,id,limit);
             x+=stop-j;j=stop;
             continue;
@@ -1979,10 +2052,10 @@ struct Renderer {
           elapsed(a.timing.arches);
         }
         if(earlyGarden){
-          // Moving Native views can retain the complete geometric mask.
+          // Moving garden views can retain the complete geometric mask.
           // A stationary repeat then visits extra fully hidden quads,
           // without requiring a bitset write per covered fitting pixel.
-          behindTrim=bins&&!cached&&!(nativeGarden&&a.nativeTrim)?bins+band*stride:nullptr;
+          behindTrim=bins&&!cached&&!directTrim?bins+band*stride:nullptr;
           if(behindTrim)std::memset(behindTrim,0,stride);
           if(partner){
             partner->behindTrim=behindTrim?lower:nullptr;

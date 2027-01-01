@@ -134,6 +134,9 @@
   static_assert(NativeRows*Span<=NextStrip::Capacity);
   static_assert(NativeBands*MaskWords<=(Band-NativeRows-8)*Span);
   const bool nativeGarden=earlyGarden&&w.wing==1&&a.faceMode>=13&&div==1&&width==Span;
+  // These two modes have unshifted sample columns. Keep a conservative
+  // hull mask so animated cutouts can expose the same surfaces at rest.
+  const bool directTrim=(nativeGarden||(earlyGarden&&w.wing==1&&div==2&&a.sampling==2&&!stagger))&&a.nativeTrim;
   uint16_t* const nativeMasks=nativeGarden?m.color+(NativeRows+4)*Span:nullptr;
   const int stepRows=nativeGarden?NativeRows:earlyGarden&&w.wing==1&&a.landscape&&a.faceMode>=12&&div>1
                    ?(div==2?(a.bandDepth&&(a.tuning&16)?22:20):16):(div==2?28:24);
@@ -196,13 +199,13 @@
   void finalFacet(const Stamp& s){facet<false>(s);}
   #include "sprigs.inc"
 #if defined(ATLAS_HANDHELD)
-  // A Native moving view keeps the whole conservative hull mask. In this
+  // Native and Half Weave keep the whole conservative hull mask. In this
   // case a fitting can directly replace the winner without reading or
   // preserving its face ID. Keep the specialized loops resident on ESP32.
 #if defined(ARDUINO)
   __attribute__((noinline))
 #endif
-  void ATLAS_HOT nativeFacet(const Stamp& s){facet<true,true>(s);}
+  void ATLAS_HOT directFacet(const Stamp& s){facet<true,true>(s);}
 #endif
   template<bool beforeShade=false,bool direct=false> ATLAS_INLINE void facet(const Stamp& s){
     int start=first;
@@ -214,8 +217,8 @@
     const int16_t *xs=s.x,*ys=s.y;
 #if defined(ATLAS_HANDHELD)
     if constexpr(beforeShade&&!direct){
-      if(nativeGarden&&a.nativeTrim&&!behindTrim&&s.n<=4){
-        nativeFacet(s);
+      if(directTrim&&!behindTrim&&s.n<=4){
+        directFacet(s);
         return;
       }
     }
@@ -696,6 +699,14 @@
       }
     }
   };
+  static ATLAS_INLINE const Tints& tintTable(){
+#if defined(ARDUINO) && defined(ATLAS_HANDHELD)
+    static DRAM_ATTR const Tints palette{};
+#else
+    static constexpr Tints palette{};
+#endif
+    return palette;
+  }
   template<bool autoRig,bool table=false>
 #if defined(ATLAS_HANDHELD) && defined(ARDUINO)
   __attribute__((always_inline))
@@ -752,7 +763,7 @@
     // into the next RGB565 channel. Green has twice the resolution.
     const int warm=amber>>2,cool=(blue+2)>>2;
     if constexpr(table){
-      static constexpr Tints shades{};
+      const auto& shades=tintTable();
       const auto packed=shades.value[warm][cool];
       return (unsigned(cap(light,8,packed>>16))<<16)|(packed&65535);
     }
@@ -840,7 +851,7 @@
       const int spray=25-int(c->deck*std::abs(x-c->feed)+c->eight*std::abs(y-c->pool)+c->deck*std::abs(z-c->sprayMid));
       blue+=std::max(0,spray);
     }
-    static constexpr Tints shades{};
+    const auto& shades=tintTable();
     const auto packed=shades.value[amber>>2][(blue+2)>>2];
     // Limit the high word, preserving the identical tint in both operands.
     if constexpr(cones)return std::min(packed,(unsigned(std::max(8,light))<<16)|(packed&65535));
@@ -860,23 +871,26 @@
   unsigned ATLAS_HOT gardenCone(const GardenRow& row,int quarter,int q)const{
     return gardenRay<true>(row.ray,(quarter*.25f)*row.inv,q);
   }
-  // Leave very close surfaces on the general path. All of the other
-  // depths have an exact binary32 inverse in the existing lookup table.
-#if defined(ARDUINO)
-  __attribute__((noinline))
-#endif
-  unsigned ATLAS_HOT tunedCone(const GardenRow& row,int quarter,int q)const{
-    if(unsigned(q-1)>=4095)return gardenCone(row,quarter,q);
-#if defined(__XTENSA__)
-    float u;
-    asm("float.s %0, %1, 2" : "=f"(u) : "a"(quarter));
-#else
-    const float u=quarter*.25f;
-#endif
-    const float off=u*row.inv,t=distances.values[q];
-    const float x=eye.x+t*(row.ray.x+ch*off);
-    const float y=eye.y+t*row.ray.y;
-    const float z=eye.z+t*(row.ray.z-sh*off);
+  // Only even columns are anchors on the Native 320-column lattice.
+  // Keep the 160 common rays cached, with separate rays at edges.
+  // Each producer owns a table, refreshed only when its heading changes.
+  struct LampColumn {float dx,dz;};
+  struct LampTable {LampColumn columns[Span/2];float sine,cosine;};
+  static_assert(2*sizeof(LampTable)<=3072);
+  const LampColumn* lampColumns=nullptr;
+  void cacheLampColumns(float inv){
+    static LampTable table[2]{};
+    auto& state=table[helper?1:0];
+    if(state.sine!=sh||state.cosine!=ch){
+      for(int i=0;i<Span;i+=2){
+        const float off=(i+.5f-cx)*inv;
+        state.columns[i/2]={ch*off,sh*off};
+      }
+      state.sine=sh;state.cosine=ch;
+    }
+    lampColumns=state.columns;
+  }
+  static ATLAS_INLINE unsigned lampAt(float x,float y,float z,float t,int q){
     const Lamps* c=gardenLamps();
     if(y<c->floor)return autoLight(x,y,z,t);
     if(z<=c->deck&&q>1250)return 13u<<16;
@@ -909,9 +923,38 @@
         gain+=amber>>1;
       }
     }
-    static constexpr Tints shades{};
+    const auto& shades=tintTable();
     const auto packed=shades.value[amber>>2][(blue+2)>>2];
     return std::min(packed,(unsigned(std::max(8,gain))<<16)|(packed&65535));
+  }
+  // Leave very close surfaces on the general path. All of the other
+  // depths have an exact binary32 inverse in the existing lookup table.
+#if defined(ARDUINO)
+  __attribute__((noinline))
+#endif
+  unsigned ATLAS_HOT tunedCone(const GardenRow& row,int quarter,int q)const{
+    if(unsigned(q-1)>=4095)return gardenCone(row,quarter,q);
+#if defined(__XTENSA__)
+    float u;
+    asm("float.s %0, %1, 2" : "=f"(u) : "a"(quarter));
+#else
+    const float u=quarter*.25f;
+#endif
+    const float off=u*row.inv,t=distances.values[q];
+    const float x=eye.x+t*(row.ray.x+ch*off);
+    const float y=eye.y+t*row.ray.y;
+    const float z=eye.z+t*(row.ray.z-sh*off);
+    return lampAt(x,y,z,t,q);
+  }
+#if defined(ARDUINO)
+  __attribute__((noinline))
+#endif
+  unsigned ATLAS_HOT nativeCone(const GardenRow& row,int column,int q)const{
+    if(unsigned(q-1)>=4095)return gardenCone(row,2-2*Span+4*column,q);
+    const float t=distances.values[q];
+    const auto off=lampColumns[unsigned(column)>>1];
+    return lampAt(eye.x+t*(row.ray.x+off.dx),eye.y+t*row.ray.y,
+                  eye.z+t*(row.ray.z-off.dz),t,q);
   }
   template<bool cones>
   ATLAS_INLINE void gardenRowsLit(){
@@ -962,11 +1005,9 @@
   // Consecutive anchors at equal q have exactly the same t and y.
   // Cache only the terms that depend on those. A run still evaluates
   // each ray and keeps all daylight, spray and depth discontinuities.
-#if defined(ARDUINO)
-  __attribute__((noinline))
-#endif
-  int ATLAS_HOT lightRun(uint16_t* dst,const uint16_t* depth,int remaining,
-                         const GardenRow& row,int quarter)const{
+  template<bool columns>
+  ATLAS_INLINE int lampRun(uint16_t* dst,const uint16_t* depth,int remaining,
+                           const GardenRow& row,int quarter,const LampColumn* offset)const{
     const Lamps* c=gardenLamps();
     const int q=depth[0];
     const float t=distances.values[q],y=eye.y+t*row.ray.y;
@@ -979,14 +1020,20 @@
     dst=static_cast<uint16_t*>(__builtin_assume_aligned(dst,4));
 #endif
     do{
+      float x,z;
+      if constexpr(columns){
+        const auto p=*offset++;
+        x=eye.x+t*(row.ray.x+p.dx);z=eye.z+t*(row.ray.z-p.dz);
+      }else{
 #if defined(__XTENSA__)
-      float u;
-      asm("float.s %0, %1, 2" : "=f"(u) : "a"(quarter));
+        float u;
+        asm("float.s %0, %1, 2" : "=f"(u) : "a"(quarter));
 #else
-      const float u=quarter*.25f;
+        const float u=quarter*.25f;
 #endif
-      const float off=u*row.inv;
-      const float x=eye.x+t*(row.ray.x+ch*off),z=eye.z+t*(row.ray.z-sh*off);
+        const float off=u*row.inv;
+        x=eye.x+t*(row.ray.x+ch*off);z=eye.z+t*(row.ray.z-sh*off);
+      }
       const float along=z-dz;
       unsigned ink;
       if(y<c->floor||along>c->gate)ink=autoLight(x,y,z,t);
@@ -1008,7 +1055,7 @@
             gain+=amber>>1;
           }
         }
-        static constexpr Tints shades{};
+        const auto& shades=tintTable();
         const auto packed=shades.value[amber>>2][(blue+2)>>2];
         ink=std::min(packed,(unsigned(std::max(8,gain))<<16)|(packed&65535));
       }
@@ -1016,6 +1063,20 @@
       i+=2;quarter+=8;
     }while(i<remaining&&depth[i]==q);
     return i;
+  }
+#if defined(ARDUINO)
+  __attribute__((noinline))
+#endif
+  int ATLAS_HOT lightRun(uint16_t* dst,const uint16_t* depth,int remaining,
+                         const GardenRow& row,int quarter)const{
+    return lampRun<false>(dst,depth,remaining,row,quarter,nullptr);
+  }
+#if defined(ARDUINO)
+  __attribute__((noinline))
+#endif
+  int ATLAS_HOT nativeRun(uint16_t* dst,const uint16_t* depth,int remaining,
+                         const GardenRow& row,int column)const{
+    return lampRun<true>(dst,depth,remaining,row,0,lampColumns+(unsigned(column)>>1));
   }
   // Light two RGB565 pixels with a shared 2x2 anchor in two multiplies.
   // Red and blue of pixel 0 share a word with green of pixel 1. The
@@ -1107,7 +1168,7 @@
   __attribute__((noinline))
 #endif
   void ATLAS_HOT nativeAnchors(uint16_t* ink,const uint16_t* depth,
-                               const GardenRow& row,int left)const{
+                               const GardenRow& row)const{
 #if defined(__GNUC__)
     ink=static_cast<uint16_t*>(__builtin_assume_aligned(ink,4));
 #endif
@@ -1122,10 +1183,10 @@
       const float rise=-Scale*row.ray.y;
       for(int x=0;x<pitch;x+=2){
         const int q=depth[x];
-        const float direction=row.ray.z-sh*((x+.5f-cx)*row.inv);
+        const float direction=row.ray.z-lampColumns[x/2].dz;
         unsigned v=13u<<16;
         if(unsigned(q-1251)>=65535-1251||q*floor<rise||q*deck>-Scale*direction)
-          v=tunedCone(row,left+4*x,q);
+          v=nativeCone(row,x,q);
         std::memcpy(ink+x,&v,4);
       }
       return;
@@ -1133,9 +1194,9 @@
     for(int x=0;x<pitch;){
       const unsigned q=depth[x];
       if(q-1<4095&&x+4<pitch&&depth[x+2]==q&&depth[x+4]==q){
-        x+=lightRun(ink+x,depth+x,pitch-x,row,left+4*x);
+        x+=nativeRun(ink+x,depth+x,pitch-x,row,x);
       }else{
-        const unsigned v=q?tunedCone(row,left+4*x,q):(32u<<16);
+        const unsigned v=q?nativeCone(row,x,q):(32u<<16);
         auto* dst=ink+x;
 #if defined(__GNUC__)
         dst=static_cast<uint16_t*>(__builtin_assume_aligned(dst,4));
@@ -1185,7 +1246,8 @@
     auto* ink=m.out+(helper?2*Span:0);
     auto* edges=ink+Span;
     const float inv=1.f/f;
-    constexpr int pitch=Span,left=2-2*Span;
+    constexpr int pitch=Span;
+    cacheLampColumns(inv);
     auto ray=[&](int y){
       const float up=(cy-y-.5f)*inv,forward=cp-up*sp;
       return GardenRow{{sh*forward,sp+up*cp,ch*forward},inv};
@@ -1195,21 +1257,21 @@
       const GardenRow row=ray(y),next=ray(y+1);
       const auto* depth=m.depth+(y-first)*pitch;
       auto* color=m.color+(y-first)*pitch;
-      nativeAnchors(ink,depth,row,left);
+      nativeAnchors(ink,depth,row);
       const int n=nativeFill(color,depth,ink,edges);
       for(int j=0;j<n;j++){
-        const int x=edges[j],q=depth[x],at=left+4*x;
+        const int x=edges[j],q=depth[x];
         unsigned v;
         std::memcpy(&v,ink+x,4);
         color[x]=litGardenPixel(color[x],v);
         auto edge=[&](int k,int col,const GardenRow& dir){
           const int z=depth[k];
-          const unsigned factor=std::abs(z-q)*48<=q?v:tunedCone(dir,col,z);
+          const unsigned factor=std::abs(z-q)*48<=q?v:tunedCone(dir,2-2*Span+4*col,z);
           color[k]=litGardenPixel(color[k],factor);
         };
-        edge(x+1,at+4,row);
-        edge(x+pitch,at,next);
-        edge(x+pitch+1,at+4,next);
+        edge(x+1,x+1,row);
+        edge(x+pitch,x,next);
+        edge(x+pitch+1,x+1,next);
       }
     }
   }

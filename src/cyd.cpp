@@ -287,6 +287,7 @@ void dispatch() {
 }
 
 atlas::Temporal history;
+const atlas::NativeTables* tables=nullptr;
 bool selectBuffer(bool small) {
   tail.close();
   const auto caps=MALLOC_CAP_DMA|MALLOC_CAP_INTERNAL;
@@ -303,6 +304,7 @@ bool selectBuffer(bool small) {
   }
   if (!next) return false;
   // Called at boot or between frames after the previous DMA has drained.
+  tables=nullptr;
   if (dma) heap_caps_free(dma);
   dma=next;dmaCapacity=capacity;forcedSmall=small;
   return true;
@@ -343,7 +345,7 @@ void beginStrip(int n) {
   // first 12 landscape rows (16 portrait) still hold a complete strip.
   const int reserved=history.usingTail()?atlas::Temporal::Words:
                      app->bandDepth?atlas::App::DepthWords:0;
-  const int limit=dmaCapacity-reserved;
+  const int limit=dmaCapacity-reserved-(app->nativeTables?atlas::App::TableWords:0);
   if (staged+n>limit) sendBand();
   if (!staged && !splitTransfer) {
     const uint32_t now=micros();
@@ -457,7 +459,19 @@ void present(bool allowYield=false,uint32_t* done=nullptr,bool measure=false,uin
   }
   app->bandDepth=app->flushBand&&app->faceMode>=15&&app->world.wing==1&&app->landscape&&!history.usingTail()
                  ?dma+dmaCapacity-atlas::App::DepthWords:nullptr;
+  // Native sends at most 16 full-width rows per transfer. Reserve the
+  // unused middle of the band allocation only in that layout. The old
+  // transfer might be a full Weave band on a resolution change.
+  static_assert(BandPixels==16*320+atlas::App::TableWords+atlas::App::DepthWords);
+  if(native&&app->tableCache&&app->bandDepth){
+    if(!tables){
+      tail.close();
+      tables=atlas::prepareNativeTables(app->bandDepth-atlas::App::TableWords);
+    }
+    app->nativeTables=tables;
+  }else tables=nullptr;
   app->render(strip,nullptr);
+  app->nativeTables=nullptr;
   app->bandDepth=nullptr;app->ripple=nullptr;
   const uint32_t finish=micros();
   sendBand();
@@ -797,7 +811,7 @@ void command(const char* cmd) {
       if(cmd[i]<'0'||cmd[i]>'9'){Serial.println("ERR perf mask");return;}
       mask=10*mask+cmd[i]-'0';
     }
-    if(mask>(cmd[0]=='t'?255:cmd[0]=='f'?1023:63)){Serial.println("ERR perf mask");return;}
+    if(mask>(cmd[0]=='t'?255:cmd[0]=='f'?2047:63)){Serial.println("ERR perf mask");return;}
     if(app->held||last.down||count){Serial.println("ERR finish interaction");return;}
     atlas::releaseFittings();history.release();
     if(cmd[0]=='f')app->pipeline(uint16_t(mask));

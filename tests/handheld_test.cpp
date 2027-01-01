@@ -288,8 +288,18 @@ void motionSampling(Frame& live,Frame& reference){
   assert(m.parse("motion 11 15 m0 weave")&&!m.pipeline&&!m.proof&&m.tuning==239);
   assert(m.parse("motion 13 15 k15 native")&&m.pipeline==15&&m.proof);
   assert(m.parse("motion 11 15 m7 weave")&&m.pipeline==7&&!m.proof);
-  assert(!m.parse("motion 11 15 m32 native")&&!m.parse("motion 11 15 k01 weave"));
-  assert(m.parse("motion 11 15 t239 native")&&!m.pipeline);
+  assert(m.parse("motion 11 15 m63 stride")&&m.stride&&m.pipeline==63&&m.quality==Half&&m.sampling==2);
+  assert(m.parse("motion 11 15 stride1")&&m.stride&&m.quality==Native&&!m.sampling);
+  assert(!m.parse("motion 11 15 k63 stride")&&!m.parse("motion 13 15 stride1"));
+  assert(!m.parse("motion 11 15 m64 native")&&!m.parse("motion 11 15 k01 weave"));
+  assert(m.parse("motion 11 15 t239 native")&&!m.pipeline&&!m.stride);
+  {
+    App a;a.init(Hybrid);assert(motionStart(a,5));
+    const auto start=a.world;
+    for(int i=0;i<240;++i)strideFrame(a,i);
+    assert(!a.world.contacts&&a.world.tick==1440);
+    assert(std::abs(a.world.x-start.x)<.01f&&std::abs(a.world.z-start.z)<.01f);
+  }
   assert(m.parse("motion 11 15 native")&&m.pipeline==App::PipelineDefault);
   assert(m.parse("motion 11 15 +0 native")&&m.perfMask==0&&!m.tuning);
   assert(m.parse("motion 13 15 +16 weave")&&m.perfMask==16&&m.sampling==2);

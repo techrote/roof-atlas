@@ -492,6 +492,9 @@ struct Benchmark {
   // Includes the warmup completion. Report completed SPI intervals as
   // well as CPU times. Charge the final tail even on a short capture.
   uint32_t done[25]{},wallStart=0,wallUs=0;
+  static constexpr int StrideFrames=240;
+  uint32_t* stride=nullptr;
+  uint32_t wrongMode=0;
   char tiers[25]{},samples[25]{};
   uint32_t fallbacks=0;
   struct Part {
@@ -542,6 +545,11 @@ struct Benchmark {
         Serial.println("ERR route");
         return;
       }
+      if(options.stride){
+        stride=new(std::nothrow) uint32_t[StrideFrames+1]{};
+        if(!stride){delete test;Serial.println("ERR memory");return;}
+        wrongMode=0;
+      }
       parts[0]=parts[1]=Part{};
       lowHeap=UINT32_MAX;
     } else {
@@ -565,7 +573,20 @@ struct Benchmark {
   void end(bool complete) {
     if (!player) return;
     tail.close();
-    if (complete && probe>=0) {
+    if(complete&&stride){
+      const auto& w=app->world;
+      Serial.printf("{\"type\":\"motion\",\"route\":5,\"stride\":true,\"frames\":%d,\"ticks\":%u,"
+                    "\"revision\":\"%s\",\"pipeline\":%u,\"dma_pixels\":%d,\"quality\":%u,\"sampling\":%u,"
+                    "\"flora\":%u,\"wrong_mode\":%u,\"contacts\":%u,\"dropped\":%u,\"input_drops\":%u,"
+                    "\"overflows\":%u,\"fallbacks\":%u,\"min_heap\":%u,\"end\":[%d,%d,%d,%d],\"parts\":[",
+                    StrideFrames,w.tick,ATLAS_FW_REVISION,app->pipeline(),dmaCapacity,unsigned(app->quality),
+                    unsigned(app->sampling),unsigned(app->flora),wrongMode,unsigned(w.contacts),app->stats.dropped,
+                    inputDrops-drops,overflow,sampleFallbacks-fallbacks,lowHeap,int(w.x*100),int(w.feet*100),int(w.z*100),int(w.yaw*100));
+      parts[0].report();
+      Serial.printf("],\"wall_us\":%u,\"period_us\":[",wallUs);
+      for(int i=0;i<StrideFrames;++i)Serial.printf("%s%u",i?",":"",stride[i+1]-stride[i]);
+      Serial.println("]}");
+    }else if (complete && probe>=0) {
       const auto& w=app->world;
       Serial.printf("{\"type\":\"motion\",\"route\":%d,\"fast\":%d,\"frames\":24,\"ticks\":%u,"
                     "\"revision\":\"%s\",\"face_mode\":%d,\"perf\":%u,\"tuning\":%u,\"dma_path\":\"%s\",\"dma_pixels\":%d,"
@@ -597,6 +618,7 @@ struct Benchmark {
       for(int i=0;i<70;++i) Serial.printf("%s%u",i?",":"",time[i]);
       Serial.println("]}");
     } else Serial.println("BENCH CANCELLED");
+    delete[] stride;stride=nullptr;
     player->world.geometry=app->world.geometry+1;
     history.release();
     delete app;
@@ -608,9 +630,23 @@ struct Benchmark {
   void run() {
     if (probe>=0) {
       if (frame<0) {
-        present(false,done); // Prime the pipeline, including the first transfer.
+        present(false,stride?stride:done); // Prime the pipeline, including the first transfer.
         wallStart=micros();
         ++frame;
+        return;
+      }
+      if(stride){
+        if(!frame)profileGap=0;
+        atlas::strideFrame(*app,frame);
+        present(false,stride+frame+1);
+        if(++frame==StrideFrames){tail.close();wallUs=micros()-wallStart;}
+        wrongMode+=app->stats.divisor!=(app->quality==atlas::Native?1:2)||activeSampling!=app->sampling;
+        overflow+=app->stats.overflow;
+        parts[0].record(*app);
+        const uint32_t heap=ESP.getFreeHeap();
+        if(heap<lowHeap)lowHeap=heap;
+        if(last.down||count||!digitalRead(0))end(false);
+        else if(frame==StrideFrames)end(true);
         return;
       }
       if (!(frame%12)) profileGap=0;
@@ -761,7 +797,7 @@ void command(const char* cmd) {
       if(cmd[i]<'0'||cmd[i]>'9'){Serial.println("ERR perf mask");return;}
       mask=10*mask+cmd[i]-'0';
     }
-    if(mask>(cmd[0]=='t'?255:cmd[0]=='f'?31:63)){Serial.println("ERR perf mask");return;}
+    if(mask>(cmd[0]=='t'?255:63)){Serial.println("ERR perf mask");return;}
     if(app->held||last.down||count){Serial.println("ERR finish interaction");return;}
     atlas::releaseFittings();history.release();
     if(cmd[0]=='f')app->pipeline(uint8_t(mask));

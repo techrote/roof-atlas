@@ -838,7 +838,12 @@ struct Renderer {
           if(projections){
             const bool later=g.bands>=16;
             g.bands=0;
-            if(n==4 && lastBand>0 && projected<available){
+            // Native has only 106 projection slots across 15 strips.
+            // Reserve the second half for quads needed at least twice.
+            // Other faces keep their strip bits and project on demand.
+            const bool reserve=nativeGarden&&projected>=available/2;
+            if(n==4 && lastBand>0 && projected<available &&
+               (!reserve||lastBand>std::max(1,(lo-2)/step))){
               std::memcpy(projections+projected*record,poly,record);
               g.bands=uint8_t(++projected);
             }
@@ -1190,14 +1195,17 @@ struct Renderer {
             // Quarter-pixel phases are exact in binary32, even across
             // the full panel. Step the camera column only, never UVs.
             float column=x+.5f-center;
+            auto* dst=m.color+j;
+            const auto* depth=m.depth+j;
+            const auto* stop=dst+(width-x);
             int lastZ=-1,d=0,shift=0,bits=0,mask=0;
             float distance=0;
             const uint8_t* samples=nullptr;
             const int8_t* mix=nullptr;
             do{
-              const int z=m.depth[j];
+              const int z=*depth;
               if(z!=lastZ){
-                lastZ=z;distance=z<4096?distances.values[z]:Scale/z;
+                lastZ=z;distance=z<4096?distances.values[z]:quotient(Scale,float(z));
                 d=13-int(distance*.39f);
                 const int step=skin::lod(distance*std::max(invF*16.f,distance*slope));
                 if(step==0&&(a.perfMask&32)){samples=tile;mix=nullptr;}
@@ -1211,7 +1219,7 @@ struct Renderer {
               }
               int value=d;
               if(samples){
-                const float across=compact?column:x+.5f-center;
+                const float across=column;
                 const float u=originU+(rayU+stepU*across)*distance;
                 const float v=originV+(rayV+stepV*across)*distance;
                 const unsigned tu=compact?coord64(u):unsigned(int(u*64));
@@ -1223,13 +1231,14 @@ struct Renderer {
               }
               uint16_t col=lut[cap(value,0,15)];
               if(ceiling)col=uint16_t((col>>1)&0x7bef);
-              if(m.color[j]&0x8000){
+              if(*dst&0x8000){
                 col=outline?add(col,trim):uint16_t(((col>>1)&0x7bef)+((col>>2)&0x39e7));
-                if(outline){m.glow[j]=uint8_t(energy);markGlow(x,y);}
+                if(outline){m.glow[dst-m.color]=uint8_t(energy);markGlow(width-int(stop-dst),y);}
               }
-              m.color[j]=col;
-              ++x;++j;column+=1.f;
-            }while(x<width && m.depth[j] && (m.color[j]&0x7fff)==id);
+              *dst=col;
+              ++dst;++depth;column+=1.f;
+            }while(dst<stop && *depth && (*dst&0x7fff)==id);
+            x=width-int(stop-dst);j=int(dst-m.color);
             continue;
           }
         }
@@ -1686,12 +1695,15 @@ struct Renderer {
   // Facets, their winning surface colours and the local light depend on
   // at most two adjacent rows. One hand-off per strip keeps these rows
   // on the same core, without waiting between all three stages.
+  bool lendPair=false;
   uint32_t facetsDone=0,shadeDone=0;
   void gardenRows(){
     gardenFacets();
     facetsDone=clockUs();
     gardenShade();
     shadeDone=clockUs();
+    // nextHull resets the worker bounds after mark() releases the rows.
+    if(helper&&lendPair)end-=2;
     lighting();
     if(helper&&aheadBand){
       // Release just the finished rows. The main core can now draw lines,
@@ -1866,6 +1878,8 @@ struct Renderer {
             const int cut=firstNew+(half&~1);
             chained=(a.tuning&1)&&pipeline&&base+step<height&&cut>firstNew&&cut<end;
             partner->aheadBand=chained?band+1:0;
+            const bool lend=chained&&nativeGarden&&a.handoff&&end-cut>=4;
+            partner->lendPair=lend;
             partner->facetsDone=partner->shadeDone=stamp;
             both<&Renderer::gardenRows>(cut);
             // Report wall time between the two cores' last completions
@@ -1874,6 +1888,15 @@ struct Renderer {
             const auto shaded=std::max(shadeDone-stamp,partner->shadeDone-stamp);
             a.timing.arches+=trim;a.timing.shade+=shaded-trim;
             stamp+=shaded;
+            // mark() handed back two shaded rows with the finished strip.
+            // Worker hull scratch is disjoint. Use only main-core bounds
+            // and keep 2x2 anchors whole, including the worklight pass.
+            if(lend){
+              const int start=firstNew;
+              firstNew=end-2;
+              lighting();
+              firstNew=start;
+            }
             elapsed(a.timing.sky);
           }else{
             both<&Renderer::gardenFacets>(facetRows?facetRows[firstNew]:-1);

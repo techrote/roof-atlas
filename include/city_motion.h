@@ -10,7 +10,7 @@ struct MotionOptions {
   Quality quality=Auto;
   uint8_t sampling=0,perfMask=App::PerfDefault,tuning=App::TuneDefault;
   uint8_t pipeline=App::PipelineDefault;
-  bool adaptive=false,rates=false,proof=false;
+  bool adaptive=false,rates=false,proof=false,stride=false;
   bool parse(const char* cmd){
     *this={};
     if(std::strncmp(cmd,"motion ",7))return false;
@@ -37,12 +37,18 @@ struct MotionOptions {
       proof=*p=='p'||*p=='k'; // separate pixel checks, never use for timing
       const bool flow=*p=='m'||*p=='k';
       const bool newer=*p++!='+';
-      if(route<11||mode!=15||!number(value,flow?31:newer?255:63)||*p++!=' ')return false;
+      if(route<11||mode!=15||!number(value,flow?63:newer?255:63)||*p++!=' ')return false;
       pipeline=flow?uint8_t(value):0;
       if(!flow){
         if(newer)tuning=uint8_t(value);
         else{perfMask=uint8_t(value);tuning=0;}
       }
+    }
+    if(route==11&&mode==15&&!proof&&(!std::strcmp(p,"stride")||!std::strcmp(p,"stride1"))){
+      stride=true;
+      quality=p[6]?Native:Half;
+      sampling=quality==Half?2:0;
+      return true;
     }
     if(!std::strcmp(p,"native"))quality=Native;
     else if(!std::strcmp(p,"half"))quality=Half;
@@ -92,6 +98,17 @@ inline bool motionStart(App& app,int route){
   w.x=p.x;w.feet=p.feet;w.z=p.z;w.yaw=p.yaw;w.pitch=p.pitch;
   w.checkpoint();
   return true;
+}
+
+// A continuous out-and-back through the entrance, with three samples to
+// decelerate at each end. No camera resets, idle holds or mesh rebuilds.
+inline void strideFrame(App& app,int frame){
+  const int i=frame%48;
+  Input input;
+  if(i<12)input.drive=1;
+  else if(i>=15&&i<33)input.turn=i<24?-.55f:.55f;
+  else if(i>=33&&i<45)input.drive=-1;
+  app.advance(100000,input);
 }
 
 // Six simulation ticks per sample on the three original walks and the

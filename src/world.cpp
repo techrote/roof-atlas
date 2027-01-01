@@ -4,6 +4,8 @@
 #include "grow.h"
 #include "annex.h"
 #include "well.h"
+#include "derelict.h"
+#include "eva.h"
 #include "blackwater.h"
 #include <algorithm>
 #include <cmath>
@@ -525,6 +527,7 @@ void interact(World& w,const Trigger& t){
       w.climbing=true;
       break;
     case Hatch:{
+      if(w.wing>=5){w.cycleLock();break;}
       const int id=t.id;
       if(id==2 && !(w.systems&(w.wing%2?1:2))){
         notify(w,w.wing%2?"Restore irrigation":"Release containment");
@@ -534,6 +537,12 @@ void interact(World& w,const Trigger& t){
       break;
     }
     case Switch:
+      if(w.wing==5){
+        w.driveOnline=true;
+        w.rebuild();w.checkpoint();
+        notify(w,"Drive awake / bridge seals open");
+        break;
+      }
       if(w.wing){
         w.systems|=uint8_t(1u<<(w.wing-1));
         w.rebuild();w.checkpoint();
@@ -606,6 +615,8 @@ void World::rebuild(){
     if(wing==1)grow(b);
     else if(wing==2)annex(b);
     else if(wing==3)well(b);
+    else if(wing==5)derelict(b);
+    else if(wing==6)outerHull(b);
     else if(wing==4){} // continuous survey has no packed blocks
     else{
       buildTideworks(*this);
@@ -661,7 +672,27 @@ bool World::cityTrip(){
 }
 
 namespace {
-const char* const decks[]={"TIDEWORKS","GROW LADDER","GREENGLASS","INSTRUMENT WELLS","BLACKWATER DEEP"};
+const char* const decks[]={"TIDEWORKS","GROW LADDER","GREENGLASS","INSTRUMENT WELLS","BLACKWATER DEEP","LAST WATCH","HULL WALK"};
+}
+bool World::lastWatch(){
+  if(climbing||wing>=5||(!city&&!cityTrip()))return false;
+  wing=5;driveOnline=false;rebuild();
+  // Stand outside the return pad so the first tap can open the menu.
+  x=15.5f;feet=5;z=4.f;yaw=pitch=speed=0;
+  std::memset(seen,0,sizeof seen);
+  checkpoint();survey(*this);
+  notify(*this,deck());
+  return true;
+}
+void World::cycleLock(){
+  if(climbing||wing<5||nearby()!=Hatch)return;
+  const bool out=wing==5;
+  wing=out?6:5;rebuild();
+  x=out?26.5f:29.5f;z=out?18.5f:51.f;feet=9;
+  yaw=out?0:pi;pitch=out?.12f:0;speed=0;
+  std::memset(seen,0,sizeof seen);
+  checkpoint();survey(*this);
+  notify(*this,out?"EVA / MAG BOOTS ON":"Airlock pressurised");
 }
 bool World::blackwater(){
   if(climbing||wing==4||(!city&&!cityTrip()))return false;
@@ -677,6 +708,7 @@ int World::hatch()const{
 }
 const char* World::destination()const{
   const int h=hatch();
+  if(h==3&&wing>=5)return wing==5?"SPACEWALK":"REPRESSURISE";
   if(h<0)return "";
   if(h==2 && !(systems&(wing%2?1:2)))return wing%2?"ORCHARD SEALED":"PRESSURE LOCK";
   return decks[h==2?wing^2:(wing+(h?1:3))%4];

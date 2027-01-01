@@ -20,7 +20,10 @@ struct Input {
 struct World {
   bool city=false,cityPower=false;
   uint8_t cityNotes=0,wing=0,systems=0;
-  bool shipActive()const{return wing && (systems&(1u<<(wing-1)));}
+  bool driveOnline=false; // Last Watch is visit-local, outside the three saved systems.
+  bool shipActive()const{return wing>=5?driveOnline:wing && (systems&(1u<<(wing-1)));}
+  bool lastWatch();
+  void cycleLock();
   bool berth(int sector,int door=0);
   int hatch()const;
   const char* destination()const;

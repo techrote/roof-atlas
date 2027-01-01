@@ -39,7 +39,7 @@ inline unsigned oxideTone(int material,int level,const MaterialDef& base){
 // pack while Neon deliberately uses the original untextured palette.
 inline int resolve(const App& app) {
   if(app.pack==1) {
-    if(app.world.wing==1 && Oxide>=0)return Oxide;
+    if((app.world.wing==1||app.world.wing>=5) && Oxide>=0)return Oxide;
     if(app.world.wing==1 && Rootbound>=0)return Rootbound;
     if(app.world.wing)return PackCount>=7?6:-1;
     if(app.world.city)return PackCount>=6?5:-1;

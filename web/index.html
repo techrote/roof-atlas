@@ -107,6 +107,8 @@ button:disabled{opacity:.5;cursor:default}
 #manifest li{padding:5px;color:var(--gold)}
 #manifest li.done{color:#a8efcf}
 #lights{margin-bottom:14px}#lights input{width:auto}
+#derelict{border-color:#975640;background:#301c1c;color:#ffc8a3}
+#derelict:hover{background:#522926}
 #blackwater,#guide{border-color:#43837b;background:#122d30;color:#abf0db}
 #blackwater:hover,#guide:hover{background:#204445}
 #guide[aria-pressed=true]{background:var(--mint);color:#0c1b1b}
@@ -139,10 +141,14 @@ button:disabled{opacity:.5;cursor:default}
 <button id="trip">Preview Orrery</button>
 <button id="board">Board Salt Choir</button>
 <button id="blackwater">Enter Blackwater Deep</button>
+<button id="derelict">Board Last Watch</button>
 <button id="guide" hidden>Guided walk</button>
 <button id="city">Visit Tideworks</button>
 </div>
 <div id="prompt" aria-live="polite"></div>
+<div id="watch" hidden>
+<p>LAST WATCH &nbsp; / &nbsp; Interstellar sleeper, 61 years overdue. The berths are cold. Something on the bridge is still sending roll calls.</p>
+<details><summary>Emergency route</summary><p>Follow the red lamps past the pods. Take either side duct to the drive ring. Ride a cyan lift down and wake the drive at the amber wheel. Return to the catwalk, pass a side seal and ride up to the observation glass. To walk outside, head east on the bridge. Cycle the airlock and follow the hull to the antenna lift. Return through the same airlock.</p></details></div>
 <div id="tide" hidden>
 <p>Freight once ran along the lower street. The flood gates sealed it under a new road, and the families who stayed built homes into the old concrete piers.</p>
 <details><summary>Follow the freight line</summary>
@@ -151,7 +157,7 @@ button:disabled{opacity:.5;cursor:default}
 <p><kbd>W</kbd> <kbd>S</kbd> Walk &nbsp; <kbd>A</kbd> <kbd>D</kbd> Turn &nbsp; <kbd>Q</kbd> <kbd>E</kbd> Strafe &nbsp; <kbd>↑</kbd> <kbd>↓</kbd> Look &nbsp; <kbd>Space</kbd> Use</p>
 <details><summary>Touch controls and shortcuts</summary>
 <p>Drag to walk and steer. Start a drag in the left fifth of the view to look up or down. Release to stop. Tap near a marked object to use it, or tap elsewhere to open the menu. A long press opens the menu near an object.</p>
-<p>In the menu, hold Map to enter Blackwater Deep. Choose Leave City to resume your expedition. During a guided walk, drag or use movement keys to take over.</p>
+<p>In the menu, hold Map to enter Blackwater Deep or hold Journal to board Last Watch. Choose Leave City to resume your expedition. During a guided walk, drag or use movement keys to take over.</p>
 <p><kbd>M</kbd> Map &nbsp; <kbd>J</kbd> Journal &nbsp; <kbd>R</kbd> Rotate &nbsp; <kbd>P</kbd> Pause &nbsp; <kbd>C</kbd> Level view &nbsp; <kbd>Esc</kbd> Menu / back</p>
 <p>Your map reveals nearby terrain. Look for mint ladders and lifts, pink archives and gold mechanisms and portals. Open the journal to read the archives, find a clue or travel from the atlas.</p>
 <p>Restore the Hall and collect both archives to reach the roof. When all eight moons are awake, use the lectern to conduct. Preview Orrery lets you try this in a temporary world. Return to your walk at any time.</p>
@@ -343,7 +349,7 @@ button:disabled{opacity:.5;cursor:default}
    if($('distance').textContent!==progress)$('distance').textContent=progress;
  }
  function sync(){
-   const wing=state(41),cave=wing===4,z=cave?state(47)/10:0,reach=Math.floor(z/60);
+   const wing=state(41),cave=wing===4,ship=wing>=5,z=cave?state(47)/10:0,reach=Math.floor(z/60);
    if(cave)survey(z);
    else if(state(34)){
      const heading=['N','NE','E','SE','S','SW','W','NW'][(8+Math.round(state(16)/1000*4/Math.PI))%8];
@@ -352,19 +358,22 @@ button:disabled{opacity:.5;cursor:default}
      const info=state(39)+' faces · '+state(40)+' segments · '+state(13)+' overflows';
      if($('sceneStats').textContent!==info)$('sceneStats').textContent=info;
    }
-   const stamp=[0,1,2,3,4,5,6,7,8,11,15,17,18,19,28,29,30,31,32,34,35,36,37,38,41,42,43,44,45,46,49].map(state).concat(reach).join(',');
+   const stamp=[0,1,2,3,4,5,6,7,8,11,15,17,18,19,28,29,30,31,32,34,35,36,37,38,41,42,43,44,45,46,49,50].map(state).concat(reach,ship?Math.floor(state(47)/10):0).join(',');
    if(prior===stamp)return;prior=stamp;
    const index=state(0),visiting=!!state(28),city=!!state(34),roof=!city&&state(29)===2;fit();
    $('board').hidden=city||visiting;
+   $('derelict').hidden=ship||visiting;
+   $('derelict').disabled=!!state(15);
+   $('watch').hidden=!ship;
    $('blackwater').hidden=cave||visiting;
    $('blackwater').disabled=!!state(15);
    $('guide').hidden=$('survey').hidden=!cave;
    $('guide').disabled=!state(49);
    $('guide').textContent=state(46)?'Stop guided walk':'Guided walk';
    $('guide').setAttribute('aria-pressed',String(!!state(46)));
-   $('finishes').hidden=$('effects').hidden=cave;
+   $('finishes').hidden=cave;$('effects').hidden=cave||ship;
    $('fxLabel').textContent=cave?'Cave lighting':'Ship lighting';
-   $('manifest').hidden=!wing||cave;
+   $('manifest').hidden=!wing||cave||ship;
    $('lights').hidden=!wing;
    $('fx').selectedIndex=state(43);
    const activeMask=state(44);
@@ -377,26 +386,31 @@ button:disabled{opacity:.5;cursor:default}
      el.classList.toggle('done',active);
      el.textContent=['Orchard shutters','Containment lock','Spindle bridge'][i]+(active?' · Open':' · Closed');
    });
-   $('title').textContent=wing?['','Grow Ladder','Greenglass Annex','Instrument Wells','Blackwater Deep'][wing]:city?'Tideworks':roof?'The Orrery':names[index];
+   $('title').textContent=wing?['','Grow Ladder','Greenglass Annex','Instrument Wells','Blackwater Deep','Last Watch','Last Watch / EVA'][wing]:city?'Tideworks':roof?'The Orrery':names[index];
    if(cave){
      reaches.forEach((el,i)=>el.setAttribute('aria-current',String(i===reach)));
      $('areaNo').textContent='Reach 0'+(reach+1)+' / 08 · '+core.UTF8ToString(core._reachName(reach));
+   }else if(ship){
+     const section=wing===6?(state(37)===3?'Antenna array':'Hull walk'):state(47)<120?'Intake':state(47)<240?'Cryostasis':state(47)<280?'Service duct':state(47)<430?(state(37)?'Drive gallery':'Sump'):(state(37)===2?'Bridge':'Airlock');
+     $('areaNo').textContent=section+(state(50)?' / Drive awake':' / Emergency power');
    }else $('areaNo').textContent=wing?'Salt Choir / '+['','Terraces','Containment decks','R&D Department'][wing]+' / Deck '+(1+state(37)):city?'Side trip / '+['Buried works','Flood street','Freight viaduct','Rooftop gantry'][state(37)]:visiting?'Preview / '+names[index]:roof?'Resonance Hall / Roof':'Expedition 0'+(index+1)+' / 08';
-   $('city').textContent=cave?'Leave Blackwater Deep':wing?'Leave Salt Choir':city?'Leave Tideworks':'Visit Tideworks';
+   $('city').textContent=ship?'Leave Last Watch':cave?'Leave Blackwater Deep':wing?'Leave Salt Choir':city?'Leave Tideworks':'Visit Tideworks';
    $('city').setAttribute('aria-pressed',String(city));$('city').disabled=visiting||!!state(15);
    $('tide').hidden=!city||wing;$('trip').disabled=city;
    $('trip').hidden=city;
    $('line').hidden=!city||wing;$('campaign').hidden=city;
    document.querySelectorAll('#line li').forEach((el,i)=>el.setAttribute('aria-current',String(3-i===state(37))));
    $('district').textContent=(state(35)?'Pumps running':'Pumps offline')+' · '+[1,2,4].filter(bit=>state(36)&bit).length+' / 3 freight logs';
-   if(cave&&location.hash!=='#blackwater'&&started){
+   if(ship&&location.hash!=='#derelict'&&started){
+     try{history.replaceState(null,'','#derelict')}catch(e){}
+   }else if(cave&&location.hash!=='#blackwater'&&started){
      try{history.replaceState(null,'','#blackwater')}catch(e){}
-   }else if(!city&&['#tideworks','#salt-choir','#blackwater'].includes(location.hash)&&started){
+   }else if(!city&&['#tideworks','#salt-choir','#blackwater','#derelict'].includes(location.hash)&&started){
      try{history.replaceState(null,'',location.href.split('#')[0])}catch(e){}
    }
    $('visit').hidden=!visiting;$('trip').textContent=visiting?'Return to walk':'Preview Orrery';
    $('seedForm').hidden=visiting||city;$('seedForm').style.display=visiting||city?'none':'';
-   $('saveInfo').textContent=cave?'Cave progress lasts for this visit. Reopening Blackwater Deep starts at Root Mouth.':wing?(storage?'Machinery settings save per seed. Boarding starts at Grow Ladder. Leave to resume your expedition.':'Storage unavailable. Progress lasts for this visit.'):city?'Freight logs and pump power last for this session. Leave Tideworks to resume your walk.':visiting?'Preview progress is temporary. Your expedition is on hold.':
+   $('saveInfo').textContent=ship?'Last Watch resets on each boarding. Leave to return to your expedition.':cave?'Cave progress lasts for this visit. Reopening Blackwater Deep starts at Root Mouth.':wing?(storage?'Machinery settings save per seed. Boarding starts at Grow Ladder. Leave to resume your expedition.':'Storage unavailable. Progress lasts for this visit.'):city?'Freight logs and pump power last for this session. Leave Tideworks to resume your walk.':visiting?'Preview progress is temporary. Your expedition is on hold.':
     storage?'Checkpoints save locally for each seed.':'Storage unavailable. Progress lasts for this visit.';
    document.querySelectorAll('[data-stage]').forEach(b=>b.setAttribute('aria-pressed',String(roof&&+b.dataset.stage===(state(19)?9:state(18)))));
    for(const [cmd,flag] of [[3,3],[4,4],[5,5],[11,17]])
@@ -419,6 +433,7 @@ button:disabled{opacity:.5;cursor:default}
    $('prompt').textContent=state(17)?(cave?'Cave journal · Tap to return.':city?'Freight logs · Tap to return.':state(30)<0?'Choose a district to read its journal.':'Atlas opens all eight journals. Travel moves your checkpoint to this district.'):
     state(3)?'Survey map · Tap to return.':state(4)?'Menu · Select an entry in the view.':state(5)?'Paused.':state(15)?'Tap or press Space to reverse.':
     cave?(state(46)?'Guided walk · Drag or press a movement key to take over.':state(11)===3?'Cave exit · Tap or press Space to resume your expedition.':'Walk toward Last Light or choose Guided walk to follow the bends.'):
+    ship?(state(11)===8?(wing===6?'Repressurise':'Begin spacewalk')+' / Tap or press Space.':state(11)===6?'Lift / Tap or press Space to ride.':state(11)===2?'Wake drive / Tap or press Space.':state(11)===3?'Disembark / Tap or press Space to return.':core.UTF8ToString(core._clue())):
     city?(state(11)===8?'Hatch to '+core.UTF8ToString(core._hatchName())+' · Tap or press Space.':wing&&state(11)===2?['','Prime irrigation','Equalise pressure','Start the test'][wing]+' · Tap or press Space.':state(38)?'Roof lift locked · Restart the pumps below.':state(11)===6?'Freight lift · Tap or press Space to ride.':state(11)===2?'Flood pumps · Tap or press Space to start.':state(11)===3?'South gate · Tap or press Space to return.':core.UTF8ToString(core._clue())):
     ['', 'Ladder · Tap or press Space to climb.', 'Mechanism · Tap or press Space to restore power.', 'Portal · Tap or press Space to travel.',
      '', '', 'Lift · Tap or press Space to change floors.', state(18)===8?'Tap or press Space to conduct the eight moons.':'Wake all eight moons to conduct the Orrery.'][state(11)]||core.UTF8ToString(core._clue());
@@ -438,6 +453,7 @@ button:disabled{opacity:.5;cursor:default}
  }
  $('trip').onclick=()=>{save();visit(state(28)?0:8)};
  $('board').onclick=()=>{save();command(14);canvas.focus({preventScroll:true})};
+ $('derelict').onclick=()=>{save();command(20);canvas.focus({preventScroll:true})};
  $('blackwater').onclick=()=>{save();command(18);canvas.focus({preventScroll:true})};
  $('guide').onclick=()=>{command(19);canvas.focus({preventScroll:true})};
  $('fx').onchange=e=>command(15,e.target.selectedIndex);
@@ -447,12 +463,16 @@ button:disabled{opacity:.5;cursor:default}
  addEventListener('hashchange',()=>{
    const target=location.hash;
    if(target!=='#orrery'&&state(28))visit(0);
+   if(target==='#derelict'){
+     if(state(41)<5){save();command(20)}
+     return;
+   }
    if(target==='#blackwater'){
      if(state(41)!==4){save();command(18)}
      return;
    }
    // Leave the cave before applying another link, retaining its hash.
-   if(state(41)===4)core._command(13,0);
+   if(state(41)>=4)core._command(13,0);
    if(target==='#salt-choir'&&!state(34))command(14);
    else if(target==='#tideworks'&&!state(34))command(13);
    else if(target==='#orrery'&&!state(28)&&!state(34)){save();visit(8)}
@@ -510,7 +530,7 @@ button:disabled{opacity:.5;cursor:default}
  let seed=1;try{const k=localStorage.getItem('roof-atlas.010.last')??localStorage.getItem('roof-atlas.009.last')??localStorage.getItem('roof-atlas.008.last')??localStorage.getItem('roof-atlas.last');if(k!==null&&/^\d{1,10}$/.test(k)&&+k<=2147483647)seed=+k}catch(e){}
  let started=false;
  start(seed);sync();started=true;
- if(location.hash==='#blackwater')command(18);else if(location.hash==='#salt-choir')command(14);else if(location.hash==='#tideworks')command(13);else if(location.hash==='#orrery')visit(8);else save();
+ if(location.hash==='#derelict')command(20);else if(location.hash==='#blackwater')command(18);else if(location.hash==='#salt-choir')command(14);else if(location.hash==='#tideworks')command(13);else if(location.hash==='#orrery')visit(8);else save();
  $('status').hidden=true;requestAnimationFrame(draw);
 })().catch(e=>{document.getElementById('status').textContent='Unable to load the engine.';console.error(e)});
 </script>

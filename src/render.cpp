@@ -626,6 +626,11 @@ struct Renderer {
     int x=s.x*scale+2048,y=s.y*4096+2048,q=s.q*4096;
     int ix=dx/n,iy=dy/n,iq=(int(s.Q)-s.q)*4096/n;
     int e=s.energy*(a.style==Stone?8:16);
+    if(w.wing==5&&a.fx){
+      // Emergency markers penetrate a little farther than the hull.
+      e=e*cap((s.q+s.Q)/2-335,0,960)/960;
+      if(!e)return;
+    }
     uint16_t col=light(Ink(s.ink),e),low=light(Ink(s.ink),e/3);
     int begin=0,last=n;
 #if defined(ATLAS_HANDHELD)
@@ -1926,6 +1931,7 @@ struct Renderer {
       if(k>=32)m.color[i]=addGlow(m.color[i],fringe[k>>5]);
     }
   }
+  #include "derelict_light.inc"
   #include "fittings.inc"
 #if defined(ATLAS_HANDHELD)
   // The worker owns the lower rows of this strip. Keep the same global

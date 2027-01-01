@@ -18,6 +18,9 @@ const char* action(Use u,const World& w) {
   if(w.climbing)return "REVERSE";
   if(w.city){
     if(u==Hatch)return w.destination();
+    if(w.wing==5&&u==Switch)return "WAKE DRIVE";
+    if(w.wing==6&&u==Lift)return w.feet>11?"TO SPAR":"TO ARRAY";
+    if(w.wing==5&&u==Lift)return w.z>42?(w.feet>7?"TO AIRLOCK":"TO BRIDGE"):(w.feet>3?"TO SUMP":"TO CATWALK");
     if(w.wing&&u==Switch)return w.wing==1?"PRIME IRRIGATION":w.wing==2?"EQUALISE":"IGNITE TEST";
     if(u==Exit)return "RETURN TO ATLAS";
     if(u==Switch)return "START FLOOD PUMPS";
@@ -108,6 +111,14 @@ const char* App::hint(int d)const{
   if(unsigned(d)>=Areas)return "";
   const auto& w=world;
   if(w.city){
+    if(w.wing==6)return w.feet>11?"Look aft across the broken ship.":"Lift on north spar / lock SE.";
+    if(w.wing==5){
+      if(w.feet<3)return w.driveOnline?"Ride back up to the catwalk.":"Wake the drive below the ring.";
+      if(w.feet>7)return "EVA lock east / disembark north.";
+      if(w.z>42)return "Take a lift to the bridge.";
+      if(w.driveOnline)return "Pass either side of the drive.";
+      return w.z<24?"Take a side duct past the berths.":"Ride a cyan lift down to the sump.";
+    }
     if(w.wing==4)return "Follow the lamps to Last Light.";
     if(w.wing==1){
       if(w.shipActive())return "Orchard open / north on deck 4.";
@@ -217,9 +228,9 @@ void App::pointer(bool down,int x,int y){
       case 2:style=Style((style+1)%3);break;
       case 3:
 #if defined(ATLAS_HANDHELD)
-        if(longPress&&(world.wing==1||world.wing==4)){
+        if(longPress&&(world.wing==1||world.wing>=4)){
           do{sampling=(sampling+1)%8;}
-          while(world.wing==4&&(sampling==3||sampling==4||sampling==7));
+          while(world.wing>=4&&(sampling==3||sampling==4||sampling==7));
           break;
         }
 #endif
@@ -234,7 +245,10 @@ void App::pointer(bool down,int x,int y){
         animation=!animation;break;
       case 8:{Input i;i.recover=true;world.step(i);menu=false;break;}
       case 9:if(world.city)world.cityTrip();else world.jump((world.area+1)%Areas);menu=false;break;
-      case 10:read(world.area);break;
+      case 10:
+        if(longPress&&world.lastWatch())menu=paused=false;
+        else read(world.area);
+        break;
       case 11:
         if(world.wing==1&&longPress)fxMask=uint8_t((fxMask&15)|((fxMask&48)?0:48));
         else if(world.wing)fx=(fx+1)%3;
@@ -320,6 +334,15 @@ void App::overlay(int y,int rows,uint16_t* pixels,bool wirePrompt)const{
     if(w.city){
       if(w.wing){
         s.center(W/2,9,w.deck(),2,white);
+        if(w.wing>=5){
+          s.center(W/2,34,"RECOVERED VOICE / INTERSTELLAR",1,gold);
+          s.center(W/2,61,"THE MANIFEST SAYS THIRTEEN.",1,cyan);
+          s.center(W/2,80,"WE WELDED TWELVE PODS SHUT.",1,white);
+          s.center(W/2,99,"I WAS ALONE ON THE BRIDGE.",1,white);
+          s.center(W/2,130,w.driveOnline?"I CAN HEAR IT COUNTING AGAIN.":"NEVER START THE DRIVE.",1,gold);
+          s.center(W/2,H-40,hint(0),1,white);
+          s.center(W/2,H-19,"TAP TO RETURN",1,cyan);return;
+        }
         s.center(W/2,34,"SALT CHOIR / WATCH LOG",1,gold);
         const char* notes[]={"Irrigation / Orchard shortcut","Pressure / Wharf shortcut","Ignition / Spindle bridge"};
         for(int i=0;i<3;i++){
@@ -465,7 +488,7 @@ void App::overlay(int y,int rows,uint16_t* pixels,bool wirePrompt)const{
       int cx=W/4+(i%2)*W/2,top=30+rowHeight(H)*(i/2)+(rowHeight(H)-20)/2;
       s.rect(cx-W/4+6,top,W/2-12,20,0x1168);
 #if defined(ATLAS_HANDHELD)
-      if(i==3&&(w.wing==1||w.wing==4)){
+      if(i==3&&(w.wing==1||w.wing>=4)){
         static constexpr const char* halfNames[]={"HOLD / NEAREST","HOLD / EDGE","HOLD / WEAVE","HOLD / STAGGER","HOLD / TEMPORAL","HOLD / CONTOUR","HOLD / CURRENT","HOLD / RIPPLE"};
         s.center(cx,top+2,labels[i],1,gold);
         s.center(cx,top+11,halfNames[sampling%8],1,cyan);
@@ -478,6 +501,11 @@ void App::overlay(int y,int rows,uint16_t* pixels,bool wirePrompt)const{
         continue;
       }
 #endif
+      if(i==10&&w.wing<5){
+        s.center(cx,top+2,"JOURNAL",1,gold);
+        s.center(cx,top+11,"HOLD / LAST WATCH",1,cyan);
+        continue;
+      }
       if(i==1&&w.wing!=4){
         s.center(cx,top+2,"MAP",1,gold);
         s.center(cx,top+11,"HOLD / CAVE",1,cyan);

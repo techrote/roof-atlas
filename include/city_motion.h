@@ -28,7 +28,7 @@ struct MotionOptions {
       }
       return dst<=limit;
     };
-    if(!number(route,21)||route==12||route==14||(route>15&&!(route&1)))return false;
+    if(!number(route,27)||route==12||route==14||(route>15&&!(route&1)))return false;
     if(!*p)return true;
     if(*p++!=' '||!number(mode,15))return false;
     if(!*p)return true;
@@ -47,7 +47,7 @@ struct MotionOptions {
         else{perfMask=uint8_t(value);tuning=0;}
       }
     }
-    if((route==11||route>=17)&&mode==15&&!proof&&(!std::strcmp(p,"stride")||!std::strcmp(p,"stride1"))){
+    if((route==11||(route>=17&&route<=21))&&mode==15&&!proof&&(!std::strcmp(p,"stride")||!std::strcmp(p,"stride1"))){
       stride=true;
       quality=p[6]?Native:Half;
       sampling=quality==Half?2:0;
@@ -97,6 +97,17 @@ inline bool motionStart(App& app,int route){
     w.messageTicks=0;
     return true;
   }
+  if(route>=11&&route<=13&&!w.city&&w.lastWatch()){
+    if(route==11)w.z=9.5f;
+    if(route==12){
+      w.driveOnline=true;w.wing=6;w.rebuild();
+      w.x=13.5f;w.feet=13;w.z=30.5f;w.yaw=2.65f;w.pitch=-.2f;
+    }
+    if(route==13){w.x=16;w.z=29.5f;w.pitch=.18f;}
+    w.messageTicks=0;
+    if(!w.stand(w.x,w.feet,w.z))return false;
+    w.checkpoint();return true;
+  }
   if(unsigned(route)>=8||w.city||w.climbing)return false;
   w.cityPower=route!=0;
   if(!w.cityTrip())return false;
@@ -126,8 +137,18 @@ inline void strideFrame(App& app,int frame){
 inline void motionFrame(App& app,int route,int index){
   if(app.world.wing==4){grotto::follow(app);return;}
   constexpr float turns[]={.30f,.70f,-.54f};
-  if(unsigned(route)>=8||unsigned(index)>=24)return;
+  if(unsigned(index)>=24)return;
   Input input;
+  if(route>=11&&route<=13){
+    if(route==12)input.turn=.28f; // turn across the whole bow from the high array
+    else{
+      input.drive=1;
+      if(route==11&&index>=12)input.turn=-.52f;
+    }
+    app.advance(100000,input);
+    return;
+  }
+  if(unsigned(route)>=8)return;
   if(route==6||route==7){
     input.turn=.31f;input.look=index<12?.26f:-.18f;
     app.advance(100000,input);

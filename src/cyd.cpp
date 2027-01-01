@@ -442,8 +442,9 @@ void present(bool allowYield=false,uint32_t* done=nullptr,bool measure=false,uin
   app->submitScaled=scaledStrip;
   const bool garden=app->handheld&&app->world.wing==1&&app->faceMode>=15;
   const bool cave=app->world.wing==4;
-  activeSampling=(garden||cave)&&app->divisor()==2&&!app->menu&&!app->map&&!app->journal?app->sampling:0;
-  if(cave&&(activeSampling==3||activeSampling==4||activeSampling==7))activeSampling=2;
+  const bool simpleDeck=cave||app->world.wing>=5;
+  activeSampling=(garden||simpleDeck)&&app->divisor()==2&&!app->menu&&!app->map&&!app->journal?app->sampling:0;
+  if(simpleDeck&&(activeSampling==3||activeSampling==4||activeSampling==7))activeSampling=2;
   // Pulse on the simulation clock. Menus and paused scenes do not
   // advance the pattern. Only Ripple uses the tagged visible surfaces.
   app->ripple=activeSampling==7?&halfStream.wet:nullptr;
@@ -829,8 +830,9 @@ void command(const char* cmd) {
     fence();w.x=x;w.feet=y;w.z=z;w.speed=0;
     w.yaw=pool?.27f:0;w.pitch=pool?.12f:0;w.checkpoint();
     app->idle=0;lastUs=micros();
-  } else if (!strcmp(cmd,"cave")) {
-    if(visit.player||journal.pending||app->held||!app->world.blackwater()){
+  } else if (!strcmp(cmd,"cave")||!strcmp(cmd,"derelict")) {
+    if(visit.player||journal.pending||app->held||
+       !(cmd[0]=='d'?app->world.lastWatch():app->world.blackwater())){
       Serial.println("ERR finish interaction");return;
     }
     fence();app->idle=0;

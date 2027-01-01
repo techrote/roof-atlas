@@ -2,6 +2,8 @@
 #include "grow.h"
 #include "annex.h"
 #include "well.h"
+#include "derelict_trim.h"
+#include "eva_trim.h"
 #include "salvage.h"
 
 namespace atlas {
@@ -15,6 +17,7 @@ inline void fittings(Trim& d,int fx,bool deferMachines=false,bool stableGrowth=f
     if(!w.wing&&t.kind!=Hatch)continue;
     const float x=t.pos.x,y=t.pos.y,z=t.pos.z;
     if(t.kind==Hatch){
+      if(w.wing>=5)continue;
       const bool closed=t.id==2&&!(w.systems&(w.wing%2?1:2));
       const Ink ink=closed?Red:Gold;
       for(float sign:{-1.f,1.f}){
@@ -92,6 +95,10 @@ inline void fittings(Trim& d,int fx,bool deferMachines=false,bool stableGrowth=f
       d.line({x,6.04f,33.92f},{x+.56f,6.04f,33.92f},d.active?Lime:Amber,
         i==int(beat*14)?15:6,2);
     }
+  }else if(w.wing==6){
+    exteriorDetail(d);
+  }else if(w.wing==5){
+    derelictDetail(d,fx);
   }else{
     wellDetail(d);
     if(fx&8){

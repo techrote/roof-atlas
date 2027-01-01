@@ -694,6 +694,7 @@
     else if(w.wing==1)lightDeck<1>();
     else if(w.wing==2)lightDeck<2>();
     else if(w.wing==3)lightDeck<3>();
+    else if(w.wing==5||w.wing==6)derelictLight();
   }
   void lighting(){
     lightSurface();

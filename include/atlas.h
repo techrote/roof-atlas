@@ -111,8 +111,8 @@ struct App {
   // Session-only: overlap final Weave transfer, direct light, packed
   // lighting blocks, optional split Weave transfer.
   static constexpr uint16_t PipelineDefault=32767;
-  bool exchangeHull=PipelineDefault&2048,fastHull=PipelineDefault&4096;
-  bool fastLamp=PipelineDefault&8192,balance=PipelineDefault&16384;
+  bool exchangeHull=(PipelineDefault&2048)!=0,fastHull=(PipelineDefault&4096)!=0;
+  bool fastLamp=(PipelineDefault&8192)!=0,balance=(PipelineDefault&16384)!=0;
   // Adjustment in pairs relative to lending one to the panel core.
   // Only used by the chained landscape Native garden, never saved.
   int8_t pairShift[14]{};

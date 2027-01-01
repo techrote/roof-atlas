@@ -871,26 +871,39 @@
   unsigned ATLAS_HOT gardenCone(const GardenRow& row,int quarter,int q)const{
     return gardenRay<true>(row.ray,(quarter*.25f)*row.inv,q);
   }
-  // Only even columns are anchors on the Native 320-column lattice.
-  // Keep the 160 common rays cached, with separate rays at edges.
-  // Each producer owns a table, refreshed only when its heading changes.
+  // Native has one lattice for both producers. The first 160 entries
+  // serve the even anchors. The second half serves displaced edges.
+  // Publish both halves before starting the helper, so neither core
+  // changes this table while another is reading it.
   struct LampColumn {float dx,dz;};
-  struct LampTable {LampColumn columns[Span/2];float sine,cosine;};
-  static_assert(2*sizeof(LampTable)<=3072);
+  struct LampTable {LampColumn columns[Span];float sine,cosine;bool edges;};
+  static_assert(sizeof(LampTable)<=2576);
   const LampColumn* lampColumns=nullptr;
-  void cacheLampColumns(float inv){
-    static LampTable table[2]{};
-    auto& state=table[helper?1:0];
-    if(state.sine!=sh||state.cosine!=ch){
-      for(int i=0;i<Span;i+=2){
+  void prepareLampColumns(){
+    if(!nativeGarden||!a.nativeLight||!a.runTuned||!a.lightTuned||!a.blockTuned||
+       !(a.tuning&2)||!(a.perfMask&2)||a.fx!=1||(a.fxMask&3)!=3)return;
+    static LampTable state{};
+    if(state.sine!=sh||state.cosine!=ch||(a.fastLamp&&!state.edges)){
+      const float inv=1.f/f;
+      for(int i=0;i<Span;i+=a.fastLamp?1:2){
         const float off=(i+.5f-cx)*inv;
-        state.columns[i/2]={ch*off,sh*off};
+        state.columns[(i>>1)+(i&1)*(Span/2)]={ch*off,sh*off};
       }
-      state.sine=sh;state.cosine=ch;
+      state.sine=sh;state.cosine=ch;state.edges=a.fastLamp;
     }
     lampColumns=state.columns;
+    if(partner)partner->lampColumns=lampColumns;
   }
-  static ATLAS_INLINE unsigned lampAt(float x,float y,float z,float t,int q){
+  // Past the second daylight gate (y >= 4.6 and along > 26), the
+  // lamp and spray have already faded. Only the northern slot remains.
+  static ATLAS_INLINE unsigned farLamp(float x,float h,float along,int fog){
+    const int amber=std::max(0,27-int(5*std::abs(x+.48f*h-16)+4.5f*std::abs(along-32)));
+    // At most 19 + (27 >> 1), with the same tint cap as autoLight.
+    const int gain=19+(amber>>1)-(fog>>1);
+    const auto packed=tintTable().value[amber>>2][(fog+2)>>2];
+    return std::min(packed,(unsigned(gain)<<16)|(packed&65535));
+  }
+  template<bool native=false> ATLAS_INLINE unsigned lampAt(float x,float y,float z,float t,int q)const{
     const Lamps* c=gardenLamps();
     if(y<c->floor)return autoLight(x,y,z,t);
     if(z<=c->deck&&q>1250)return 13u<<16;
@@ -902,7 +915,10 @@
     if(along>=c->north){
       // Above 21 the lamp, spray and southern slots have all faded.
       // The spray reaches furthest at h=.5, along<21-.21*.5.
-      if(along>c->gate)return autoLight(x,y,z,t);
+      if(along>c->gate){
+        if constexpr(native){if(a.fastLamp)return farLamp(x,h,along,fog);}
+        return autoLight(x,y,z,t);
+      }
     }else{
       if(side<c->split){
         const int lamp=std::max(0,22-int(c->three*std::abs(x-c->bulb)+c->four*std::abs(z-c->drain)));
@@ -950,10 +966,13 @@
   __attribute__((noinline))
 #endif
   unsigned ATLAS_HOT nativeCone(const GardenRow& row,int column,int q)const{
-    if(unsigned(q-1)>=4095)return gardenCone(row,2-2*Span+4*column,q);
+    if(unsigned(q-1)>=4095){
+      const int x=column>=Span/2?2*column-Span+1:2*column;
+      return gardenCone(row,2-2*Span+4*x,q);
+    }
     const float t=distances.values[q];
-    const auto off=lampColumns[unsigned(column)>>1];
-    return lampAt(eye.x+t*(row.ray.x+off.dx),eye.y+t*row.ray.y,
+    const auto off=lampColumns[column];
+    return lampAt<true>(eye.x+t*(row.ray.x+off.dx),eye.y+t*row.ray.y,
                   eye.z+t*(row.ray.z-off.dz),t,q);
   }
   template<bool cones>
@@ -1036,7 +1055,12 @@
       }
       const float along=z-dz;
       unsigned ink;
-      if(y<c->floor||along>c->gate)ink=autoLight(x,y,z,t);
+      if(y<c->floor||along>c->gate){
+        if constexpr(columns){
+          if(a.fastLamp&&y>=c->floor)ink=farLamp(x,h,along,fog);
+          else ink=autoLight(x,y,z,t);
+        }else ink=autoLight(x,y,z,t);
+      }
       else{
         int gain=flat+cap(int(along)-5,0,6),blue=fog,amber=0;
         if(along<c->north){
@@ -1186,7 +1210,7 @@
         const float direction=row.ray.z-lampColumns[x/2].dz;
         unsigned v=13u<<16;
         if(unsigned(q-1251)>=65535-1251||q*floor<rise||q*deck>-Scale*direction)
-          v=nativeCone(row,x,q);
+          v=nativeCone(row,x/2,q);
         std::memcpy(ink+x,&v,4);
       }
       return;
@@ -1196,7 +1220,7 @@
       if(q-1<4095&&x+4<pitch&&depth[x+2]==q&&depth[x+4]==q){
         x+=nativeRun(ink+x,depth+x,pitch-x,row,x);
       }else{
-        const unsigned v=q?nativeCone(row,x,q):(32u<<16);
+        const unsigned v=q?nativeCone(row,x/2,q):(32u<<16);
         auto* dst=ink+x;
 #if defined(__GNUC__)
         dst=static_cast<uint16_t*>(__builtin_assume_aligned(dst,4));
@@ -1235,19 +1259,54 @@
     }
     return used;
   }
+  // Keep a dense list of individual edge samples instead of repeating
+  // all four depth checks and colour writes for each exceptional block.
+  // Until x, <= 3*x/2 slots are used. The next factor starts at
+  // Span/2+x, so an edge index never overwrites an unread anchor.
+#if defined(ARDUINO)
+  __attribute__((noinline))
+#endif
+  static int ATLAS_HOT nativeResolve(uint16_t* color,const uint16_t* depth,uint16_t* edges){
+    auto* ink=edges+Span/2;
+#if defined(__GNUC__)
+    ink=static_cast<uint16_t*>(__builtin_assume_aligned(ink,4));
+#endif
+    int used=0;
+    for(int x=0;x<Span;x+=2){
+      const unsigned q=depth[x],tolerance=(q*43691u)>>21;
+      const unsigned low=q-tolerance,range=tolerance*2;
+      const unsigned top=depth[x+1]-low;
+      const unsigned left=depth[x+Span]-low,right=depth[x+Span+1]-low;
+      unsigned v;
+      std::memcpy(&v,ink+x,4);
+      const unsigned gain=v>>16,tint=uint16_t(v)*0x10001u;
+      if(top<=range)lightPair(color+x,gain,tint);
+      else{
+        color[x]=litGardenPixel(color[x],v);
+        edges[used++]=uint16_t(x+1);
+      }
+      if(std::max(left,right)<=range)lightPair(color+x+Span,gain,tint);
+      else{
+        if(left>range)edges[used++]=uint16_t(x+Span);
+        else color[x+Span]=litGardenPixel(color[x+Span],v);
+        if(right>range)edges[used++]=uint16_t(x+Span+1);
+        else color[x+Span+1]=litGardenPixel(color[x+Span+1],v);
+      }
+    }
+    return used;
+  }
 #if defined(ARDUINO)
   __attribute__((noinline))
 #endif
   void ATLAS_HOT nativeLamps(){
     // Use the low half of m.out after classification, before staging.
-    // Reserve one row of factors and half a row of edge indices per
-    // producer. The worker never touches the main core's list.
+    // Two rows per producer keep the factors and compacted edge lists
+    // disjoint from the stroke lists in the upper half of this buffer.
     static_assert(offsetof(Memory,out)%4==0&&sizeof(Memory::out)>=8*Span*sizeof(uint16_t));
     auto* ink=m.out+(helper?2*Span:0);
     auto* edges=ink+Span;
     const float inv=1.f/f;
     constexpr int pitch=Span;
-    cacheLampColumns(inv);
     auto ray=[&](int y){
       const float up=(cy-y-.5f)*inv,forward=cp-up*sp;
       return GardenRow{{sh*forward,sp+up*cp,ch*forward},inv};
@@ -1257,6 +1316,17 @@
       const GardenRow row=ray(y),next=ray(y+1);
       const auto* depth=m.depth+(y-first)*pitch;
       auto* color=m.color+(y-first)*pitch;
+      if(a.fastLamp){
+        nativeAnchors(ink+Span/2,depth,row);
+        const int n=nativeResolve(color,depth,ink);
+        for(int j=0;j<n;j++){
+          const int k=ink[j],x=k<Span?k:k-Span;
+          const int idx=(x>>1)+(x&1)*(Span/2);
+          const auto factor=nativeCone(k<Span?row:next,idx,depth[k]);
+          color[k]=litGardenPixel(color[k],factor);
+        }
+        continue;
+      }
       nativeAnchors(ink,depth,row);
       const int n=nativeFill(color,depth,ink,edges);
       for(int j=0;j<n;j++){

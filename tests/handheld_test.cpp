@@ -291,11 +291,13 @@ void motionSampling(Frame& live,Frame& reference){
   assert(m.parse("motion 11 15 m63 stride")&&m.stride&&m.pipeline==63&&m.quality==Half&&m.sampling==2);
   assert(m.parse("motion 11 15 stride1")&&m.stride&&m.quality==Native&&!m.sampling);
   assert(!m.parse("motion 11 15 k63 stride")&&!m.parse("motion 13 15 stride1"));
-  assert(!m.parse("motion 11 15 m2048 native")&&!m.parse("motion 11 15 k01 weave"));
+  assert(!m.parse("motion 11 15 m32768 native")&&!m.parse("motion 11 15 k01 weave"));
   assert(m.parse("motion 11 15 m2047 stride1")&&m.pipeline==2047);
   assert(m.parse("motion 11 15 m1023 stride1")&&m.pipeline==1023);
+  assert(m.parse("motion 11 15 k32767 native")&&m.pipeline==32767&&m.proof);
+  assert(!m.parse("motion 11 15 k65535 native")&&!m.parse("motion 11 15 k100000 native"));
   assert(m.parse("motion 11 15 k575 native")&&m.pipeline==575&&m.proof);
-  assert(!m.parse("motion 11 15 k10000 native")&&!m.parse("motion 11 15 m0100 native"));
+  assert(!m.parse("motion 11 15 k65536 native")&&!m.parse("motion 11 15 m0100 native"));
   assert(m.parse("motion 11 15 t239 native")&&!m.pipeline&&!m.stride);
   {
     App a;a.init(Hybrid);assert(motionStart(a,5));
@@ -553,16 +555,27 @@ int main(){
     assert(motionStart(view,6));
     view.quality=quality;view.service=sample;
     view.sampling=quality==Half?2:0;
+    alignas(4) std::array<uint16_t,App::DepthWords+4> scratch{};
+    scratch[1]=scratch[App::DepthWords+2]=0xd1ce;
     for(int i=0;i<24;++i){
       motionFrame(view,6,i);
-      view.pipeline(0);view.nativeTables=nullptr;
+      view.pipeline(0);view.nativeTables=nullptr;view.bandDepth=nullptr;
       reference.draw(view,true);
-      for(int mask:{2,4,7,15,31,63,127,191,319,575,1023,2047}){
+      for(int mask:{2,4,7,15,31,63,127,191,319,575,1023,2047,4095,6143,10239,18431,32767}){
         view.pipeline(uint16_t(mask));
         view.nativeTables=view.tableCache&&quality==Native?resident:nullptr;
         assert(view.pipeline()==unsigned(mask));
+        // Force every split even where host scheduling is much faster.
+        view.bandDepth=scratch.data()+2;
+        for(auto& shift:view.pairShift)shift=int8_t(i%4-1);
         live.draw(view,true);
+        assert(scratch[1]==0xd1ce&&scratch[App::DepthWords+2]==0xd1ce);
         assert(live.pixels==reference.pixels);
+        if(quality==Native&&view.balance&&view.handoff){
+          assert(view.stagedHull&&view.timing.pairs==14u*unsigned(i%4));
+          if(view.exchangeHull&&live.width==320&&view.stats.segments<=650)
+            assert(view.timing.copyUs==0);
+        }
       }
     }
   }

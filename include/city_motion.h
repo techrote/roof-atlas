@@ -23,6 +23,7 @@ struct MotionOptions {
         dst=dst*10+*p++-'0';
         if(limit>99&&*p>='0'&&*p<='9')dst=dst*10+*p++-'0';
         if(limit>999&&*p>='0'&&*p<='9')dst=dst*10+*p++-'0';
+        if(limit>9999&&*p>='0'&&*p<='9')dst=dst*10+*p++-'0';
       }
       return dst<=limit;
     };
@@ -38,7 +39,7 @@ struct MotionOptions {
       proof=*p=='p'||*p=='k'; // separate pixel checks, never use for timing
       const bool flow=*p=='m'||*p=='k';
       const bool newer=*p++!='+';
-      if(route<11||mode!=15||!number(value,flow?2047:newer?255:63)||*p++!=' ')return false;
+      if(route<11||mode!=15||!number(value,flow?32767:newer?255:63)||*p++!=' ')return false;
       pipeline=flow?uint16_t(value):0;
       if(!flow){
         if(newer)tuning=uint8_t(value);

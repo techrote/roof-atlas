@@ -523,16 +523,19 @@ struct Benchmark {
       total.firstHull+=t.firstHull;total.rig+=t.rig;total.mainRig+=t.mainRig;
       total.join+=t.join;total.merge+=t.merge;
       total.wireWait+=t.wireWait;total.wireDrain+=t.wireDrain;
+      total.copyUs+=t.copyUs;total.hullUs+=t.hullUs;total.hullWait+=t.hullWait;
+      total.rowWait+=t.rowWait;total.earlyUs+=t.earlyUs;total.pairs+=t.pairs;
       gap=profileGap;assisted+=a.assisted;staged+=a.stagedHull;replays+=a.replayed;
       if(peakFacets<a.cachedFacets)peakFacets=a.cachedFacets;
       if (!divisor) divisor=a.stats.divisor;
       else if (divisor!=a.stats.divisor) divisor=-1;
     }
     void report() const {
-      Serial.printf("{\"div\":%d,\"worker_frames\":%d,\"prefetch_frames\":%d,\"replay_frames\":%d,\"peak_cached\":%d,\"gap_us\":%u,\"timing_us\":[%u,%u,%u,%u,%u,%u],\"face_us\":[%u,%u,%u],\"first_us\":[%u,%u,%u,%u,%u],\"dma_us\":[%u,%u]}",
+      Serial.printf("{\"div\":%d,\"worker_frames\":%d,\"prefetch_frames\":%d,\"replay_frames\":%d,\"peak_cached\":%d,\"gap_us\":%u,\"timing_us\":[%u,%u,%u,%u,%u,%u],\"face_us\":[%u,%u,%u],\"first_us\":[%u,%u,%u,%u,%u],\"dma_us\":[%u,%u],\"schedule\":[%u,%u,%u,%u,%u,%u]}",
                     divisor,assisted,staged,replays,peakFacets,gap,total.setup,total.faces,total.sky,total.lines,total.glow,total.submit,
                     total.visibility,total.shade,total.arches,
-                    total.firstHull,total.rig,total.mainRig,total.join,total.merge,total.wireWait,total.wireDrain);
+                    total.firstHull,total.rig,total.mainRig,total.join,total.merge,total.wireWait,total.wireDrain,
+                    total.copyUs,total.hullUs,total.hullWait,total.rowWait,total.earlyUs,total.pairs);
     }
   } parts[2]{};
   uint32_t lowHeap=0;
@@ -805,13 +808,13 @@ void command(const char* cmd) {
     }
     fence();app->world.berth(1);app->idle=0;
     app->menu=app->map=app->journal=app->paused=false;lastUs=micros();
-  } else if(n>=6&&n<=(cmd[0]=='f'?9:8)&&(!strncmp(cmd,"perf ",5)||!strncmp(cmd,"tune ",5)||!strncmp(cmd,"flow ",5))){
+  } else if(n>=6&&n<=(cmd[0]=='f'?10:8)&&(!strncmp(cmd,"perf ",5)||!strncmp(cmd,"tune ",5)||!strncmp(cmd,"flow ",5))){
     int mask=0;
     for(size_t i=5;i<n;i++){
       if(cmd[i]<'0'||cmd[i]>'9'){Serial.println("ERR perf mask");return;}
       mask=10*mask+cmd[i]-'0';
     }
-    if(mask>(cmd[0]=='t'?255:cmd[0]=='f'?2047:63)){Serial.println("ERR perf mask");return;}
+    if(mask>(cmd[0]=='t'?255:cmd[0]=='f'?32767:63)){Serial.println("ERR perf mask");return;}
     if(app->held||last.down||count){Serial.println("ERR finish interaction");return;}
     atlas::releaseFittings();history.release();
     if(cmd[0]=='f')app->pipeline(uint16_t(mask));

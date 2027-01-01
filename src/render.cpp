@@ -52,8 +52,17 @@ struct Face { uint8_t planeAxis,u,v,w,h,mat,bands; };
 static_assert(sizeof(Face)==7 && (Span+23)/24 < 15, "Face cache budget");
 struct Line { int16_t x,y,X,Y; uint16_t q,Q; uint8_t ink,energy,width; };
 struct Memory {
+#if defined(ATLAS_HANDHELD)
+  // Only the working rows move. Fixed tails hold projections, facet
+  // indices and bloom guards at the same addresses for the whole draw.
+  alignas(4) uint16_t depthBase[Band*Span],colorBase[Band*Span],out[8*Span];
+  alignas(4) uint8_t glowBase[Band*Span];
+  uint16_t *depth=depthBase,*color=colorBase;
+  uint8_t* glow=glowBase;
+#else
   uint16_t depth[Band*Span],color[Band*Span],out[8*Span];
   uint8_t glow[Band*Span];
+#endif
   Face faces[MaxFaces];
 #if defined(ATLAS_HANDHELD)
   // Keep line records in words so the unused tail can hold the next
@@ -247,7 +256,7 @@ struct Renderer {
   uint16_t* steelCache=nullptr;
   int plateCount=0;
   unsigned hidden=0;
-  bool overlap=false;
+  bool overlap=false,exchange=false;
   int firstNew=0;
   uint8_t* bins=nullptr;
   uint8_t* projections=nullptr;
@@ -568,7 +577,7 @@ struct Renderer {
   const int glowShift=width>256?4:width>128?3:2;
   void markGlow(int x,int y){
     if(nativeGarden&&a.nativeFinish){
-      m.glowPairs[y-first][x>>6]|=1u<<((x>>1)&31);
+      m.glowPairs[y-first+(exchange&&first?4:0)][x>>6]|=1u<<((x>>1)&31);
       return;
     }
     if(sparse)m.liveGlow[y-first]|=1u<<(x>>glowShift);
@@ -623,12 +632,26 @@ struct Renderer {
     }
   }
 #if defined(ATLAS_HANDHELD)
+  // A long interior or horizontal run needs only these six registers.
+  // Keep both row pointers, face ID and Q8 steps local. Otherwise LX6
+  // reloads the Renderer fields on each winning depth test.
+#if defined(ARDUINO)
+  __attribute__((noinline))
+#endif
+  static void ATLAS_HOT hullSpan(uint16_t* depth,uint16_t* dst,int id,int q,int dq,int n){
+    for(int i=0;i<n;++i){
+      const int z=q>>8;
+      if(z>depth[i]){depth[i]=uint16_t(z);dst[i]=uint16_t(id);}
+      q+=dq;
+    }
+  }
   // Between successive projected vertices, a convex polygon crosses the
   // same two edges. Reuse their slopes and thickness, keeping precisely the
   // reference interpolation order rather than accumulating deltas per row.
   bool ATLAS_HOT sweep(const Point* p,int n,int y0,int y1,float top,float bottom,uint16_t id){
     struct Edge {Point s;float inverse,dx,dq,thick;};
     const bool splitEdges=w.wing==1&&(a.perfMask&4);
+    const bool streams=nativeGarden&&a.fastHull;
     auto ceilInt=[splitEdges](float x){
 #if defined(__XTENSA__)
       if(!splitEdges)return int(x)+(x>int(x));
@@ -699,12 +722,21 @@ struct Renderer {
           }
           int finish=x1;
           while(finish>x && r-(finish-1)<=rt)--finish;
+          if(streams&&finish-x>=8){
+            const int n=finish-x;
+            hullSpan(hullDepth+j,hullColor+j,id,q,dq,n);
+            x=finish;j+=n;q+=dq*n;
+          }
           for(;x<finish;++x,++j,q+=dq){
             const int z=q>>8;
             if(z<=hullDepth[j])continue;
             hullDepth[j]=uint16_t(z);
             hullColor[j]=id;
           }
+        }
+        if(streams&&x1-x>=8){
+          hullSpan(hullDepth+j,hullColor+j,edge,q,dq,x1-x);
+          continue;
         }
         for(;x<x1;++x,++j,q+=dq){
           const int z=q>>8;
@@ -1154,7 +1186,7 @@ struct Renderer {
   __attribute__((noinline))
 #endif
   int ATLAS_HOT restorePairs(int j,int remaining,int y){
-    static_assert(alignof(Memory)>=4 && offsetof(Memory,color)%4==0 && offsetof(Memory,glow)%2==0);
+    static_assert(alignof(Memory)>=4 && offsetof(Memory,colorBase)%4==0 && offsetof(Memory,glowBase)%2==0);
     auto* dst=m.color+j;
     auto* endRow=dst+remaining;
     auto* depth=m.depth+j;
@@ -1469,6 +1501,17 @@ struct Renderer {
   // Save pre-bloom output so the filter never runs twice on a pixel.
   void guards(){
     const int n=4*width,slot=Band*Span-n;
+    if(exchange){
+      if(first){
+        first-=4;
+        m.color-=n;
+        m.glow=m.glowBase;
+      }
+      // Preserve colours before bloom directly in the other prefix.
+      // Its worker only writes the suffix, starting at hullColor.
+      if(end<height)std::memcpy(partner->hullColor-n,m.color+(end-first-4)*width,n*sizeof(uint16_t));
+      return;
+    }
     if(firstNew>first){
       if(nativeGarden&&a.nativeFinish)std::memcpy(m.glowPairs,m.glowPairs+20,sizeof m.glowPairs[0]*4);
       else if(sparse)std::copy_n(m.savedGlow,4,m.liveGlow);
@@ -1750,7 +1793,7 @@ struct Renderer {
   void waitForRows(){crew->join([this]{service();});}
   // No glow is written by hull visibility. Stage deck lines there before
   // clearing the first strip, and reuse the classification buffer for costs.
-  static constexpr int TailLines=sizeof(Memory::glow)/sizeof(Line);
+  static constexpr int TailLines=sizeof(Memory::glowBase)/sizeof(Line);
   void machinery(){
     tail=true;used=TailStart;
     Trim d{w,w.shipActive(),2-(div-1),this,emit,submitFront,sphere};
@@ -1811,17 +1854,38 @@ struct Renderer {
     if(!a.bandDepth&&!stamps.ahead)return false;
     partner->hullDepth=a.bandDepth?a.bandDepth:stamps.ahead->depth;
     partner->hullColor=m.lines+count*Memory::LineWords;
+    // A lookahead has 16 fresh depth rows, while the colour buffer
+    // also needs a prefix for bloom. Reserve it only if the line tail
+    // has room. Both the line pitch and a native row are word-aligned.
+    static_assert(offsetof(Memory,lines)%4==0&&Memory::LineWords%2==0);
+    exchange=partner->exchange=nativeGarden&&a.exchangeHull&&a.nativeFinish&&a.bandDepth&&
+      (MaxLines-count)*Memory::LineWords>=words+4*width;
+    if(exchange)partner->hullColor+=4*width;
     partner->bins=bins;partner->stride=stride;partner->projections=projections;
     partner->cached=cached;partner->overlap=overlap;partner->hidden=hidden;
     partner->aheadStep=step;
     return true;
   }
+  void exchangeRows(){
+    // Joined on the preceding strip. Both producers draw into the
+    // completed lookahead. The worker's next hull owns the other pair.
+    // Rebase fresh rows to zero so we never need to index before the
+    // 16-row depth allocation. guards() restores the colour prefix.
+    std::swap(m.depth,partner->hullDepth);
+    auto* next=m.color+4*width;
+    m.color=partner->hullColor;
+    partner->hullColor=next;
+    m.glow=m.glowBase+4*width;
+    first=firstNew;
+  }
   void nextHull(){
+    hullStart=clockUs();
     const int base=aheadBand*aheadStep;
     firstNew=base+2;first=nativeGarden?firstNew:base-2;
     end=std::min(height,base+aheadStep+2);
     std::fill_n(hullDepth,(end-first)*width,uint16_t(0));
     visibility(aheadBand,aheadStep);
+    hullDone=clockUs();
   }
   void startHull(int band){
     partner->aheadBand=band;
@@ -1887,7 +1951,8 @@ struct Renderer {
   // Facets, their winning surface colours and the local light depend on
   // at most two adjacent rows. One hand-off per strip keeps these rows
   // on the same core, without waiting between all three stages.
-  bool lendPair=false;
+  int lendRows=0;
+  uint32_t rowsDone=0,hullStart=0,hullDone=0;
   uint32_t facetsDone=0,shadeDone=0;
   void gardenRows(){
     gardenFacets();
@@ -1895,8 +1960,9 @@ struct Renderer {
     gardenShade();
     shadeDone=clockUs();
     // nextHull resets the worker bounds after mark() releases the rows.
-    if(helper&&lendPair)end-=2;
+    if(helper)end-=lendRows;
     lighting();
+    rowsDone=clockUs();
     if(helper&&aheadBand){
       // Release just the finished rows. The main core can now draw lines,
       // bloom and send them. The worker moves to disjoint hull scratch
@@ -1938,6 +2004,7 @@ struct Renderer {
 #if defined(ATLAS_HANDHELD)
     bool pipeline=false;
     uint8_t lower[(MaxFaces+7)/8];
+    prepareLampColumns();
     if(partner){
       if(a.faceMode>=9&&(facetRows||nativeMasks)&&w.feet>=4&&!a.bandDepth&&!stamps.ahead&&!stamps.constrained)
         stamps.ahead=new(std::nothrow) NextStrip;
@@ -1973,15 +2040,26 @@ struct Renderer {
     const int step=div==2?28:24;
 #endif
     for(int base=0,band=0;base<height;base+=step,++band){
+#if defined(ATLAS_HANDHELD)
+      if(exchange){
+        // Bloom reads glow without modifying it. Carry directly from
+        // the preceding tail once the display has consumed its colours.
+        const int last=end-first-4;
+        std::memcpy(m.glow,m.glow+last*width,4*width);
+        std::memcpy(m.glowPairs,m.glowPairs+last,4*sizeof m.glowPairs[0]);
+      }
+#endif
       first=std::max(0,base-2);end=std::min(height,base+step+2);
       int size=width*(end-first);
       if(!w.city)std::fill_n(m.color,size,a.style==Neon?rgb(8,6,24):rgb(23,35,51));
 #if defined(ATLAS_HANDHELD)
-      if(!splitRig)
+      const int skipGlow=exchange?4:0;
+      if(!splitRig)std::fill(m.glow+skipGlow*width,m.glow+size,uint8_t(0));
+#else
+      std::fill_n(m.glow,size,uint8_t(0));
 #endif
-        std::fill_n(m.glow,size,uint8_t(0));
 #if defined(ATLAS_HANDHELD)
-      if(nativeGarden&&a.nativeFinish)std::memset(m.glowPairs,0,sizeof m.glowPairs[0]*(end-first));
+      if(nativeGarden&&a.nativeFinish)std::memset(m.glowPairs+skipGlow,0,sizeof m.glowPairs[0]*(end-first-skipGlow));
       else if(sparse)std::fill_n(m.liveGlow,end-first,0u);
       if(!pipeline)
 #endif
@@ -1990,16 +2068,19 @@ struct Renderer {
       bool together=false,chained=false;
       if(fast){
         firstNew=first+(overlap&&band?4:0);
-        if(firstNew!=first)std::fill_n(m.depth,4*width,uint16_t(65535));
-        if(pipeline){
+        if(!exchange&&firstNew!=first)std::fill_n(m.depth,4*width,uint16_t(65535));
+        if(exchange)exchangeRows();
+        else if(pipeline){
           // Lines, bloom and display submission for the preceding strip
           // finished before handing these rows back to the main core.
           const int skip=4*width;
           if(size>skip){
             const size_t bytes=(size-skip)*sizeof(uint16_t);
             const int source=nativeGarden?0:skip;
+            const auto copy=clockUs();
             std::memcpy(m.depth+skip,partner->hullDepth+source,bytes);
             std::memcpy(m.color+skip,partner->hullColor+source,bytes);
+            a.timing.copyUs+=clockUs()-copy;
           }
         }else visibility(band,step);
         service();
@@ -2074,8 +2155,13 @@ struct Renderer {
             const int cut=firstNew+(half&~1);
             chained=(a.tuning&1)&&pipeline&&base+step<height&&cut>firstNew&&cut<end;
             partner->aheadBand=chained?band+1:0;
-            const bool lend=chained&&nativeGarden&&a.handoff&&end-cut>=4;
-            partner->lendPair=lend;
+            int lend=0;
+            if(chained&&nativeGarden&&a.handoff&&end-cut>=4){
+              lend=2;
+              if(a.balance)lend=std::min(end-cut-2,2*(1+a.pairShift[band]));
+              a.timing.pairs+=lend/2;
+            }
+            partner->lendRows=lend;
             partner->facetsDone=partner->shadeDone=stamp;
             both<&Renderer::gardenRows>(cut);
             // Report wall time between the two cores' last completions
@@ -2084,12 +2170,14 @@ struct Renderer {
             const auto shaded=std::max(shadeDone-stamp,partner->shadeDone-stamp);
             a.timing.arches+=trim;a.timing.shade+=shaded-trim;
             stamp+=shaded;
-            // mark() handed back two shaded rows with the finished strip.
+            const int32_t lag=int32_t(partner->rowsDone-rowsDone);
+            if(lag>0)a.timing.rowWait+=unsigned(lag);
+            // mark() handed back the shaded tail with the finished strip.
             // Worker hull scratch is disjoint. Use only main-core bounds
             // and keep 2x2 anchors whole, including the worklight pass.
             if(lend){
               const int start=firstNew;
-              firstNew=end-2;
+              firstNew=end-lend;
               lighting();
               firstNew=start;
             }
@@ -2207,10 +2295,12 @@ struct Renderer {
       for(int y=base*div;y<last;y+=8){
         const int rows=std::min(8,last-y);
 #if defined(ATLAS_HANDHELD)
-        // The synchronous panel sink can consume finished native rows
-        // directly until we reach the HUD. No extra full-width copy.
-        if(fast&&w.wing==1&&div==1&&(a.perfMask&16)&&y+rows<=a.height()-29){
-          sink(context,y,rows,m.color+(y-first)*width);
+        // The four-row colour prefix has already been saved. A prompt
+        // can now write the finished rows in place before the panel sink.
+        if(fast&&w.wing==1&&div==1&&(a.perfMask&16)&&(exchange||y+rows<=a.height()-29)){
+          auto* pixels=m.color+(y-first)*width;
+          if(y+rows>a.height()-29)a.overlay(y,rows,pixels);
+          sink(context,y,rows,pixels);
           continue;
         }
         // A sink that composites prompts in wire order can take every
@@ -2244,8 +2334,23 @@ struct Renderer {
       if(fast && a.flushBand)a.flushBand();
       elapsed(a.timing.submit);
       if(next){
+        const uint32_t submitted=stamp;
         waitForRows();
         elapsed(a.timing.visibility); // just the exposed wait
+        a.timing.hullWait+=stamp-submitted;
+        a.timing.hullUs+=partner->hullDone-partner->hullStart;
+        const int32_t skew=int32_t(partner->hullDone-submitted);
+        if(skew<0)a.timing.earlyUs+=uint32_t(-skew);
+        if(chained&&nativeGarden&&a.handoff&&a.balance){
+          // One complete light pair costs roughly 0.4 ms on the ESP32.
+          // When waiting on the next hull let that core start it sooner.
+          // Return work if the hull was ahead by more than a full pair.
+          // Keep the threshold asymmetric to avoid flip-flopping at zero.
+          static_assert(NativeBands-1==sizeof a.pairShift);
+          auto& adjust=a.pairShift[band];
+          if(skew>350&&adjust<2)++adjust;
+          else if(skew < -650&&adjust>-1)--adjust;
+        }
       }
 #endif
     }
@@ -2298,6 +2403,11 @@ void App::render(Sink sink,void* context){
     stats.frames++;
     return;
   }
+#if defined(ATLAS_HANDHELD)
+  // The previous render could have yielded on either pair, and its
+  // panel buffer need not exist any more.
+  mem->depth=mem->depthBase;mem->color=mem->colorBase;mem->glow=mem->glowBase;
+#endif
   const int d=divisor();
   stats.divisor=d;
   Renderer r(*this,d);

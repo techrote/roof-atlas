@@ -85,6 +85,7 @@ struct HandheldTiming {
   uint32_t setup,faces,sky,lines,glow,submit,visibility,shade,arches;
   // Overlapping diagnostics. Never add these to the phase totals.
   uint32_t firstHull,rig,mainRig,join,merge,wireWait,wireDrain;
+  uint32_t copyUs,hullUs,hullWait,rowWait,earlyUs,pairs;
 };
 #endif
 bool initRenderer();
@@ -109,7 +110,12 @@ struct App {
   uint8_t tuning=TuneDefault;
   // Session-only: overlap final Weave transfer, direct light, packed
   // lighting blocks, optional split Weave transfer.
-  static constexpr uint16_t PipelineDefault=2047;
+  static constexpr uint16_t PipelineDefault=32767;
+  bool exchangeHull=PipelineDefault&2048,fastHull=PipelineDefault&4096;
+  bool fastLamp=PipelineDefault&8192,balance=PipelineDefault&16384;
+  // Adjustment in pairs relative to lending one to the panel core.
+  // Only used by the chained landscape Native garden, never saved.
+  int8_t pairShift[14]{};
   bool tableCache=(PipelineDefault&1024)!=0;
   // Landscape Native only. These 40 lines fit between outgoing pixels
   // and the worker's depth strip. Null on smaller displays or buffers.
@@ -124,10 +130,12 @@ struct App {
   void pipeline(uint16_t v){
     overlapLCD=v&1;lightTuned=v&2;blockTuned=v&4;splitLCD=v&8;runTuned=v&16;handoff=v&32;
     nativeLight=v&64;nativeTrim=v&128;nativeSurface=v&256;nativeFinish=v&512;tableCache=v&1024;
+    exchangeHull=v&2048;fastHull=v&4096;fastLamp=v&8192;balance=v&16384;
   }
   unsigned pipeline()const{
     return overlapLCD+2*lightTuned+4*blockTuned+8*splitLCD+16*runTuned+32*handoff
-          +64*nativeLight+128*nativeTrim+256*nativeSurface+512*nativeFinish+1024*tableCache;
+          +64*nativeLight+128*nativeTrim+256*nativeSurface+512*nativeFinish+1024*tableCache
+          +2048*exchangeHull+4096*fastHull+8192*fastLamp+16384*balance;
   }
   uint8_t flora=3; // Full, Broad, Sprig, Thicket
 #if !defined(ARDUINO)

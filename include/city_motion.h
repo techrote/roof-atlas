@@ -9,6 +9,7 @@ struct MotionOptions {
   int route=-1,mode=-1;
   Quality quality=Auto;
   uint8_t sampling=0,perfMask=App::PerfDefault,tuning=App::TuneDefault;
+  uint8_t pipeline=App::PipelineDefault;
   bool adaptive=false,rates=false,proof=false;
   bool parse(const char* cmd){
     *this={};
@@ -31,13 +32,17 @@ struct MotionOptions {
     if(*p++!=' ')return false;
     // Keep +mask as a historical 936d3df comparison. The t mask
     // selects a combination of newer paths with that baseline enabled.
-    if(*p=='+'||((*p=='t'||*p=='p')&&p[1]>='0'&&p[1]<='9')){
+    if(*p=='+'||((*p=='t'||*p=='p'||*p=='m'||*p=='k')&&p[1]>='0'&&p[1]<='9')){
       int value;
-      proof=*p=='p'; // separate pixel checks, never use for timing
+      proof=*p=='p'||*p=='k'; // separate pixel checks, never use for timing
+      const bool flow=*p=='m'||*p=='k';
       const bool newer=*p++!='+';
-      if(route<11||mode!=15||!number(value,newer?255:63)||*p++!=' ')return false;
-      if(newer)tuning=uint8_t(value);
-      else{perfMask=uint8_t(value);tuning=0;}
+      if(route<11||mode!=15||!number(value,flow?15:newer?255:63)||*p++!=' ')return false;
+      pipeline=flow?uint8_t(value):0;
+      if(!flow){
+        if(newer)tuning=uint8_t(value);
+        else{perfMask=uint8_t(value);tuning=0;}
+      }
     }
     if(!std::strcmp(p,"native"))quality=Native;
     else if(!std::strcmp(p,"half"))quality=Half;

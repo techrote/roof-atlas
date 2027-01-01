@@ -754,7 +754,8 @@
   struct Lamps {
     float floor=4.6f,deck=5,angle=.21f,gate=26,west=14,three=3,bulb=6.5f,four=4,drain=10.5f,
           slope=.54f,tilt=.43f,slot=24.8f,step=3.9f,seven=7,ten=10,gain=4.5f,
-          low=4.9f,sprayStart=11,split=25,ceiling=8.625f,sprayMid=16,feed=15.1f,pool=5.5f,eight=8;
+          low=4.9f,sprayStart=11,split=25,ceiling=8.625f,sprayMid=16,feed=15.1f,pool=5.5f,eight=8,
+          north=21,rise=.33f,sun=24.9f;
   };
   static ATLAS_INLINE const Lamps* gardenLamps(){
     static Lamps lamps;
@@ -816,6 +817,59 @@
   unsigned ATLAS_HOT gardenCone(const GardenRow& row,int quarter,int q)const{
     return gardenRay<true>(row.ray,(quarter*.25f)*row.inv,q);
   }
+  // Leave very close surfaces on the general path. All of the other
+  // depths have an exact binary32 inverse in the existing lookup table.
+#if defined(ARDUINO)
+  __attribute__((noinline))
+#endif
+  unsigned ATLAS_HOT tunedCone(const GardenRow& row,int quarter,int q)const{
+    if(unsigned(q-1)>=4095)return gardenCone(row,quarter,q);
+#if defined(__XTENSA__)
+    float u;
+    asm("float.s %0, %1, 2" : "=f"(u) : "a"(quarter));
+#else
+    const float u=quarter*.25f;
+#endif
+    const float off=u*row.inv,t=distances.values[q];
+    const float x=eye.x+t*(row.ray.x+ch*off);
+    const float y=eye.y+t*row.ray.y;
+    const float z=eye.z+t*(row.ray.z-sh*off);
+    const Lamps* c=gardenLamps();
+    if(y<c->floor)return autoLight(x,y,z,t);
+    if(z<=c->deck&&q>1250)return 13u<<16;
+    const float h=y-c->deck,along=z-c->angle*h;
+    const int fog=cap(int(t)-7,0,20);
+    int gain=13+cap(int(along)-5,0,6)-(fog>>1);
+    int blue=fog,amber=0;
+    const float side=x+z;
+    if(along>=c->north){
+      // Above 21 the lamp, spray and southern slots have all faded.
+      // The spray reaches furthest at h=.5, along<21-.21*.5.
+      if(along>c->gate)return autoLight(x,y,z,t);
+    }else{
+      if(side<c->split){
+        const int lamp=std::max(0,22-int(c->three*std::abs(x-c->bulb)+c->four*std::abs(z-c->drain)));
+        gain+=lamp;
+        blue+=lamp>>1;
+      }else if(y<c->ceiling&&y>c->low){
+        const int spray=25-int(c->deck*std::abs(x-c->feed)+c->eight*std::abs(y-c->pool)+c->deck*std::abs(z-c->sprayMid));
+        blue+=std::max(0,spray);
+      }
+      // Positive southern sunlight requires along > 7. For either
+      // slot, x+.54h+.43*along > 17.8+.45*abs(along-14).
+      // Thus x+z+.33h > 24.1+.12*along > 24.94. Leave a margin
+      // for binary32 roundoff before excluding the west work bay.
+      if(side+c->rise*h>=c->sun){
+        const float across=x+c->slope*h+c->tilt*along-c->slot;
+        const float band=std::min(std::abs(across)*c->seven,std::abs(across+c->step)*c->ten);
+        amber=std::max(0,31-int(band+c->gain*std::abs(along-c->west)));
+        gain+=amber>>1;
+      }
+    }
+    static constexpr Tints shades{};
+    const auto packed=shades.value[amber>>2][(blue+2)>>2];
+    return std::min(packed,(unsigned(std::max(8,gain))<<16)|(packed&65535));
+  }
   template<bool cones>
   ATLAS_INLINE void gardenRowsLit(){
     const int pitch=width;
@@ -839,12 +893,12 @@
         // q/48 rounded down. 43691*48=2^21+16, so the maximum
         // upward error for a 16-bit q is below one 48th.
         const unsigned tolerance=(q*43691u)>>21;
-        const auto ink=cones?gardenCone(row,x*4+upper,q):gardenSample(row.ray,(x+top)*inv,q);
+        const auto ink=cones?(a.lightTuned?tunedCone(row,x*4+upper,q):gardenCone(row,x*4+upper,q)):gardenSample(row.ray,(x+top)*inv,q);
         color[x]=litGardenPixel(color[x],ink);
         auto use=[&](int k,int col,float phase,int offset,const GardenRow& dir){
           const int z=depth[k];
           const bool same=cones?unsigned(std::abs(z-q))<=tolerance:std::abs(z-q)*48<=q;
-          const unsigned s=same?ink:(cones?gardenCone(dir,col*4+offset,z):
+          const unsigned s=same?ink:(cones?(a.lightTuned?tunedCone(dir,col*4+offset,z):gardenCone(dir,col*4+offset,z)):
                                             gardenSample(dir.ray,(col+phase)*inv,z));
           color[k]=litGardenPixel(color[k],s);
         };
@@ -862,9 +916,79 @@
   __attribute__((noinline))
 #endif
   void ATLAS_HOT gardenCones(){gardenRowsLit<true>();}
+  // Light two RGB565 pixels with a shared 2x2 anchor in two multiplies.
+  // Red and blue of pixel 0 share a word with green of pixel 1. The
+  // complementary lanes shift down first, keeping five free bits above
+  // every channel. Gain <=32 and Tints' headroom forbid cross-pixel carry.
+  static ATLAS_INLINE void lightPair(uint16_t* dst,unsigned gain,unsigned tint){
+    static_assert(alignof(Memory)>=4 && offsetof(Memory,color)%4==0);
+    constexpr unsigned lanes=0x07e0f81fu;
+    uint32_t v;
+#if defined(__GNUC__)
+    dst=static_cast<uint16_t*>(__builtin_assume_aligned(dst,4));
+#endif
+    std::memcpy(&v,dst,4);
+    unsigned lo=(((v&lanes)*gain)>>5)&lanes;
+    unsigned hi=(((v&~lanes)>>5)*gain)&~lanes;
+    v=(lo|hi)+tint;
+    std::memcpy(dst,&v,4);
+  }
+#if defined(ARDUINO)
+  __attribute__((noinline))
+#endif
+  void ATLAS_HOT gardenPacked(){
+    // The width and x are both even. Both RGB565 rows start at aligned
+    // pairs, including the final short strip.
+    static_assert(alignof(Memory)>=4 && offsetof(Memory,color)%4==0);
+    const int pitch=width;
+    const float inv=1/f;
+    auto ray=[&](int y){
+      const float up=(cy-y-.5f)*inv,forward=cp-up*sp;
+      return GardenRow{{sh*forward,sp+up*cp,ch*forward},inv};
+    };
+    auto sample=[&](const GardenRow& row,int quarter,int q){
+      return a.lightTuned?tunedCone(row,quarter,q):gardenCone(row,quarter,q);
+    };
+    for(int y=firstNew;y<end;y+=2){
+      if(!(y&7))service();
+      const GardenRow row=ray(y),next=ray(y+1);
+      const float shift=sampleX(y);
+      const int base=(y-first)*pitch;
+      const auto* depth=m.depth+base;
+      auto* src=m.color+base;
+      int upper=int((.5f-cx+shift)*4);
+      const int delta=int(-8*shift);
+      for(int x=0;x<pitch;x+=2,upper+=8){
+        const unsigned q=depth[x];
+        const unsigned ink=sample(row,upper,q);
+        const unsigned tolerance=(q*43691u)>>21;
+        const unsigned low=q-tolerance,range=tolerance*2;
+        auto* dst=src+x;
+        // One unsigned range test implements both sides of |z-q|<=q/48.
+        // Test discontinuities separately, keeping the anchor's exact ray.
+        const unsigned ga=ink>>16,tint=uint16_t(ink)*0x10001u;
+        const int a1=depth[x+1];
+        if(a1-low<=range)lightPair(dst,ga,tint);
+        else{
+          dst[0]=litGardenPixel(dst[0],ink);
+          dst[1]=litGardenPixel(dst[1],sample(row,upper+4,a1));
+        }
+        const int b0=depth[x+pitch],b1=depth[x+pitch+1];
+        dst+=pitch;
+        if(std::max(b0-low,b1-low)<=range)lightPair(dst,ga,tint);
+        else{
+          const int lower=upper+delta;
+          dst[0]=litGardenPixel(dst[0],b0-low<=range?ink:sample(next,lower,b0));
+          dst[1]=litGardenPixel(dst[1],b1-low<=range?ink:sample(next,lower+4,b1));
+        }
+      }
+    }
+  }
+
   void lightGardenPairs(){
     if((a.perfMask&2)&&a.faceMode>=14&&!((width|firstNew|end)&1)){
-      if(a.tuning&2)gardenCones();
+      if((a.tuning&2)&&a.blockTuned)gardenPacked();
+      else if(a.tuning&2)gardenCones();
       else gardenBlocks();
       return;
     }

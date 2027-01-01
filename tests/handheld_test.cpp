@@ -285,6 +285,12 @@ void motionSampling(Frame& live,Frame& reference){
   assert(!m.parse("motion 13 15 p256 native")&&!m.parse("motion 11 15 t00 weave"));
   assert(!m.parse("motion 11 15 +64 weave")&&!m.parse("motion 11 15 t1000 native"));
   assert(!m.parse("motion 11 15 p+1 half")&&!m.parse("motion 11 15 p12"));
+  assert(m.parse("motion 11 15 m0 weave")&&!m.pipeline&&!m.proof&&m.tuning==239);
+  assert(m.parse("motion 13 15 k15 native")&&m.pipeline==15&&m.proof);
+  assert(m.parse("motion 11 15 m7 weave")&&m.pipeline==7&&!m.proof);
+  assert(!m.parse("motion 11 15 m16 native")&&!m.parse("motion 11 15 k01 weave"));
+  assert(m.parse("motion 11 15 t239 native")&&!m.pipeline);
+  assert(m.parse("motion 11 15 native")&&m.pipeline==App::PipelineDefault);
   assert(m.parse("motion 11 15 +0 native")&&m.perfMask==0&&!m.tuning);
   assert(m.parse("motion 13 15 +16 weave")&&m.perfMask==16&&m.sampling==2);
   assert(!m.parse("motion 1 15 +0 native")&&!m.parse("motion 11 15 +64 native"));
@@ -518,6 +524,23 @@ void transitions(Frame& reference){
 int main(){
   App a;a.init();a.service=sample;a.faceMode=15;
   static Frame reference,live;
+  // The irrigated pan crosses depth edges and nearly level surfaces.
+  // Exercise the direct ray and paired RGB565 paths separately too.
+  for(auto quality:{Half,Native}){
+    App view;view.init(Hybrid);view.pack=1;view.fx=1;
+    assert(motionStart(view,6));
+    view.quality=quality;view.service=sample;
+    for(int i=0;i<24;++i){
+      motionFrame(view,6,i);
+      view.pipeline(0);reference.draw(view,true);
+      for(int mask:{2,4,7,15}){
+        view.pipeline(uint8_t(mask));
+        assert(view.pipeline()==unsigned(mask));
+        live.draw(view,true);
+        assert(live.pixels==reference.pixels);
+      }
+    }
+  }
   unsigned compared=0;
   auto compare=[&](){
     // Optimized first, including the transition from the previous pose.

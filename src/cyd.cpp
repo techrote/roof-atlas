@@ -215,7 +215,33 @@ uint32_t age95() {
 }
 int scale(int v, int size) { return constrain(v-200,0,3700)*(size-1)/3700; }
 
+// Only the loop core owns SPI. The next frame may project into
+// disjoint scratch during the final transfer. Retire on the first
+// observation of SPI idle, or fence before ownership changes.
+struct PanelTail {
+  bool active=false,measured=false;
+  uint32_t sample=0;
+  uint32_t* completion=nullptr;
+  void close(){
+    if(!active)return;
+    lcd.waitDMA();
+    lcd.endWrite();
+    const uint32_t done=micros();
+    if(completion)*completion=done;
+    if(measured){
+      const uint32_t bin=(done-sample)/2000;
+      ++inputAge[bin>255?255:bin];
+      ++batches;
+    }
+    active=false;
+    completion=nullptr;
+  }
+  void poll(){if(active&&!lcd.dmaBusy())close();}
+} tail;
+bool panelStarted=false,splitTransfer=false;
+int wireBase=0;
 void acquire() {
+  tail.poll();
   const uint32_t now=micros(), elapsed=now-lastRead;
   if (!touchReady || elapsed<4500) return;
   if (elapsed>maxTouchGapUs) maxTouchGapUs=elapsed;
@@ -262,6 +288,7 @@ void dispatch() {
 
 atlas::Temporal history;
 bool selectBuffer(bool small) {
+  tail.close();
   const auto caps=MALLOC_CAP_DMA|MALLOC_CAP_INTERNAL;
   if (dma && forcedSmall==small && (small || dmaCapacity==BandPixels)) return true;
   history.release();
@@ -288,25 +315,37 @@ bool selectBuffer(bool small) {
 uint32_t* panelCheck=nullptr;
 void sendBand() {
   if (!staged) return;
+  const auto* pixels=dma+wireBase;
   if(panelCheck){
     uint32_t code=*panelCheck;
-    for(int i=0;i<staged;++i)code=(code^dma[i])*16777619u;
+    for(int i=0;i<staged;++i)code=(code^pixels[i])*16777619u;
     *panelCheck=code;
   }
   ++transfers;
   if (peak<staged) peak=staged;
-  lcd.writePixelsDMA(reinterpret_cast<const lgfx::swap565_t*>(dma),staged);
+  if(splitTransfer){
+    const auto now=micros();
+    lcd.waitDMA();
+    app->timing.wireWait+=micros()-now;
+  }
+  lcd.writePixelsDMA(reinterpret_cast<const lgfx::swap565_t*>(pixels),staged);
   staged=0;
 }
 void beginStrip(int n) {
   acquire();
+  if(!panelStarted){
+    tail.close();
+    lcd.startWrite();
+    lcd.setAddrWindow(0,0,app->width(),app->height());
+    panelStarted=true;
+  }
   // The tail has a single owner per frame. With history present the
   // first 12 landscape rows (16 portrait) still hold a complete strip.
   const int reserved=history.usingTail()?atlas::Temporal::Words:
                      app->bandDepth?atlas::App::DepthWords:0;
   const int limit=dmaCapacity-reserved;
   if (staged+n>limit) sendBand();
-  if (!staged) {
+  if (!staged && !splitTransfer) {
     const uint32_t now=micros();
     lcd.waitDMA();
     app->timing.wireWait+=micros()-now;
@@ -326,10 +365,17 @@ void scaledStrip(void*,int y,int rows,const uint16_t* src,int div) {
     if(activeSampling==2&&(app->perfMask&16)&&!((y|rows)&1)){
       // Preserve the touch-service cadence and both DMA buffer capacities.
       for(int py=y;py<y+rows;py+=2,src+=w/2){
+        // Optionally stage a six-row prefix while the previous suffix
+        // transfers. The two regions and the depth tail are disjoint.
+        static_assert(BandPixels-atlas::App::DepthWords>=46*320);
+        const int row=splitTransfer?py%40:40;
+        wireBase=row<6?40*320:0;
         beginStrip(2*w);
-        atlas::weaveWire(dma+staged,src,w/2);
-        if(py+2>h-29)app->overlay(py,2,dma+staged,true);
+        auto* dst=dma+wireBase+staged;
+        atlas::weaveWire(dst,src,w/2);
+        if(py+2>h-29)app->overlay(py,2,dst,true);
         endStrip(2*w);
+        if(row==4)sendBand();
       }
       return;
     }
@@ -374,7 +420,7 @@ bool sampleDuringDraw() {
   return count && !fenced;
 }
 bool sampleOnly() { acquire(); return false; }
-void present(bool allowYield=false) {
+void present(bool allowYield=false,uint32_t* done=nullptr,bool measure=false,uint32_t sample=0) {
   const uint32_t start=micros();
   transfers=peak=0;
   const uint32_t frames=app->stats.frames;
@@ -386,6 +432,15 @@ void present(bool allowYield=false) {
   // advance the pattern. Only Ripple uses the tagged visible surfaces.
   app->ripple=activeSampling==7?&halfStream.wet:nullptr;
   app->samplePhase=activeSampling>=6&&app->fx&&app->animation?uint8_t(app->artTime/6):0;
+  // Only the ordinary landscape Weave schedule has six 40-row
+  // bands, no history and a disjoint 16-row depth allocation.
+  const bool weave=activeSampling==2&&app->landscape&&dmaCapacity==BandPixels&&
+                   (app->perfMask&16)&&!(app->tuning&16)&&app->world.city;
+  const bool overlap=weave&&app->overlapLCD;
+  splitTransfer=weave&&app->splitLCD;
+  if(!overlap)tail.close();
+  wireBase=0;
+  panelStarted=false;
   if(activeSampling==4){
     auto* tail=dmaCapacity>=BandPixels?dma+dmaCapacity-atlas::Temporal::Words:nullptr;
     if(history.reserve(tail))app->samplePhase=history.begin(app->world,app->landscape);
@@ -398,16 +453,19 @@ void present(bool allowYield=false) {
     landscape=app->landscape;
     lcd.setRotation(landscape?5:4);
   }
-  lcd.startWrite();
-  lcd.setAddrWindow(0,0,app->width(),app->height());
   app->bandDepth=app->flushBand&&app->faceMode>=15&&app->world.wing==1&&app->landscape&&!history.usingTail()
                  ?dma+dmaCapacity-atlas::App::DepthWords:nullptr;
   app->render(strip,nullptr);
   app->bandDepth=nullptr;app->ripple=nullptr;
   const uint32_t finish=micros();
   sendBand();
-  lcd.waitDMA();
-  lcd.endWrite();
+  if(panelStarted){
+    tail.active=true;
+    tail.completion=done;
+    tail.sample=sample;
+    tail.measured=measure;
+  }
+  if(!overlap||app->stats.frames==frames)tail.close();
   if (app->stats.frames==frames) return; // interrupted idle refresh
   usedBand=app->flushBand!=nullptr;
   lastTransfers=transfers;
@@ -429,6 +487,9 @@ struct Benchmark {
   int probe=-1;
   bool rates=false,proof=false;
   uint32_t checks[24]{};
+  // Includes the warmup completion. Report completed SPI intervals as
+  // well as CPU times. Charge the final tail even on a short capture.
+  uint32_t done[25]{},wallStart=0,wallUs=0;
   char tiers[25]{},samples[25]{};
   uint32_t fallbacks=0;
   struct Part {
@@ -470,7 +531,7 @@ struct Benchmark {
       test->fx=app->fx;test->fxMask=app->fxMask;
       test->handheld=(probe&1)!=0;
       if (options.mode>=0) test->faceMode=uint8_t(options.mode);
-      test->perfMask=options.perfMask;test->tuning=options.tuning;
+      test->perfMask=options.perfMask;test->tuning=options.tuning;test->pipeline(options.pipeline);
       test->sampling=options.sampling;test->flora=app->flora;
       test->adaptiveTurns=options.adaptive;
       test->quality=options.quality;
@@ -501,6 +562,7 @@ struct Benchmark {
   }
   void end(bool complete) {
     if (!player) return;
+    tail.close();
     if (complete && probe>=0) {
       const auto& w=app->world;
       Serial.printf("{\"type\":\"motion\",\"route\":%d,\"fast\":%d,\"frames\":24,\"ticks\":%u,"
@@ -515,6 +577,8 @@ struct Benchmark {
       parts[1].report();
       Serial.printf("],\"tiers\":\"%s\",\"rates\":%d,\"sampling\":%u,\"flora\":%u,\"samples\":\"%s\",\"fallbacks\":%u,\"render_us\":[",tiers,int(rates),unsigned(app->sampling),unsigned(app->flora),samples,sampleFallbacks-fallbacks);
       for(int i=0;i<24;++i) Serial.printf("%s%u",i?",":"",time[i]);
+      Serial.printf("],\"pipeline\":%u,\"wall_us\":%u,\"period_us\":[",app->pipeline(),wallUs);
+      for(int i=0;i<24;++i) Serial.printf("%s%u",i?",":"",done[i+1]-done[i]);
       if(proof){
         Serial.print("],\"panel_fnv32\":[");
         for(int i=0;i<24;++i)Serial.printf("%s%u",i?",":"",checks[i]);
@@ -542,7 +606,8 @@ struct Benchmark {
   void run() {
     if (probe>=0) {
       if (frame<0) {
-        present(); // Rebuild the mesh once before timing either path.
+        present(false,done); // Prime the pipeline, including the first transfer.
+        wallStart=micros();
         ++frame;
         return;
       }
@@ -550,7 +615,11 @@ struct Benchmark {
       if(rates)atlas::turnSample(*app,frame);
       else atlas::motionFrame(*app,probe/2,frame);
       if(proof){checks[frame]=2166136261u;panelCheck=&checks[frame];}
-      present();
+      present(false,done+frame+1);
+      if(frame==23){
+        tail.close();
+        wallUs=micros()-wallStart;
+      }
       panelCheck=nullptr;
       overflow+=app->stats.overflow;
       samples[frame]=char('0'+activeSampling);
@@ -592,7 +661,7 @@ void status() {
   Serial.printf("{\"type\":\"status\",\"build\":\"%s\",\"edition\":10,\"pack\":%u,\"seed\":%u,\"overlay\":%d,"
                 "\"firmware\":\"%s\",\"revision\":\"%s\",\"dma_path\":\"%s\",\"dma_policy\":\"%s\","
                 "\"dma_transfers\":%d,\"dma_peak_pixels\":%d,\"face_mode\":%d,\"perf\":%u,\"tuning\":%u,"
-                "\"handheld\":%d,\"worker\":%d,\"worker_margin\":%u,\"idle_yields\":%u,\"dma_pixels\":%d,\"previous_reply_us\":%u,"
+                "\"pipeline\":%u,\"handheld\":%d,\"worker\":%d,\"worker_margin\":%u,\"idle_yields\":%u,\"dma_pixels\":%d,\"previous_reply_us\":%u,"
                 "\"city\":%d,\"pumps\":%d,\"logs\":%u,\"level\":%d,"
                 "\"x100\":%d,\"z100\":%d,\"yaw100\":%d,\"feet100\":%d,\"climbing\":%d,"
                 "\"preview\":%d,\"roof\":%d,\"can_conduct\":%d,\"largest_8bit\":%u,"
@@ -610,7 +679,7 @@ void status() {
                 ATLAS_FW_VERSION,firmware+sizeof("atlas-fw:" ATLAS_FW_VERSION ":")-1,
                 usedBand?"band":"strip",forcedSmall?"forced-small":dmaCapacity==BandPixels?"auto":"fallback",
                 lastTransfers,lastPeak,int(app->faceMode),unsigned(app->perfMask),unsigned(app->tuning),
-                app->handheld,app->assisted,atlas::workerMargin(),app->idleYields,dmaCapacity,replyUs,
+                app->pipeline(),app->handheld,app->assisted,atlas::workerMargin(),app->idleYields,dmaCapacity,replyUs,
                 w.city,w.cityPower,unsigned(w.cityNotes),int(w.feet),
                 int(w.x*100),int(w.z*100),int(w.yaw*100),int(w.feet*100),w.climbing,
                 visit.stage,!w.city&&w.feet==9,w.nearby()==atlas::Conduct&&w.harmonies()==atlas::Areas,
@@ -630,6 +699,7 @@ void status() {
 }
 
 void command(const char* cmd) {
+  tail.close();
   if (!strcmp(cmd,"cancel")) { bench.end(false); return; }
   if (bench.player) return;
   if (!strcmp(cmd,"status")) { status(); return; }
@@ -679,17 +749,21 @@ void command(const char* cmd) {
     }
     fence();app->world.berth(1);app->idle=0;
     app->menu=app->map=app->journal=app->paused=false;lastUs=micros();
-  } else if(n>=6&&n<=8&&(!strncmp(cmd,"perf ",5)||!strncmp(cmd,"tune ",5))){
+  } else if(n>=6&&n<=8&&(!strncmp(cmd,"perf ",5)||!strncmp(cmd,"tune ",5)||!strncmp(cmd,"flow ",5))){
     int mask=0;
     for(size_t i=5;i<n;i++){
       if(cmd[i]<'0'||cmd[i]>'9'){Serial.println("ERR perf mask");return;}
       mask=10*mask+cmd[i]-'0';
     }
-    if(mask>(cmd[0]=='t'?255:63)){Serial.println("ERR perf mask");return;}
+    if(mask>(cmd[0]=='t'?255:cmd[0]=='f'?15:63)){Serial.println("ERR perf mask");return;}
     if(app->held||last.down||count){Serial.println("ERR finish interaction");return;}
     atlas::releaseFittings();history.release();
-    if(cmd[0]=='t')app->tuning=uint8_t(mask);
-    else{app->perfMask=uint8_t(mask);app->tuning=0;}
+    if(cmd[0]=='f')app->pipeline(uint8_t(mask));
+    else{
+      app->pipeline(0);
+      if(cmd[0]=='t')app->tuning=uint8_t(mask);
+      else{app->perfMask=uint8_t(mask);app->tuning=0;}
+    }
   } else if(n==7&&!strncmp(cmd,"flora ",6)&&arg>=0&&arg<=3){
     if(app->held||last.down||count){Serial.println("ERR finish interaction");return;}
     atlas::releaseFittings();history.release();
@@ -801,12 +875,7 @@ void loop() {
     lastUs=now;
     // A dispatch already in progress must reach a complete frame before
     // its age is recorded. Only unmeasured idle refreshes may yield.
-    present(!measure);
-    if (measure) {
-      uint32_t bin=(micros()-start)/2000;
-      ++inputAge[bin>255?255:bin];
-      ++batches;
-    }
+    present(!measure,nullptr,measure,start);
     if(!visit.player)journal.service(app->world);
   }
   delay(1);

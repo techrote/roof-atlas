@@ -104,6 +104,13 @@ struct App {
   // 64 spillway on the worker, 128 clip long strokes to the strip.
   static constexpr uint8_t TuneDefault=239;
   uint8_t tuning=TuneDefault;
+  // Session-only: overlap final Weave transfer, direct light, packed
+  // lighting blocks, optional split Weave transfer.
+  static constexpr uint8_t PipelineDefault=7;
+  bool lightTuned=(PipelineDefault&2)!=0,blockTuned=(PipelineDefault&4)!=0;
+  bool overlapLCD=(PipelineDefault&1)!=0,splitLCD=(PipelineDefault&8)!=0;
+  void pipeline(uint8_t v){overlapLCD=(v&1)!=0;lightTuned=(v&2)!=0;blockTuned=(v&4)!=0;splitLCD=(v&8)!=0;}
+  unsigned pipeline()const{return overlapLCD+2*lightTuned+4*blockTuned+8*splitLCD;}
   uint8_t flora=3; // Full, Broad, Sprig, Thicket
 #if !defined(ARDUINO)
   // Host-only diagnostics: count winners before lighting and HUD. Threads

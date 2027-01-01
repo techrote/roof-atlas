@@ -1137,25 +1137,42 @@
   int ATLAS_HOT nativeRun(uint16_t* dst,const uint16_t* depth,int remaining,
                          const GardenRow& row,int column)const{
     const LampColumn* off=lampColumns+(unsigned(column)>>1);
-    const auto* c=gardenLamps();
-    const int q=*depth;
-    const float t=distances.values[q],y=eye.y+t*row.ray.y;
-    if(!a.fastLamp||y<c->floor)return lampRun<true>(dst,depth,remaining,row,0,off);
-    const float h=y-c->deck,dz=c->angle*h,loss=c->eight*std::abs(y-c->pool);
-    const float reach=sprayReach(c,y,loss);
-    const int fog=cap(int(t)-7,0,20);
-#if defined(__GNUC__)
-    dst=static_cast<uint16_t*>(__builtin_assume_aligned(dst,4));
+    return lampRun<true>(dst,depth,remaining,row,0,off);
+  }
+  // One Native scanline. Share the height, fog and spray reach between
+  // anchors at equal depth, even for runs of two. Avoid the extra
+  // projection call for each break in the depth stream.
+#if defined(ARDUINO)
+  __attribute__((noinline))
 #endif
-    int i=0;
-    do{
-      const auto p=*off++;
-      const float x=eye.x+t*(row.ray.x+p.dx),z=eye.z+t*(row.ray.z-p.dz);
-      const unsigned ink=deckLight(c,x,z,h,z-dz,fog,loss,reach);
-      std::memcpy(dst+i,&ink,4);
-      i+=2;
-    }while(i<remaining&&depth[i]==q);
-    return i;
+  void ATLAS_HOT anchorStream(uint16_t* ink,const uint16_t* depth,
+                              const GardenRow& row)const{
+    const auto* c=gardenLamps();
+    const auto* columns=lampColumns;
+    for(unsigned i=0;i<Span/2;){
+      const unsigned q=depth[2*i];
+      if(q-1>=4095){
+        const unsigned v=q?nativeCone(row,i,q):(32u<<16);
+        std::memcpy(ink+2*i,&v,4);
+        ++i;
+        continue;
+      }
+      const float t=distances.values[q],y=eye.y+t*row.ray.y;
+      const float h=y-c->deck,dz=c->angle*h,loss=c->eight*std::abs(y-c->pool);
+      const float reach=sprayReach(c,y,loss);
+      const int fog=cap(int(t)-7,0,20);
+      do{
+        const auto p=columns[i];
+        const float x=eye.x+t*(row.ray.x+p.dx),z=eye.z+t*(row.ray.z-p.dz);
+        const unsigned v=y<c->floor?autoLight(x,y,z,t):deckLight(c,x,z,h,z-dz,fog,loss,reach);
+        auto* dst=ink+2*i;
+#if defined(__GNUC__)
+        dst=static_cast<uint16_t*>(__builtin_assume_aligned(dst,4));
+#endif
+        std::memcpy(dst,&v,4);
+        ++i;
+      }while(i<Span/2&&depth[2*i]==q);
+    }
   }
   // Light two RGB565 pixels with a shared 2x2 anchor in two multiplies.
   // Red and blue of pixel 0 share a word with green of pixel 1. The
@@ -1270,6 +1287,7 @@
       }
       return;
     }
+    if(a.fastLamp)return anchorStream(ink,depth,row);
     for(int x=0;x<pitch;){
       const unsigned q=depth[x];
       if(q-1<4095&&x+4<pitch&&depth[x+2]==q&&depth[x+4]==q){
@@ -1294,8 +1312,11 @@
                                   const uint16_t* ink,uint16_t* edges){
     return fillBlocks<false>(color,depth,ink,edges);
   }
-  enum EdgeFlag : unsigned { TopRight=256, BottomLeft=512, BottomRight=1024 };
-  template<bool flags>
+  // Shade the continuous pixels now. Queue only individual rays crossing
+  // a depth discontinuity. With fastLamp, factors start at scratch+Span
+  // and the queue at scratch. At most 3n entries after n blocks, while
+  // the next unread factor starts at Span+2n. These cannot overlap.
+  template<bool queue>
   static ATLAS_INLINE int fillBlocks(uint16_t* color,const uint16_t* depth,
                                      const uint16_t* ink,uint16_t* edges){
     constexpr int pitch=Span;
@@ -1309,27 +1330,29 @@
       const unsigned top=depth[x+1]-low;
       const unsigned left=depth[x+pitch]-low,right=depth[x+pitch+1]-low;
       const unsigned range=tolerance*2;
-      if(std::max(top,std::max(left,right))>range){
-        if constexpr(flags){
-          // Each signed difference fits in 17 bits. Bit 31 signals
-          // falling below low, or exceeding low + range, respectively.
-          auto outside=[range](unsigned d){return (d|(range-d))>>31;};
-          edges[used++]=uint16_t(unsigned(x/2)|outside(top)*TopRight|
-                                     outside(left)*BottomLeft|outside(right)*BottomRight);
-        }else edges[used++]=uint16_t(x);
-        continue;
-      }
       unsigned v;
       std::memcpy(&v,ink+x,4);
       const unsigned gain=v>>16,tint=uint16_t(v)*0x10001u;
+      if(std::max(top,std::max(left,right))>range){
+        if constexpr(queue){
+          if(top>range){
+            color[x]=litGardenPixel(color[x],v);
+            edges[used++]=x+1;
+          }else lightPair(color+x,gain,tint);
+          if(std::max(left,right)>range){
+            if(left>range)edges[used++]=x+pitch;
+            else color[x+pitch]=litGardenPixel(color[x+pitch],v);
+            if(right>range)edges[used++]=x+pitch+1;
+            else color[x+pitch+1]=litGardenPixel(color[x+pitch+1],v);
+          }else lightPair(color+x+pitch,gain,tint);
+        }else edges[used++]=uint16_t(x);
+        continue;
+      }
       lightPair(color+x,gain,tint);
       lightPair(color+x+pitch,gain,tint);
     }
     return used;
   }
-  // Each 16-bit descriptor names one even column and its three
-  // discontinuities. Derive the flags while the deltas are still live.
-  // In particular a step on the lower edge keeps the top pair packed.
 #if defined(ARDUINO)
   __attribute__((noinline))
 #endif
@@ -1340,28 +1363,26 @@
 #if defined(ARDUINO)
   __attribute__((noinline))
 #endif
-  void ATLAS_HOT finishEdges(uint16_t* color,const uint16_t* depth,const uint16_t* ink,
-                              int count,const GardenRow* rays)const{
-    const auto* const edges=ink+Span;
-    static_assert(Span/2<=256);
+  void ATLAS_HOT finishEdges(uint16_t* color,const uint16_t* depth,const uint16_t* edges,
+                             int count,const GardenRow* rays)const{
+    const auto* c=gardenLamps();
     for(int i=0;i<count;i++){
-      const unsigned key=edges[i];
-      const int idx=key&255,x=idx*2;
-      auto* dst=color+x;
-      auto* factors=ink+x;
-#if defined(__GNUC__)
-      factors=static_cast<const uint16_t*>(__builtin_assume_aligned(factors,4));
-#endif
-      unsigned v;
-      std::memcpy(&v,factors,4);
-      if(key&TopRight){
-        dst[0]=litGardenPixel(dst[0],v);
-        dst[1]=litGardenPixel(dst[1],nativeCone(rays[0],idx+Span/2,depth[x+1]));
-      }else lightPair(dst,v>>16,uint16_t(v)*0x10001u);
-      if(key&(BottomLeft|BottomRight)){
-        dst[Span]=litGardenPixel(dst[Span],(key&BottomLeft)?nativeCone(rays[1],idx,depth[x+Span]):v);
-        dst[Span+1]=litGardenPixel(dst[Span+1],(key&BottomRight)?nativeCone(rays[1],idx+Span/2,depth[x+Span+1]):v);
-      }else lightPair(dst+Span,v>>16,uint16_t(v)*0x10001u);
+      const int k=edges[i],r=k>=Span,x=r?k-Span:k;
+      const int col=(x>>1)+(x&1)*(Span/2);
+      const int q=depth[k];
+      if(!q||q==65535)continue;
+      if(q>=4096){
+        color[k]=litGardenPixel(color[k],nativeCone(rays[r],col,q));
+        continue;
+      }
+      const auto d=rays[r].ray;
+      const auto p=lampColumns[col];
+      const float t=distances.values[q];
+      const float X=eye.x+t*(d.x+p.dx),Y=eye.y+t*d.y,Z=eye.z+t*(d.z-p.dz);
+      const float h=Y-c->deck,loss=c->eight*std::abs(Y-c->pool);
+      const auto v=Y<c->floor?autoLight(X,Y,Z,t):
+        deckLight(c,X,Z,h,Z-c->angle*h,cap(int(t)-7,0,20),loss,sprayReach(c,Y,loss));
+      color[k]=litGardenPixel(color[k],v);
     }
   }
 #if defined(ARDUINO)
@@ -1372,8 +1393,9 @@
     // Two rows per producer keep the factors and edge indices
     // disjoint from the stroke lists in the upper half of this buffer.
     static_assert(offsetof(Memory,out)%4==0&&sizeof(Memory::out)>=8*Span*sizeof(uint16_t));
-    auto* ink=m.out+(helper?2*Span:0);
-    auto* edges=ink+Span;
+    auto* scratch=m.out+(helper?2*Span:0);
+    auto* ink=scratch+(a.fastLamp?Span:0);
+    auto* edges=scratch+(a.fastLamp?0:Span);
     const float inv=1.f/f;
     constexpr int pitch=Span;
     auto ray=[&](int y){
@@ -1390,7 +1412,7 @@
       nativeAnchors(ink,depth,row);
       if(a.fastLamp){
         const int n=nativeChanges(color,depth,ink,edges);
-        if(n)finishEdges(color,depth,ink,n,rays);
+        if(n)finishEdges(color,depth,edges,n,rays);
         continue;
       }
       const int n=nativeFill(color,depth,ink,edges);

@@ -570,18 +570,23 @@ inline void rail(Trim& d,float x,float h,float z,int n,bool along){
 }
 }
 
-// A contiguous suffix so split producers can still append in painter order.
-inline void growDeck(Trim& d,Trim plants,int fx,float beat,bool spillwayDone=false) {
+// Keep the spillway, tassels and glazed gallery on one producer. These
+// are a contiguous prefix, so the split does not change any draw ties.
+inline void growApron(Trim& d,Trim& plants,int fx,float beat) {
   using namespace glasshouse;
   if(d.near({15,8,16},26)){
-    if(!spillwayDone)breach::spillway(d,fx&2,beat,plants.extended?&plants:nullptr);
+    breach::spillway(d,fx&2,beat,plants.extended?&plants:nullptr);
     if(d.near({7,7,13},plants.extended?23.f:13.f)){
       tassels(plants,{5.03f,8,13},.96f,7,true);
       tassels(plants,{7.31f,8,13},.77f,4,true);
     }
   }
-  plants.extended=false;
   if(d.visible({25,10,26},13,14))gallery(d);
+}
+inline void growDeck(Trim& d,Trim plants,int fx,float beat,bool apronDone=false) {
+  using namespace glasshouse;
+  if(!apronDone)growApron(d,plants,fx,beat);
+  plants.extended=false;
   if(d.visible({13,14,35},9,14))orchard(plants);
   nursery(plants);
   rail(d,8.9f,9,13,6,true);rail(d,11.9f,9,25,8,true);
@@ -610,10 +615,8 @@ inline void growDetail(Trim& d,int fx,float beat,bool stableGrowth=false,bool ex
     breach::loom(plants.extended?plants:d,fx&1);
     breach::drain(d,fx&2,beat,plants.extended);
     breach::curtain(d);
-    // The spillway is the first deck batch. A split producer can append
-    // it to the courtyard prefix without changing a single draw tie.
-    if(deferDeck&&earlyWater)breach::spillway(d,fx&2,beat,plants.extended?&plants:nullptr);
   }
   if(!deferDeck)growDeck(d,plants,fx,beat);
+  else if(earlyWater)growApron(d,plants,fx,beat);
 }
 }

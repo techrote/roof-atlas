@@ -268,6 +268,12 @@ uint16_t add(uint16_t a,uint16_t b){
   return uint16_t(std::min(31,(a>>11)+(b>>11))*2048+
     std::min(63,((a>>5)&63)+((b>>5)&63))*32+std::min(31,(a&31)+(b&31)));
 }
+// Carry into bit 5, 11 or 16 means at least one RGB565 component
+// saturated. Most line and bloom samples can use the plain sum.
+ATLAS_INLINE uint16_t addGlow(uint16_t a,uint16_t b){
+  const unsigned sum=unsigned(a)+b;
+  return ((sum^a^b)&0x10820u)?add(a,b):uint16_t(sum);
+}
 struct Color {int r,g,b;};
 constexpr Color inks[]={{50,245,222},{255,148,52},{255,65,168},{136,89,255},
  {161,228,255},{145,255,72},{255,62,38},{255,217,117}};
@@ -605,7 +611,7 @@ struct Renderer {
     int i=(y-first)*width+x;
     // A one-pixel depth bias keeps lines on their supporting faces.
     if(int(stripDepth[i])>q+q/35+4)return;
-    stripColor[i]=add(stripColor[i],color);
+    stripColor[i]=addGlow(stripColor[i],color);
     if(power>0){
       stripGlow[i]=std::max(stripGlow[i],uint8_t(power));
 #if defined(ATLAS_HANDHELD)
@@ -1805,6 +1811,7 @@ struct Renderer {
           // vertically. Keep the original eight taps and odd-sum floor.
           static_assert(Span==320&&NativeRows==16);
           const auto* row=m.glowPairs[y];
+          auto* const dst=m.color+y*Span;
           for(int j=0;j<5;++j){
             const uint32_t mid=row[j];
             uint32_t mask=mid|(mid<<1)|(mid>>1);
@@ -1828,7 +1835,7 @@ struct Renderer {
               for(int x=start;x<start+2;++x){
                 int k=p[x-1]+p[x+1]+above[x]+below[x];
                 k+=(p[x-2]+p[x+2]+high[x]+low[x])/2;
-                if(k>=32)m.color[y*Span+x]=add(m.color[y*Span+x],fringe[k>>5]);
+                if(k>=32)dst[x]=addGlow(dst[x],fringe[k>>5]);
               }
             }
           }
@@ -1841,7 +1848,7 @@ struct Renderer {
             const int i=y*width+x;
             int k=p[x-1]+p[x+1]+above[x]+below[x];
             k+=(p[x-2]+p[x+2]+high[x]+low[x])/2;
-            if(k>=32)m.color[i]=add(m.color[i],fringe[k>>5]);
+            if(k>=32)m.color[i]=addGlow(m.color[i],fringe[k>>5]);
           }
         }
       }
@@ -1852,7 +1859,7 @@ struct Renderer {
       int i=(y-first)*width+x;
       int k=m.glow[i-1]+m.glow[i+1]+(y>first?m.glow[i-width]:0)+(y+1<end?m.glow[i+width]:0);
       k+=(m.glow[i-2]+m.glow[i+2]+(y>first+1?m.glow[i-width*2]:0)+(y+2<end?m.glow[i+width*2]:0))/2;
-      if(k>=32)m.color[i]=add(m.color[i],fringe[k>>5]);
+      if(k>=32)m.color[i]=addGlow(m.color[i],fringe[k>>5]);
     }
   }
   #include "fittings.inc"

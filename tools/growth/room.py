@@ -10,11 +10,14 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[2]
 plants = "--plants" in sys.argv
-thicket = "--thicket" in sys.argv
+dispatch = "--dispatch" in sys.argv
+thicket = "--thicket" in sys.argv or dispatch
 if thicket and plants:
     raise SystemExit("Choose either --plants or --thicket")
-board = "COM15" if thicket else "COM19"
+board = "COM14" if dispatch else "COM15" if thicket else "COM19"
 filename = "thicket-timings.json" if thicket else "foliage-timings.json" if plants else "scaling-timings.json"
+if dispatch:
+    filename = "dispatch-com14.json"
 data = json.loads((ROOT / "docs/salt-choir" / filename).read_text())
 exe = Path(sys.argv[1]).resolve()
 out = exe.parent
@@ -33,6 +36,12 @@ else:
     methods = {name: (name, None) for name in
                ("half", "edge", "weave", "stagger", "temporal", "contour", "current", "ripple", "native")}
     routes = (5, 6, 0)
+# The Thicket capture emits the historical Sprig control too. Keep
+# checking all four cameras, but show only timed methods in this viewer.
+captured = set(methods)
+if dispatch:
+    methods = {key: pair for key, pair in methods.items() if pair[1] == 3}
+budgets = {name: [] for name in methods}
 geometry = {name: [] for name in methods}
 frames = {name: [] for name in methods}
 timing = {name: [] for name in methods}
@@ -46,14 +55,14 @@ for route in routes:
     subprocess.run(command, cwd=folder, check=True)
     with (folder / "poses.csv").open() as stream:
         poses = list(csv.DictReader(stream))
-    assert len(poses) == 24 * len(methods)
+    assert len(poses) == 24 * len(captured)
     if thicket:
         assert all(int(r["replay"]) == 0 for r in poses)
     for i in range(1, 25):
         group = [r for r in poses if int(r["frame"]) == i]
-        assert {r["method"] for r in group} == set(methods)
+        assert {r["method"] for r in group} == captured
         assert len({(r["x"], r["feet"], r["z"], r["yaw"], r["pitch"], r["tick"]) for r in group}) == 1
-        if thicket:
+        if thicket and not dispatch:
             for row in group:
                 coverage = 100 * int(row["hits"]) / int(row["samples"])
                 geometry[row["method"]].append(
@@ -62,7 +71,18 @@ for route in routes:
         if route:
             run, = [r for r in data["runs"][board] if r["route"] == route and
                     r["method"] == method and r["dma_pixels"] == 23040
-                    and (preset is None or r["flora"] == preset)]
+                    and (preset is None or r["flora"] == preset)
+                    and (not dispatch or r["tuning"] == data["default"])]
+            if dispatch:
+                control, = [r for r in data["runs"][board] if r["route"] == route and
+                            r["method"] == method and r["dma_pixels"] == run["dma_pixels"]
+                            and r["flora"] == preset and r["tuning"] == 0]
+                assert control["end"] == run["end"] and control["tiers"] == run["tiers"]
+                budgets[name].extend(zip(control["render_us"], run["render_us"]))
+                before, after = sum(control["render_us"]), sum(run["render_us"])
+                label = (f"Sequence  {24e6/before:.2f} \u2192 {24e6/after:.2f} FPS   \u00b7   "
+                         f"{(before/after-1)*100:+.1f}%   \u00b7   slowest frame {max(run['render_us'])/1000:.1f} ms")
+                geometry[name].extend([label] * 24)
             times = run["render_us"]
             assert not run["fallbacks"] and len(times) == 24
         raw = (folder / (name + ".rgb565")).read_bytes()
@@ -89,6 +109,10 @@ assert template.count("__FRAMES__") == 1
 payload = dict(source=data["source"][:7], frames=frames, timing=timing, board=board)
 if thicket:
     payload["geometry"] = geometry
+if dispatch:
+    payload["budgets"] = budgets
+    payload["baseline"] = 0
+    payload["default"] = data["default"]
 html = template.replace("__FRAMES__", json.dumps(payload, separators=(",", ":")))
-viewer = "Thicket.html" if thicket else "Grow-Ladder.html" if plants else "Sampling-Room.html"
+viewer = "Thicket-COM14.html" if dispatch else "Thicket.html" if thicket else "Grow-Ladder.html" if plants else "Sampling-Room.html"
 (out / viewer).write_text(html, encoding="utf-8", newline="\n")

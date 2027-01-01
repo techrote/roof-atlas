@@ -1,4 +1,5 @@
 """Local links and native-image integrity. No network requests."""
+from zipfile import ZipFile
 import hashlib
 import json
 from pathlib import Path
@@ -85,3 +86,48 @@ for shot in clip['shots']:
     frame+=shot['frames']
 assert frame==clip['frames']==339
 print(f"{len(study)} west crossing views, matched controls and {frame} replay frames verified")
+
+# Published Thicket panel proofs are deliberately separate from timings.
+# Recheck the packaged chart against the receipts without rerunning a board.
+report=json.loads((ship/'dispatch-com14.json').read_bytes())
+rev=report['source']
+drop=root/'evaluation'/rev[:7]
+names=set()
+for line in (drop/'SHA256SUMS.txt').read_text().splitlines():
+    digest,name=line.split()
+    assert name not in names and Path(name).name==name
+    names.add(name)
+    assert hashlib.sha256((drop/name).read_bytes()).hexdigest()==digest
+    assert (drop/(name+'.sha256')).read_text().strip()==line
+assert names=={p.name for p in drop.glob('*.zip')} and len(names)==4
+for mode in ('stone','neon','hybrid'):
+    with ZipFile(drop/f'roof-atlas-cyd-010-dev-{mode}.zip') as kit:
+        app=kit.read(f'roof-atlas-{mode}-APP.bin')
+        assert rev.encode() in app and rev.encode()+b'-dirty' not in app
+with ZipFile(drop/f'Thicket-COM14-{rev[:7]}.zip') as kit:
+    html=kit.read('Thicket-COM14.html').decode()
+    chart=json.loads(html.split('id="data">',1)[1].split('</script>',1)[0])
+assert chart['source']==rev[:7] and chart['default']==report['default'] and chart['baseline']==0
+timed=report['runs']['COM14']
+assert all('panel_fnv32' not in r and len(r['render_us'])==24 for r in timed)
+for method in ('native','weave'):
+    series=[]
+    for route in (5,6,7):
+        def select(records):
+            return [r for r in records if r['method']==method and r['route']==route]
+        pair=[]
+        for mask in (0,report['default']):
+            run,=[r for r in select(timed) if r['tuning']==mask and r['dma_pixels']==23040]
+            pair.append(run['render_us'])
+        series.extend(map(list,zip(*pair)))
+        if route==7:
+            continue
+        proofs=select(report['checks'])
+        expected={(0,23040),(report['default'],23040)}
+        if route==5:
+            expected.add((report['default'],2560))
+        assert {(p['tuning'],p['dma_pixels']) for p in proofs}==expected
+        assert len(proofs)==len(expected) and len(proofs[0]['panel_fnv32'])==24
+        assert all(p['panel_fnv32']==proofs[0]['panel_fnv32'] for p in proofs)
+    assert chart['budgets']['thicket'+method]==series
+print('COM14 panel signatures, timing charts and four archive checksums verified')

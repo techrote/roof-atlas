@@ -1,5 +1,11 @@
 # Salt Choir development builds
 
+## Thicket · experimental CYD 54b9870
+
+[**Hybrid**](54b9870/roof-atlas-cyd-010-dev-hybrid.zip) · [Stone](54b9870/roof-atlas-cyd-010-dev-stone.zip) · [Neon](54b9870/roof-atlas-cyd-010-dev-neon.zip) · [Checksums](54b9870/SHA256SUMS.txt) · [Source](https://github.com/techrote/roof-atlas/tree/54b98701d97e6d0d9cb7c93adbb3e46cecffbbb3) · [Install and recover](../docs/CYD-010.md)
+
+[**Frame viewer**](54b9870/Thicket-COM14-54b9870.zip) · [COM14 measurements](../docs/salt-choir/dispatch.md). Extract and open **Thicket-COM14.html**. Select a bar to inspect that frame at Native and Half. Fixed Half with Weave averaged 15.01 FPS through the garden and 15.10 under the canopy. Some frames still took longer than 66.67 ms. Only the Hybrid application ran on the board. Both DMA paths matched. Stone, Neon and full images received package checks only. Full writes erase saves.
+
 ## Thicket performance · experimental CYD 936d3df
 
 [**Hybrid**](936d3df/roof-atlas-cyd-010-dev-hybrid.zip) · [Stone](936d3df/roof-atlas-cyd-010-dev-stone.zip) · [Neon](936d3df/roof-atlas-cyd-010-dev-neon.zip) · [Checksums](936d3df/SHA256SUMS.txt) · [Source](https://github.com/techrote/roof-atlas/tree/936d3dfcf001fda3d1df0d60ec4bcb3aa0d8f583) · [COM14 results](../docs/salt-choir/thicket-com14.md) · [Install and recover](../docs/CYD-010.md)

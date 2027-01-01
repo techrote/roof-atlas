@@ -874,10 +874,8 @@
   unsigned ATLAS_HOT gardenCone(const GardenRow& row,int quarter,int q)const{
     return gardenRay<true>(row.ray,(quarter*.25f)*row.inv,q);
   }
-  // Native has one lattice for both producers. The first 160 entries
-  // serve the even anchors. The second half serves displaced edges.
-  // Publish both halves before starting the helper, so neither core
-  // changes this table while another is reading it.
+  // Interleave odd and even ray offsets in screen order. Both rows of
+  // the edge pass can then walk their lists with no row or parity decode.
   struct LampColumn {float dx,dz;};
   struct LampTable {LampColumn columns[Span];float sine,cosine;bool edges;};
   static_assert(sizeof(LampTable)<=2576);
@@ -890,7 +888,7 @@
       const float inv=1.f/f;
       for(int i=0;i<Span;i+=a.fastLamp?1:2){
         const float off=(i+.5f-cx)*inv;
-        state.columns[(i>>1)+(i&1)*(Span/2)]={ch*off,sh*off};
+        state.columns[i]={ch*off,sh*off};
       }
       state.sine=sh;state.cosine=ch;state.edges=a.fastLamp;
     }
@@ -1000,8 +998,7 @@
 #endif
   unsigned ATLAS_HOT nativeCone(const GardenRow& row,int column,int q)const{
     if(unsigned(q-1)>=4095){
-      const int x=column>=Span/2?2*column-Span+1:2*column;
-      return gardenCone(row,2-2*Span+4*x,q);
+      return gardenCone(row,2-2*Span+4*column,q);
     }
     const float t=distances.values[q];
     const auto off=lampColumns[column];
@@ -1079,7 +1076,7 @@
     do{
       float x,z;
       if constexpr(columns){
-        const auto p=*offset++;
+        const auto p=*offset;offset+=2;
         x=eye.x+t*(row.ray.x+p.dx);z=eye.z+t*(row.ray.z-p.dz);
       }else{
 #if defined(__XTENSA__)
@@ -1133,10 +1130,10 @@
 #endif
   int ATLAS_HOT nativeRun(uint16_t* dst,const uint16_t* depth,int remaining,
                          const GardenRow& row,int column)const{
-    const LampColumn* off=lampColumns+(unsigned(column)>>1);
+    const LampColumn* off=lampColumns+column;
     return lampRun<true>(dst,depth,remaining,row,0,off);
   }
-  // One Native scanline. Share the height, fog and spray reach between
+  // One Native scanline. Share height and fog values between
   // anchors at equal depth, even for runs of two. Avoid the extra
   // projection call for each break in the depth stream.
 #if defined(ARDUINO)
@@ -1170,7 +1167,7 @@
         h=y-c->deck;dz=c->angle*h;
         fog=cap(int(t)-7,0,20);
       }
-      const auto p=columns[i];
+      const auto p=columns[2*i];
       const float x=eye.x+t*(row.ray.x+p.dx),z=eye.z+t*(row.ray.z-p.dz);
       const unsigned v=y<c->floor?autoLight(x,y,z,t):deckLight(c,x,z,h,z-dz,fog,y);
       std::memcpy(ink+2*i,&v,4);
@@ -1281,10 +1278,10 @@
       const float rise=-Scale*row.ray.y;
       for(int x=0;x<pitch;x+=2){
         const int q=depth[x];
-        const float direction=row.ray.z-lampColumns[x/2].dz;
+        const float direction=row.ray.z-lampColumns[x].dz;
         unsigned v=13u<<16;
         if(unsigned(q-1251)>=65535-1251||q*floor<rise||q*deck>-Scale*direction)
-          v=nativeCone(row,x/2,q);
+          v=nativeCone(row,x,q);
         std::memcpy(ink+x,&v,4);
       }
       return;
@@ -1295,7 +1292,7 @@
       if(q-1<4095&&x+4<pitch&&depth[x+2]==q&&depth[x+4]==q){
         x+=nativeRun(ink+x,depth+x,pitch-x,row,x);
       }else{
-        const unsigned v=q?nativeCone(row,x/2,q):(32u<<16);
+        const unsigned v=q?nativeCone(row,x,q):(32u<<16);
         auto* dst=ink+x;
 #if defined(__GNUC__)
         dst=static_cast<uint16_t*>(__builtin_assume_aligned(dst,4));
@@ -1314,10 +1311,10 @@
                                   const uint16_t* ink,uint16_t* edges){
     return fillBlocks<false>(color,depth,ink,edges);
   }
-  // Shade the continuous pixels now. Queue only individual rays crossing
-  // a depth discontinuity. With fastLamp, factors start at scratch+Span
-  // and the queue at scratch. At most 3n entries after n blocks, while
-  // the next unread factor starts at Span+2n. These cannot overlap.
+  // A 2x2 block can enqueue its top right and either bottom pixel.
+  // Top columns start at scratch, bottom at scratch+Span/2. After n
+  // blocks they occupy at most n and 2n words. The next unread factor
+  // starts at scratch+Span+2n, safely beyond both queues.
   template<bool queue>
   static ATLAS_INLINE int fillBlocks(uint16_t* color,const uint16_t* depth,
                                      const uint16_t* ink,uint16_t* edges){
@@ -1326,6 +1323,7 @@
     ink=static_cast<const uint16_t*>(__builtin_assume_aligned(ink,4));
 #endif
     auto* edge=edges;
+    auto* lower=edges+Span/2;
     for(unsigned x=0;x<pitch;x+=2){
       const unsigned q=depth[x],tolerance=(q*43691u)>>21;
       const unsigned low=q-tolerance;
@@ -1342,9 +1340,9 @@
             *edge++=x+1;
           }else lightPair(color+x,gain,tint);
           if(std::max(left,right)>range){
-            if(left>range)*edge++=x+pitch;
+            if(left>range)*lower++=x;
             else color[x+pitch]=litGardenPixel(color[x+pitch],v);
-            if(right>range)*edge++=x+pitch+1;
+            if(right>range)*lower++=x+1;
             else color[x+pitch+1]=litGardenPixel(color[x+pitch+1],v);
           }else lightPair(color+x+pitch,gain,tint);
         }else *edge++=uint16_t(x);
@@ -1353,6 +1351,7 @@
       lightPair(color+x,gain,tint);
       lightPair(color+x+pitch,gain,tint);
     }
+    if constexpr(queue)return int(edge-edges)|(int(lower-(edges+Span/2))<<16);
     return int(edge-edges);
   }
 #if defined(ARDUINO)
@@ -1366,15 +1365,14 @@
   __attribute__((noinline))
 #endif
   void ATLAS_HOT finishEdges(uint16_t* color,const uint16_t* depth,const uint16_t* edges,
-                             int count,const GardenRow* rays)const{
+                             int count,const GardenRow& row)const{
     const auto* c=gardenLamps();
     for(int i=0;i<count;i++){
-      const int k=edges[i],r=k>=Span,x=r?k-Span:k;
-      const int col=(x>>1)+(x&1)*(Span/2);
+      const int k=edges[i];
       const int q=depth[k];
       if(!q||q==65535)continue;
-      const auto d=rays[r].ray;
-      const auto p=lampColumns[col];
+      const auto d=row.ray;
+      const auto p=lampColumns[k];
       const float t=q<4096?distances.values[q]:quotient(Scale,float(q));
       const float X=eye.x+t*(d.x+p.dx),Y=eye.y+t*d.y,Z=eye.z+t*(d.z-p.dz);
       const float h=Y-c->deck;
@@ -1410,7 +1408,8 @@
       nativeAnchors(ink,depth,row);
       if(a.fastLamp){
         const int n=nativeChanges(color,depth,ink,edges);
-        if(n)finishEdges(color,depth,edges,n,rays);
+        if(n&65535)finishEdges(color,depth,edges,n&65535,row);
+        if(n>>16)finishEdges(color+Span,depth+Span,edges+Span/2,n>>16,next);
         continue;
       }
       const int n=nativeFill(color,depth,ink,edges);

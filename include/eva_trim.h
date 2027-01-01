@@ -2,20 +2,52 @@
 #include "ship.h"
 
 namespace atlas {
+// The constellation has a fixed shell and order. Retain the original
+// ordinal for colour, intensity and pen width after rejecting points.
+template<class Put> constexpr void starShell(Put put){
+  unsigned seed=5347529;
+  auto axis=[&](){seed=seed*1664525u+1013904223u;return float(int(seed>>16)-32768)/32768;};
+  for(int i=0;i<2350;i++){
+    const float x=axis(),y=axis(),z=axis(),r=x*x+y*y+z*z;
+    if(r<.2f||r>1|| (z>0&&x*x+(y-.34f*z)*(y-.34f*z)<.157f*z*z))continue;
+    const float k=71.f/std::sqrt(r);
+    put(Vec{x*k,y*k,z*k},i);
+  }
+}
+#if defined(ATLAS_HANDHELD)
+struct StarShell {
+  Vec offset[1085]{};
+  uint16_t ordinal[1085]{};
+  int count=0;
+  constexpr StarShell(){
+    starShell([&](Vec v,int i){offset[count]=v;ordinal[count++]=uint16_t(i);});
+  }
+};
+// The ESP32 compiler folds sqrtf at build time. Keep the exact same
+// sqrt and division when testing with a non-constexpr host math library.
+#if defined(ARDUINO)
+inline constexpr StarShell stars{};
+static_assert(stars.count==1085);
+#else
+inline const StarShell stars{};
+#endif
+#endif
+
 // Only the star field follows the eye. The mast, torn solar vanes, bridge
 // mullions and the empty tether have parallax and use the hull depth test.
 inline void exteriorDetail(Trim& d){
   const auto& w=d.w;
   if(d.emit){
-    unsigned seed=5347529;
-    auto axis=[&](){seed=seed*1664525u+1013904223u;return float(int(seed>>16)-32768)/32768;};
-    for(int i=0;i<2350;i++){
-      const float x=axis(),y=axis(),z=axis(),r=x*x+y*y+z*z;
-      if(r<.2f||r>1|| (z>0&&x*x+(y-.34f*z)*(y-.34f*z)<.157f*z*z))continue;
-      const float k=71.f/std::sqrt(r);
-      Vec p{w.x+x*k,w.feet+1.43f+y*k,w.z+z*k};
+    auto star=[&](Vec v,int i){
+      Vec p{w.x+v.x,w.feet+1.43f+v.y,w.z+v.z};
+      if(d.inView&&!d.inView(d.context,p,0))return;
       d.line(p,p,i%11?Ice:Gold,4+i%12,i%23?1:2);
-    }
+    };
+#if defined(ATLAS_HANDHELD)
+    for(int i=0;i<stars.count;i++)star(stars.offset[i],stars.ordinal[i]);
+#else
+    starShell(star);
+#endif
   }
   constexpr unsigned alloy=0x6c7474,iron=0x261f1d,glass=0x10212c;
   auto face=[&](float x,float y,float X,float Y,float z,unsigned c){
@@ -78,9 +110,19 @@ inline void exteriorDetail(Trim& d){
     }
     // Two feed horns, dish ribs and a broken tension line.
     const float hub=13.5f+s*7;
+    // Preserve the final sample at 2 pi, including its rounding error.
+    struct Rim {
+      float x[17],y[17];
+      Rim(){
+        for(int k=0;k<=16;k++){
+          float t=k*.39269908f;
+          x[k]=std::cos(t);y[k]=std::sin(t);
+        }
+      }
+    };
+    static const Rim dish;
     auto rim=[&](int k,float r){
-      float t=k*.39269908f;
-      return Vec{hub+std::cos(t)*r,16+std::sin(t)*r,40+.33f*r*r};
+      return Vec{hub+dish.x[k]*r,16+dish.y[k]*r,40+.33f*r*r};
     };
     for(int j=0;j<16;j++){
       if(s<0&&j>=2&&j<=5)continue;

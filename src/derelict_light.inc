@@ -28,15 +28,12 @@
   // Only empty depth samples can see the night sky. Process the existing
   // Auto pairs in left-to-right order, even at black extinction. Skipping
   // a single anchor there could move the following pair by one pixel.
-#if defined(ATLAS_HANDHELD) && defined(ARDUINO)
-  __attribute__((noinline))
-#endif
-  void ATLAS_HOT derelictLight(){
+  template<bool eva> ATLAS_INLINE void watchRows(){
     int lo=first;
 #if defined(ATLAS_HANDHELD)
     if(fast)lo=firstNew;
 #endif
-    const bool eva=w.wing==6,on=w.shipActive();
+    const bool on=w.shipActive();
     const int fx=a.fx;
     const float inv=1/f;
     const int phase=(a.artTime/6)%64;
@@ -47,6 +44,13 @@
       const int base=(y-first)*width;
       const auto* depth=m.depth+base;
       auto* color=m.color+base;
+      if(!fx){
+        for(int x=0;x<width;++x)if(!depth[x]){
+          const float dx=(x+.5f-cx)*inv;
+          color[x]=eva?watchSky(sx+ch*dx,up,sz-sh*dx):0;
+        }
+        continue;
+      }
       // Horizontal decks and front-facing panels share depth, hence
       // height, extinction and torch falloff. Directions remain per ray.
       int last=0;
@@ -58,8 +62,7 @@
           color[x++]=eva?watchSky(sx+ch*dx,up,sz-sh*dx):0;
           continue;
         }
-        if(!fx){++x;continue;}
-        const bool pair=fx==1&&x+1<width&&std::abs(q-int(depth[x+1]))<q/24;
+        const bool pair=fx==1&&x+1<width&&24*(1+std::abs(q-int(depth[x+1])))<=q;
         if(!eva&&q<=500){
           color[x++]=0;
           if(pair)color[x++]=0;
@@ -67,6 +70,10 @@
         }
         if(q!=last){
           last=q;
+          // Outside, only the nearest six units change the hull gain.
+          // q <= 1666 means 10000/q > 6, even after rounding.
+          if(eva&&q<=1666)t=6.f;
+          else
 #if defined(ATLAS_HANDHELD)
           t=q<4096?distances.values[q]:quotient(Scale,float(q));
 #else
@@ -84,8 +91,7 @@
           if(up<0){g=3;b=8;}
         }else{
           const float dx=(x+.5f-cx)*inv;
-          const float X=eye.x+t*(sx+ch*dx),Z=eye.z+t*(sz-sh*dx);
-          const float u=std::abs(X-16.f);
+          const float Z=eye.z+t*(sz-sh*dx);
           const float cone=std::max(0.f,1.f-1.8f*(dx*dx+dy2));
           const float beam=cone*cone*focus;
           gain=.21f+.72f*beam;
@@ -93,23 +99,39 @@
           if(Z<12){
             const float dz=std::min(std::abs(Z-5),std::abs(Z-11));
             hot=live*std::max(0.f,1-.38f*dz-.21f*std::abs(Y-7.3f));
-          }else if(Z<24&&u<7){
-            ice=std::max(0.f,1.f-.24f*std::abs(u-5.3f)-.27f*std::abs(Y-6.4f));
-            if(Z>21)ice*=.28f;
-          }else if(Z<28){
-            hot=live*std::max(0.f,1.f-.52f*std::abs(Z-(X<16?23:26)));
-          }else if(Z<43){
-            const float coil=std::max(0.f,1-std::abs(Z-40)*.17f-u*.085f-.10f*std::abs(Y-7.5f));
-            if(on)ice=coil;else hot=coil;
-            if(Y<4)hot+=std::max(0.f,1.f-u*.19f-.23f*std::abs(Z-37));
-          }else if(Z<53.7f){
-            ice=std::max(0.f,.83f-std::abs(Z-53)*.085f-.09f*std::abs(Y-11));
-          }else gain=1.f;
+          }else if(Z>=43){
+            if(Z<53.7f)ice=std::max(0.f,.83f-std::abs(Z-53)*.085f-.09f*std::abs(Y-11));
+            else gain=1.f;
+          }else{
+            const float X=eye.x+t*(sx+ch*dx),u=std::abs(X-16.f);
+            if(Z<24&&u<7){
+              ice=std::max(0.f,1.f-.24f*std::abs(u-5.3f)-.27f*std::abs(Y-6.4f));
+              if(Z>21)ice*=.28f;
+            }else if(Z<28){
+              hot=live*std::max(0.f,1.f-.52f*std::abs(Z-(X<16?23:26)));
+            }else{
+              const float coil=std::max(0.f,1-std::abs(Z-40)*.17f-u*.085f-.10f*std::abs(Y-7.5f));
+              if(on)ice=coil;else hot=coil;
+              if(Y<4)hot+=std::max(0.f,1.f-u*.19f-.23f*std::abs(Z-37));
+            }
+          }
           gain+=.36f*(hot+ice);
           gain*=fog;
-          r=int((hot*44+ice*5+beam*6)*fog);
-          g=int((hot*6+ice*22+beam*7)*fog);
-          b=int((hot*2+ice*29+beam*8)*fog);
+          // Only the powered coil can mix both colours. Collapse the
+          // cold or warm source before the beam, preserving FP order.
+          if(ice==0.f){
+            r=int((hot*44+beam*6)*fog);
+            g=int((hot*6+beam*7)*fog);
+            b=int((hot*2+beam*8)*fog);
+          }else if(hot==0.f){
+            r=int((ice*5+beam*6)*fog);
+            g=int((ice*22+beam*7)*fog);
+            b=int((ice*29+beam*8)*fog);
+          }else{
+            r=int((hot*44+ice*5+beam*6)*fog);
+            g=int((hot*6+ice*22+beam*7)*fog);
+            b=int((hot*2+ice*29+beam*8)*fog);
+          }
         }
         const unsigned mul=int(32*gain);
         const unsigned rb=(r<<13)+(b<<2),green=g<<3;
@@ -117,4 +139,12 @@
         if(pair){color[x]=watchPixel(color[x],mul,rb,green);++x;}
       }
     }
+  }
+
+#if defined(ATLAS_HANDHELD) && defined(ARDUINO)
+  __attribute__((noinline))
+#endif
+  void ATLAS_HOT derelictLight(){
+    if(w.wing==6)watchRows<true>();
+    else watchRows<false>();
   }

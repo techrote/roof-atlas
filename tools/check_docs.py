@@ -179,16 +179,18 @@ for port,method in (('COM14','weave'),('COM15','native')):
     assert chart['budgets']['thicket'+method]==series
 print('Cadence packages, paired transfer intervals, signatures and continuous walks verified')
 
-# Native controls keep the former m63 path selectable. Check both the
-# direct board comparison and the fresh previous-firmware walks.
+# Check each trial against the last published firmware. The crossover
+# before the Native trial swapped roles, later boards kept those roles.
 previous=trial
-for filename in ('native-trial.json','native.json'):
+for filename in ('native-trial.json','native.json','cores-trial.json','cores.json'):
     result=json.loads((ship/filename).read_bytes())
     assert result['reference']==previous['source'] and result['baseline']==previous['default']
     for port,method in (('COM14','native'),('COM15','weave')):
         a=result['previous_stride'][port]
         b=result['stride'][port]
         assert (a['pipeline'],b['pipeline'])==(result['baseline'],result['default'])
+        if 'schedule' in result:
+            assert a==previous['stride'][port]
         assert a['end']==b['end'] and a['method']==b['method']==method
         assert a['dma_pixels']==b['dma_pixels']==23040 and a['ticks']==b['ticks']==1440
         for r in [a,b,*result['runs'][port]]:
@@ -196,6 +198,10 @@ for filename in ('native-trial.json','native.json'):
             assert -100<r['wall_us']-sum(r['period_us'])<17000
             assert not any(r[k] for k in ('contacts','input_drops','dropped','overflows','fallbacks'))
             assert all(not part['replay_frames'] for part in r['parts'])
+            if 'schedule' in result and r is not a:
+                for part in r['parts']:
+                    assert len(part['schedule'])==6 and min(part['schedule'])>=0
+                    assert part['schedule'][0]+part['schedule'][2]<=part['face_us'][0]
             if 'frames' in r:
                 assert r['frames']==len(r['period_us'])==240 and not r['wrong_mode']
             else:
@@ -204,32 +210,36 @@ for filename in ('native-trial.json','native.json'):
         required={(m,5,23040,result['default']) for m in ('native','weave')}
         required.add((method,5,2560,result['default']))
         if port=='COM14':
-            required.update(('native',7,23040,m) for m in (63,result['default']))
+            required.update(('native',7,23040,m) for m in (result['baseline'],result['default']))
         else:
             required.update((m,6,23040,result['default']) for m in ('native','weave'))
         assert len(proof)==len(required)
         assert {(r['method'],r['route'],r['dma_pixels'],r['pipeline']) for r in proof}==required
         for r in proof:
-            refs=report['checks'] if r['route']!=7 else [q for q in proof if q['pipeline']==63]
+            refs=report['checks'] if r['route']!=7 else [q for q in proof if q['pipeline']==result['baseline']]
             assert len(r['panel_fnv32'])==24
             assert any(all(q[k]==r[k] for k in ('method','route','panel_fnv32')) for q in refs)
 
-rev,drop=checked_drop(result)
-with ZipFile(drop/f'Native-{rev[:7]}.zip') as kit:
-    html=kit.read('Native.html').decode()
-    chart=json.loads(html.split('id="data">',1)[1].split('</script>',1)[0])
-assert chart['native'] and chart['source']==rev[:7] and chart['default']==result['default']
-assert chart['baseline']==result['baseline']
-for method in ('native','weave'):
-    series=[]
-    for route in (5,6,7):
-        port='COM14' if method=='native' and route!=6 else 'COM15'
-        pair=[]
-        for mask in (chart['baseline'],chart['default']):
-            r,=[q for q in result['runs'][port] if q['dma_pixels']==23040 and
-                q['method']==method and q['route']==route and q['pipeline']==mask]
-            pair.append(r['period_us'])
-        series.extend(map(list,zip(*pair)))
-    assert chart['budgets']['thicket'+method]==series
-    assert len(chart['frames']['thicket'+method])==len(series)==72
-print('Native timings, paired controls, panel checks and offline viewer verified')
+    if filename.endswith('-trial.json'):
+        continue
+    label='Native' if filename=='native.json' else 'Cores'
+    rev,drop=checked_drop(result)
+    with ZipFile(drop/f'{label}-{rev[:7]}.zip') as kit:
+        html=kit.read(f'{label}.html').decode()
+        chart=json.loads(html.split('id="data">',1)[1].split('</script>',1)[0])
+    assert chart['native'] and chart['source']==rev[:7] and chart['default']==result['default']
+    assert chart['baseline']==result['baseline']
+    for method in ('native','weave'):
+        series=[]
+        for route in (5,6,7):
+            port='COM14' if method=='native' and route!=6 else 'COM15'
+            pair=[]
+            for mask in (chart['baseline'],chart['default']):
+                r,=[q for q in result['runs'][port] if q['dma_pixels']==23040 and
+                    q['method']==method and q['route']==route and q['pipeline']==mask]
+                pair.append(r['period_us'])
+            series.extend(map(list,zip(*pair)))
+        assert chart['budgets']['thicket'+method]==series
+        assert len(chart['frames']['thicket'+method])==len(series)==72
+    previous=result
+print('Native and dual-core timings, paired controls, panel checks and offline viewer verified')

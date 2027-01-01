@@ -1,5 +1,11 @@
 # Salt Choir development builds
 
+## Grow Ladder · experimental CYD 52c9e65
+
+[**Hybrid**](52c9e65/roof-atlas-cyd-010-dev-hybrid.zip) · [Stone](52c9e65/roof-atlas-cyd-010-dev-stone.zip) · [Neon](52c9e65/roof-atlas-cyd-010-dev-neon.zip) · [Checksums](52c9e65/SHA256SUMS.txt) · [Source](https://github.com/techrote/roof-atlas/tree/52c9e65003904787d0eee523449861f07815a6b3) · [Install and recover](../docs/CYD-010.md)
+
+[**Frame viewer**](52c9e65/Cores-52c9e65.zip) · [Measurements on COM14 and COM15](../docs/salt-choir/cores.md). Extract and open **Cores.html**. Native reached **10.57 FPS** on the dense 240-frame walk and **22.75 FPS** facing the freight hatch. Half Weave sustained **17.52 FPS** on the walk with band DMA. Only the Hybrid application ran on the boards. Stone, Neon and full images received package checks only. Full writes erase saves.
+
 ## Grow Ladder · experimental CYD 154eefe
 
 [**Hybrid**](154eefe/roof-atlas-cyd-010-dev-hybrid.zip) · [Stone](154eefe/roof-atlas-cyd-010-dev-stone.zip) · [Neon](154eefe/roof-atlas-cyd-010-dev-neon.zip) · [Checksums](154eefe/SHA256SUMS.txt) · [Source](https://github.com/techrote/roof-atlas/tree/154eefe88e6911bc883075131ce8c6d2888365e0) · [Install and recover](../docs/CYD-010.md)

@@ -10,7 +10,8 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[2]
 plants = "--plants" in sys.argv
-native = "--native" in sys.argv
+cores = "--cores" in sys.argv
+native = "--native" in sys.argv or cores
 cadence = "--cadence" in sys.argv or native
 dispatch = "--dispatch" in sys.argv or cadence
 thicket = "--thicket" in sys.argv or dispatch
@@ -19,11 +20,11 @@ if thicket and plants:
 board = "COM14" if dispatch else "COM15" if thicket else "COM19"
 filename = "thicket-timings.json" if thicket else "foliage-timings.json" if plants else "scaling-timings.json"
 if dispatch:
-    filename = "native.json" if native else "cadence.json" if cadence else "dispatch-com14.json"
-baseline = 63 if native else 0
+    filename = "cores.json" if cores else "native.json" if native else "cadence.json" if cadence else "dispatch-com14.json"
 variant = "pipeline" if cadence else "tuning"
 time_key = "period_us" if cadence else "render_us"
 data = json.loads((ROOT / "docs/salt-choir" / filename).read_text())
+baseline = data.get("baseline", 0)
 exe = Path(sys.argv[1]).resolve()
 out = exe.parent
 # Never label a new camera or renderer with old absolute times.
@@ -133,5 +134,5 @@ if cadence:
 html = template.replace("__FRAMES__", json.dumps(payload, separators=(",", ":")))
 viewer = "Thicket-COM14.html" if dispatch else "Thicket.html" if thicket else "Grow-Ladder.html" if plants else "Sampling-Room.html"
 if cadence:
-    viewer = "Native.html" if native else "Cadence.html"
+    viewer = "Cores.html" if cores else "Native.html" if native else "Cadence.html"
 (out / viewer).write_text(html, encoding="utf-8", newline="\n")

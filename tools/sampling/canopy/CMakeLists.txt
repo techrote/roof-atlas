@@ -40,3 +40,7 @@ add_custom_target(native_walk
   COMMAND Python3::Interpreter -B "${CMAKE_CURRENT_SOURCE_DIR}/../../growth/room.py" "$<TARGET_FILE:canopy>" --native
   DEPENDS canopy
   VERBATIM)
+add_custom_target(cores
+  COMMAND Python3::Interpreter -B "${CMAKE_CURRENT_SOURCE_DIR}/../../growth/room.py" "$<TARGET_FILE:canopy>" --cores
+  DEPENDS canopy
+  VERBATIM)

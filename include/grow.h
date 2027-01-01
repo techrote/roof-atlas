@@ -571,10 +571,10 @@ inline void rail(Trim& d,float x,float h,float z,int n,bool along){
 }
 
 // A contiguous suffix so split producers can still append in painter order.
-inline void growDeck(Trim& d,Trim plants,int fx,float beat) {
+inline void growDeck(Trim& d,Trim plants,int fx,float beat,bool spillwayDone=false) {
   using namespace glasshouse;
   if(d.near({15,8,16},26)){
-    breach::spillway(d,fx&2,beat,plants.extended?&plants:nullptr);
+    if(!spillwayDone)breach::spillway(d,fx&2,beat,plants.extended?&plants:nullptr);
     if(d.near({7,7,13},plants.extended?23.f:13.f)){
       tassels(plants,{5.03f,8,13},.96f,7,true);
       tassels(plants,{7.31f,8,13},.77f,4,true);
@@ -589,7 +589,7 @@ inline void growDeck(Trim& d,Trim plants,int fx,float beat) {
   rail(d,10,9,36.08f,10,false);
   rail(d,5.1f,13,30,6,true);rail(d,21.9f,13,30,6,true);
 }
-inline void growDetail(Trim& d,int fx,float beat,bool stableGrowth=false,bool extendedGrowth=false,bool deferDeck=false) {
+inline void growDetail(Trim& d,int fx,float beat,bool stableGrowth=false,bool extendedGrowth=false,bool deferDeck=false,bool earlyWater=false) {
   using namespace glasshouse;
   // Keep rosettes, fronds, hanging flowers and vines on the same distance
   // thresholds through Auto resolution changes. The original detail still
@@ -610,6 +610,9 @@ inline void growDetail(Trim& d,int fx,float beat,bool stableGrowth=false,bool ex
     breach::loom(plants.extended?plants:d,fx&1);
     breach::drain(d,fx&2,beat,plants.extended);
     breach::curtain(d);
+    // The spillway is the first deck batch. A split producer can append
+    // it to the courtyard prefix without changing a single draw tie.
+    if(deferDeck&&earlyWater)breach::spillway(d,fx&2,beat,plants.extended?&plants:nullptr);
   }
   if(!deferDeck)growDeck(d,plants,fx,beat);
 }

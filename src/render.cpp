@@ -525,7 +525,24 @@ struct Renderer {
     int ix=dx/n,iy=dy/n,iq=(int(s.Q)-s.q)*4096/n;
     int e=s.energy*(a.style==Stone?8:16);
     uint16_t col=light(Ink(s.ink),e),low=light(Ink(s.ink),e/3);
-    for(int i=0;i<=n;i++,x+=ix,y+=iy,q+=iq){
+    int begin=0,last=n;
+#if defined(ATLAS_HANDHELD)
+    if(earlyGarden&&(a.tuning&128)&&n>=8&&iy){
+      // Solve low <= y+i*iy <= high on the original rounded Q12 DDA.
+      // The lower edge includes the pen's secondary row. Carried rows
+      // are already complete. Preserve every original x, y and q tie.
+      const int low=(firstNew-(s.width>div&&std::abs(dx)>std::abs(dy)))*4096;
+      const int high=end*4096-1;
+      const int skip=iy>0?low-y:y-high,limit=iy>0?high-y:y-low;
+      if(limit<0)return;
+      const int strideY=std::abs(iy);
+      if(skip>0)begin=(skip+strideY-1)/strideY;
+      if(limit<n*strideY)last=limit/strideY;
+      if(begin>last)return;
+      x+=begin*ix;y+=begin*iy;q+=begin*iq;
+    }
+#endif
+    for(int i=begin;i<=last;i++,x+=ix,y+=iy,q+=iq){
       const int phase=stagger?(((y>>12)^phaseBit)&1?-1024:1024):0;
       const int colX=(x+phase)>>12;
       point(colX,y>>12,q>>12,col,e);
@@ -1510,7 +1527,7 @@ struct Renderer {
     Trim plants=d;
     if(a.stableGrowth)plants.detail=2;
     plants.extended=a.stableGrowth&&a.extendedGrowth;
-    growDeck(d,plants,effects()|(a.fxMask&16),float((w.tick/5)%16)/16);service();
+    growDeck(d,plants,effects()|(a.fxMask&16),float((w.tick/5)%16)/16,a.tuning&64);service();
     salvage::header(d,-1);service();
     salvage::header(d,1);service();
     salvage::turbine(d);service();

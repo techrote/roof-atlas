@@ -577,7 +577,7 @@
 #if defined(ATLAS_HANDHELD)
     if(a.faceMode>=8&&!again)d.plate=submitFront;
     choosePlants(d);
-    fittings(d,effects()|(a.fxMask&16),splitRig&&!again,a.stableGrowth,a.extendedGrowth);
+    fittings(d,effects()|(a.fxMask&16),splitRig&&!again,a.stableGrowth,a.extendedGrowth,a.tuning&64);
     if(facetRows&&!again&&!splitRig)balanceFacets();
 #else
     fittings(d,effects()|(a.fxMask&16));

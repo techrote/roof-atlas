@@ -20,6 +20,7 @@ struct MotionOptions {
       if(*p>='0'&&*p<='9'){
         if(!dst)return false;
         dst=dst*10+*p++-'0';
+        if(limit>99&&*p>='0'&&*p<='9')dst=dst*10+*p++-'0';
       }
       return dst<=limit;
     };
@@ -34,7 +35,7 @@ struct MotionOptions {
       int value;
       proof=*p=='p'; // separate pixel checks, never use for timing
       const bool newer=*p++!='+';
-      if(route<11||mode!=15||!number(value,63)||*p++!=' ')return false;
+      if(route<11||mode!=15||!number(value,newer?255:63)||*p++!=' ')return false;
       if(newer)tuning=uint8_t(value);
       else{perfMask=uint8_t(value);tuning=0;}
     }

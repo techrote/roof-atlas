@@ -100,8 +100,9 @@ struct App {
   static constexpr uint8_t PerfDefault=63;
   uint8_t perfMask=PerfDefault;
   // 1 chained worker, 2 lighting, 4 shading, 8 fittings,
-  // 16 shortened final transfer, 32 hull visibility.
-  static constexpr uint8_t TuneDefault=63;
+  // 16 experimental 44-row transfers, 32 hull visibility,
+  // 64 spillway on the worker, 128 clip long strokes to the strip.
+  static constexpr uint8_t TuneDefault=239;
   uint8_t tuning=TuneDefault;
   uint8_t flora=3; // Full, Broad, Sprig, Thicket
 #if !defined(ARDUINO)

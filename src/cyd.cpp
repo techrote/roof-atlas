@@ -679,9 +679,13 @@ void command(const char* cmd) {
     }
     fence();app->world.berth(1);app->idle=0;
     app->menu=app->map=app->journal=app->paused=false;lastUs=micros();
-  } else if((n==6||n==7)&&(!strncmp(cmd,"perf ",5)||!strncmp(cmd,"tune ",5))&&arg>=0&&arg<=9&&cmd[5]>='0'&&cmd[5]<='9'){
-    const int mask=n==6?arg:10*(cmd[5]-'0')+arg;
-    if(mask>63){Serial.println("ERR perf mask");return;}
+  } else if(n>=6&&n<=8&&(!strncmp(cmd,"perf ",5)||!strncmp(cmd,"tune ",5))){
+    int mask=0;
+    for(size_t i=5;i<n;i++){
+      if(cmd[i]<'0'||cmd[i]>'9'){Serial.println("ERR perf mask");return;}
+      mask=10*mask+cmd[i]-'0';
+    }
+    if(mask>(cmd[0]=='t'?255:63)){Serial.println("ERR perf mask");return;}
     if(app->held||last.down||count){Serial.println("ERR finish interaction");return;}
     atlas::releaseFittings();history.release();
     if(cmd[0]=='t')app->tuning=uint8_t(mask);

@@ -133,7 +133,9 @@
   static_assert(NativeBands==15 && NativeBands*NativeRows==240 && Pages*PerPage%16==0);
   static_assert(NativeRows*Span<=NextStrip::Capacity);
   static_assert(NativeBands*MaskWords<=(Band-NativeRows-8)*Span);
-  const bool nativeGarden=earlyGarden&&w.wing==1&&a.faceMode>=13&&div==1&&width==Span;
+  // Last Watch shares the landscape band layout. Its fittings are still
+  // submitted once, without the garden-only machinery split.
+  const bool nativeGarden=earlyGarden&&(w.wing==1||w.wing>=5)&&a.faceMode>=13&&div==1&&width==Span;
   // These two modes have unshifted sample columns. Keep a conservative
   // hull mask so animated cutouts can expose the same surfaces at rest.
   const bool directTrim=(nativeGarden||(earlyGarden&&w.wing==1&&div==2&&a.sampling==2&&!stagger))&&a.nativeTrim;
@@ -810,7 +812,7 @@
     float floor=4.6f,deck=5,angle=.21f,gate=26,west=14,three=3,bulb=6.5f,four=4,drain=10.5f,
           slope=.54f,tilt=.43f,slot=24.8f,step=3.9f,seven=7,ten=10,gain=4.5f,
           low=4.9f,sprayStart=11,split=25,ceiling=8.625f,sprayMid=16,feed=15.1f,pool=5.5f,eight=8,
-          north=21,rise=.33f,sun=24.9f,east=25.125f,radius=5.002f,fifth=.2f;
+          north=21,rise=.33f,sun=24.9f,east=25.125f;
   };
   static ATLAS_INLINE const Lamps* gardenLamps(){
     static Lamps lamps;
@@ -881,7 +883,7 @@
   static_assert(sizeof(LampTable)<=2576);
   const LampColumn* lampColumns=nullptr;
   void prepareLampColumns(){
-    if(!nativeGarden||!a.nativeLight||!a.runTuned||!a.lightTuned||!a.blockTuned||
+    if(w.wing!=1||!nativeGarden||!a.nativeLight||!a.runTuned||!a.lightTuned||!a.blockTuned||
        !(a.tuning&2)||!(a.perfMask&2)||a.fx!=1||(a.fxMask&3)!=3)return;
     static LampTable state{};
     if(state.sine!=sh||state.cosine!=ch||(a.fastLamp&&!state.edges)){
@@ -907,9 +909,9 @@
   // Above the deck, positive lamp and spray require x+z < 24.34
   // and > 26.1 respectively. Split in the dead zone so every east
   // sample also passes the sunlight gate (25.125 - .33*.4 > 24.9).
-  // For a shared-depth run, height and spray reach are row constants.
+  // Delay spray work until the point actually reaches the east bay.
   static ATLAS_INLINE unsigned deckLight(const Lamps* c,float x,float z,float h,float along,
-                                         int fog,float loss,float reach){
+                                         int fog,float y){
     if(along>c->gate)return farLamp(x,h,along,fog);
     int gain=8+cap(int(along),5,11)-(fog>>1),blue=fog,amber=0;
     if(along<c->north){
@@ -919,14 +921,13 @@
         const int lamp=std::max(0,22-int(c->three*std::abs(x-c->bulb)+c->four*std::abs(z-c->drain)));
         gain+=lamp;blue+=lamp>>1;
         sunlight=side+c->rise*h>=c->sun;
-      }else{
-        const float dx=x-c->feed,dz=z-c->sprayMid;
-        // |dx-dz| <= |dx|+|dz|. Reject only outside the diagonal
-        // envelope, then use the original binary32 falloff in order.
-        if(std::abs(dx-dz)<reach){
-          const int spray=25-int(c->deck*std::abs(dx)+loss+c->deck*std::abs(dz));
-          blue+=std::max(0,spray);
-        }
+      }else if(z>c->sprayStart&&y<c->ceiling&&y>c->low){
+        // Either z<=11 or y>=8.625 costs at least 25 by itself.
+        // Keep the original binary32 sum inside the chamber. No
+        // diagonal reach or height loss carried across depth breaks.
+        const float loss=c->eight*std::abs(y-c->pool);
+        const int spray=25-int(c->deck*std::abs(x-c->feed)+loss+c->deck*std::abs(z-c->sprayMid));
+        blue+=std::max(0,spray);
       }
       if(sunlight){
         const float across=x+c->slope*h+c->tilt*along-c->slot;
@@ -937,11 +938,6 @@
     }
     const auto packed=tintTable().value[amber>>2][(blue+2)>>2];
     return std::min(packed,(unsigned(std::max(8,gain))<<16)|(packed&65535));
-  }
-  static ATLAS_INLINE float sprayReach(const Lamps* c,float y,float loss){
-    // A positive spray has loss < 25 and each horizontal delta < 5.
-    // .002 exceeds the binary32 bound at either end by over 100x.
-    return y>c->low?c->radius-loss*c->fifth:0.f;
   }
   ATLAS_INLINE unsigned lampAt(float x,float y,float z,float t,int q)const{
     const Lamps* c=gardenLamps();
@@ -1014,8 +1010,8 @@
     const auto* c=gardenLamps();
     if(y<c->floor)return autoLight(x,y,z,t);
     if(z<=c->deck&&q>1250)return 13u<<16;
-    const float h=y-c->deck,along=z-c->angle*h,loss=c->eight*std::abs(y-c->pool);
-    return deckLight(c,x,z,h,along,cap(int(t)-7,0,20),loss,sprayReach(c,y,loss));
+    const float h=y-c->deck,along=z-c->angle*h;
+    return deckLight(c,x,z,h,along,cap(int(t)-7,0,20),y);
   }
   template<bool cones>
   ATLAS_INLINE void gardenRowsLit(){
@@ -1154,7 +1150,7 @@
     ink=static_cast<uint16_t*>(__builtin_assume_aligned(ink,4));
 #endif
     unsigned last=65536;
-    float t=0,y=0,h=0,dz=0,loss=0,reach=0;
+    float t=0,y=0,h=0,dz=0;
     int fog=0;
     // A single induction variable for isolated samples and runs. No
     // lookahead, pointer rebuilds or separate loop exit on a depth edge.
@@ -1171,13 +1167,12 @@
         last=q;
         t=q<4096?distances.values[q]:quotient(Scale,float(q));
         y=eye.y+t*row.ray.y;
-        h=y-c->deck;dz=c->angle*h;loss=c->eight*std::abs(y-c->pool);
-        reach=sprayReach(c,y,loss);
+        h=y-c->deck;dz=c->angle*h;
         fog=cap(int(t)-7,0,20);
       }
       const auto p=columns[i];
       const float x=eye.x+t*(row.ray.x+p.dx),z=eye.z+t*(row.ray.z-p.dz);
-      const unsigned v=y<c->floor?autoLight(x,y,z,t):deckLight(c,x,z,h,z-dz,fog,loss,reach);
+      const unsigned v=y<c->floor?autoLight(x,y,z,t):deckLight(c,x,z,h,z-dz,fog,y);
       std::memcpy(ink+2*i,&v,4);
     }
   }
@@ -1382,9 +1377,9 @@
       const auto p=lampColumns[col];
       const float t=q<4096?distances.values[q]:quotient(Scale,float(q));
       const float X=eye.x+t*(d.x+p.dx),Y=eye.y+t*d.y,Z=eye.z+t*(d.z-p.dz);
-      const float h=Y-c->deck,loss=c->eight*std::abs(Y-c->pool);
+      const float h=Y-c->deck;
       const auto v=Y<c->floor?autoLight(X,Y,Z,t):
-        deckLight(c,X,Z,h,Z-c->angle*h,cap(int(t)-7,0,20),loss,sprayReach(c,Y,loss));
+        deckLight(c,X,Z,h,Z-c->angle*h,cap(int(t)-7,0,20),Y);
       color[k]=litGardenPixel(color[k],v);
     }
   }

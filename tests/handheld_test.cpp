@@ -299,8 +299,11 @@ void motionSampling(Frame& live,Frame& reference){
   assert(m.parse("motion 11 15 k575 native")&&m.pipeline==575&&m.proof);
   assert(!m.parse("motion 11 15 k65536 native")&&!m.parse("motion 11 15 m0100 native"));
   assert(m.parse("motion 11 15 t239 native")&&!m.pipeline&&!m.stride);
-  {
-    App a;a.init(Hybrid);assert(motionStart(a,5));
+  assert(m.parse("motion 23 15 m32767 stride1")&&m.stride&&m.quality==Native);
+  assert(m.parse("motion 23 15 stride")&&m.stride&&m.sampling==2);
+  assert(!m.parse("motion 25 15 stride1")&&!m.parse("motion 27 15 stride"));
+  for(int route:{5,11}){
+    App a;a.init(Hybrid);assert(motionStart(a,route));
     const auto start=a.world;
     for(int i=0;i<240;++i)strideFrame(a,i);
     assert(!a.world.contacts&&a.world.tick==1440);

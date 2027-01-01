@@ -682,7 +682,7 @@ struct Renderer {
   // reference interpolation order rather than accumulating deltas per row.
   bool ATLAS_HOT sweep(const Point* p,int n,int y0,int y1,float top,float bottom,uint16_t id){
     struct Edge {Point s;float inverse,dx,dq,thick;};
-    const bool splitEdges=w.wing==1&&(a.perfMask&4);
+    const bool splitEdges=(w.wing==1||nativeGarden)&&(a.perfMask&4);
     const bool streams=a.fastHull&&(nativeGarden||
       (earlyGarden&&w.wing==1&&a.sampling==2&&div==2));
     auto ceilInt=[splitEdges](float x){
@@ -786,7 +786,7 @@ struct Renderer {
   // inner loop needs neither a branch per pixel nor any sampler registers.
 #if defined(ATLAS_HANDHELD)
   // GCC places template specializations in flash even when annotated.
-  // Instantiate the Grow Ladder visibility kernel in a concrete IRAM entry
+  // Instantiate the handheld visibility kernel in a concrete IRAM entry
   // point. The historical path and all other materials stay in flash.
 #if defined(ARDUINO)
   __attribute__((noinline))
@@ -797,7 +797,7 @@ struct Renderer {
   template<bool textured,bool depthOnly=false,bool spans=false>
   void face(Face& g,int band,int step,const skin::MaterialDef* def){
     if constexpr(spans){
-      if(w.wing==1&&(a.tuning&32)){hullFace(g,band,step);return;}
+      if((w.wing==1||nativeGarden)&&(a.tuning&32)){hullFace(g,band,step);return;}
     }
     rasterFace<textured,depthOnly,spans,false>(g,band,step,def);
   }
@@ -2443,7 +2443,7 @@ struct Renderer {
 #if defined(ATLAS_HANDHELD)
         // The four-row colour prefix has already been saved. A prompt
         // can now write the finished rows in place before the panel sink.
-        if(fast&&w.wing==1&&div==1&&(a.perfMask&16)&&(exchange||y+rows<=a.height()-29)){
+        if(fast&&(w.wing==1||nativeGarden)&&div==1&&(a.perfMask&16)&&(exchange||y+rows<=a.height()-29)){
           auto* pixels=m.color+(y-first)*width;
           if(y+rows>a.height()-29)a.overlay(y,rows,pixels);
           sink(context,y,rows,pixels);

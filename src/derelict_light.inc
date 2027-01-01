@@ -14,38 +14,80 @@
     const int dust=int(17*band*band);
     return rgb(dust/2,dust/2,8+dust);
   }
-  // Only empty depth samples can see the night sky.
-  void derelictLight(){
+  // A single multiply shades red and blue, with five fractional bits
+  // under each channel. At most two hot lobes and one beam contribute:
+  // 31*52+4*94 < 2048. Saturate both lanes before dropping the fractions.
+  static ATLAS_INLINE uint16_t watchPixel(unsigned p,unsigned mul,unsigned rb,unsigned green){
+    unsigned lanes=(p&0xf81fu)*mul+rb;
+    const unsigned carry=lanes&0x200400u;
+    lanes|=carry-(carry>>5);
+    const unsigned g=std::min(63u,((((p>>5)&63u)*mul)+green)>>5);
+    return uint16_t(((lanes>>5)&0xf81fu)|(g<<5));
+  }
+
+  // Only empty depth samples can see the night sky. Process the existing
+  // Auto pairs in left-to-right order, even at black extinction. Skipping
+  // a single anchor there could move the following pair by one pixel.
+#if defined(ATLAS_HANDHELD) && defined(ARDUINO)
+  __attribute__((noinline))
+#endif
+  void ATLAS_HOT derelictLight(){
     int lo=first;
 #if defined(ATLAS_HANDHELD)
     if(fast)lo=firstNew;
 #endif
     const bool eva=w.wing==6,on=w.shipActive();
+    const int fx=a.fx;
     const float inv=1/f;
     const int phase=(a.artTime/6)%64;
     const float live=phase>=22&&phase<=24?.25f:1.f;
     for(int y=lo;y<end;y++){
       const float dy=(cy-y-.5f)*inv,front=cp-dy*sp,up=sp+dy*cp;
-      const float dy2=(dy+.06f)*(dy+.06f);
+      const float dy2=(dy+.06f)*(dy+.06f),sx=sh*front,sz=ch*front;
+      const int base=(y-first)*width;
+      const auto* depth=m.depth+base;
+      auto* color=m.color+base;
+      // Horizontal decks and front-facing panels share depth, hence
+      // height, extinction and torch falloff. Directions remain per ray.
+      int last=0;
+      float t=0,Y=0,fog=0,focus=0;
       for(int x=0;x<width;){
-        const int i=(y-first)*width+x,q=m.depth[i];
-        const float dx=(x+.5f-cx)*inv;
-        const float rx=sh*front+ch*dx,rz=ch*front-sh*dx;
-        if(!q){m.color[i]=eva?watchSky(rx,up,rz):0;++x;continue;}
-        if(!a.fx){++x;continue;}
-        const int stride=a.fx==1&&x+1<width&&std::abs(q-int(m.depth[i+1]))<q/24?2:1;
-        const float t=Scale/q;
+        const int q=depth[x];
+        if(!q){
+          const float dx=(x+.5f-cx)*inv;
+          color[x++]=eva?watchSky(sx+ch*dx,up,sz-sh*dx):0;
+          continue;
+        }
+        if(!fx){++x;continue;}
+        const bool pair=fx==1&&x+1<width&&std::abs(q-int(depth[x+1]))<q/24;
+        if(!eva&&q<=500){
+          color[x++]=0;
+          if(pair)color[x++]=0;
+          continue;
+        }
+        if(q!=last){
+          last=q;
+#if defined(ATLAS_HANDHELD)
+          t=q<4096?distances.values[q]:quotient(Scale,float(q));
+#else
+          t=Scale/q;
+#endif
+          Y=eye.y+t*up;
+          fog=std::min(1.f,(20-t)*.067f);
+          focus=std::max(0.f,1-t*.095f);
+        }
         float gain;
-        int r=0,g=0,b=0;
+        unsigned r=0,g=0,b=0;
         if(eva){
           gain=.61f;
           if(t<6)gain+=.045f*(6-t);
           if(up<0){g=3;b=8;}
         }else{
-          const float X=eye.x+t*rx,Y=eye.y+t*up,Z=eye.z+t*rz;
+          const float dx=(x+.5f-cx)*inv;
+          const float X=eye.x+t*(sx+ch*dx),Z=eye.z+t*(sz-sh*dx);
           const float u=std::abs(X-16.f);
           const float cone=std::max(0.f,1.f-1.8f*(dx*dx+dy2));
-          const float beam=cone*cone*std::max(0.f,1-t*.095f);
+          const float beam=cone*cone*focus;
           gain=.21f+.72f*beam;
           float hot=0,ice=0;
           if(Z<12){
@@ -64,19 +106,15 @@
             ice=std::max(0.f,.83f-std::abs(Z-53)*.085f-.09f*std::abs(Y-11));
           }else gain=1.f;
           gain+=.36f*(hot+ice);
-          // Black extinction on the walls, trim and suit light together.
-          const float fog=std::max(.0f,std::min(1.f,(20-t)*.067f));
           gain*=fog;
           r=int((hot*44+ice*5+beam*6)*fog);
           g=int((hot*6+ice*22+beam*7)*fog);
           b=int((hot*2+ice*29+beam*8)*fog);
         }
-        const int mul=int(32*gain);
-        for(int k=0;k<stride;k++){
-          unsigned p=m.color[i+k];
-          m.color[i+k]=rgb(((p>>11)*mul>>2)+r,(((p>>5)&63)*mul>>3)+g,((p&31)*mul>>2)+b);
-        }
-        x+=stride;
+        const unsigned mul=int(32*gain);
+        const unsigned rb=(r<<13)+(b<<2),green=g<<3;
+        color[x]=watchPixel(color[x],mul,rb,green);++x;
+        if(pair){color[x]=watchPixel(color[x],mul,rb,green);++x;}
       }
     }
   }

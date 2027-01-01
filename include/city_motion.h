@@ -47,7 +47,7 @@ struct MotionOptions {
         else{perfMask=uint8_t(value);tuning=0;}
       }
     }
-    if((route==11||(route>=17&&route<=21))&&mode==15&&!proof&&(!std::strcmp(p,"stride")||!std::strcmp(p,"stride1"))){
+    if((route==11||(route>=17&&route<=23))&&mode==15&&!proof&&(!std::strcmp(p,"stride")||!std::strcmp(p,"stride1"))){
       stride=true;
       quality=p[6]?Native:Half;
       sampling=quality==Half?2:0;
@@ -120,7 +120,7 @@ inline bool motionStart(App& app,int route){
   return true;
 }
 
-// A continuous out-and-back through the entrance, with three samples to
+// A continuous out-and-back through Grow Ladder or cryo, with three samples to
 // decelerate at each end. No camera resets, idle holds or mesh rebuilds.
 inline void strideFrame(App& app,int frame){
   if(app.world.wing==4){grotto::follow(app);return;}

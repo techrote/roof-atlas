@@ -453,7 +453,8 @@ void present(bool allowYield=false,uint32_t* done=nullptr,bool measure=false,uin
   // bands, no history and a disjoint 16-row depth allocation.
   const bool weave=garden&&activeSampling==2&&app->landscape&&dmaCapacity==BandPixels&&
                    (app->perfMask&16)&&!(app->tuning&16)&&app->world.city;
-  const bool native=garden&&app->landscape&&app->world.city&&dmaCapacity==BandPixels&&
+  const bool ship=app->world.wing>=5&&app->handheld&&app->faceMode>=15;
+  const bool native=(garden||ship)&&app->landscape&&app->world.city&&dmaCapacity==BandPixels&&
                     app->divisor()==1&&!app->menu&&!app->map&&!app->journal;
   const bool caveBand=cave&&app->handheld&&app->world.city&&app->landscape&&
                       !app->menu&&!app->map&&!app->journal&&dmaCapacity==BandPixels&&app->divisor()<=2;
@@ -478,7 +479,7 @@ void present(bool allowYield=false,uint32_t* done=nullptr,bool measure=false,uin
     landscape=app->landscape;
     lcd.setRotation(landscape?5:4);
   }
-  app->bandDepth=app->flushBand&&app->faceMode>=15&&app->world.wing==1&&app->landscape&&!history.usingTail()
+  app->bandDepth=app->flushBand&&(garden||native)&&app->landscape&&!history.usingTail()
                  ?dma+dmaCapacity-atlas::App::DepthWords:nullptr;
   // Native sends at most 16 full-width rows per transfer. Reserve the
   // unused middle of the band allocation only in that layout. The old

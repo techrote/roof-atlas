@@ -1,5 +1,11 @@
 # Salt Choir development builds
 
+## Native lighting and Blackwater Deep · experimental CYD 4e88c36
+
+[**Hybrid**](4e88c36/roof-atlas-cyd-010-dev-hybrid.zip) · [Stone](4e88c36/roof-atlas-cyd-010-dev-stone.zip) · [Neon](4e88c36/roof-atlas-cyd-010-dev-neon.zip) · [Checksums](4e88c36/SHA256SUMS.txt) · [Source](https://github.com/techrote/roof-atlas/tree/4e88c3666f373365bf3166a504cdfdd9ab784d64) · [Install and recover](../docs/CYD-010.md)
+
+[**Compare seven walks**](4e88c36/Walks-4e88c36.zip) · [Results on COM14 and COM15](../docs/salt-choir/lighting-strips.md). Extract **Walks.html** and open offline. Native met the 15 FPS target on all 720 measured cave frames. For Grow Ladder choose Half Weave. Only the Hybrid application ran on hardware. Stone, Neon and the full images received package checks only. Full writes erase saves. The portable browser edition remains available below.
+
 ## Blackwater Deep · browser and experimental CYD e3bf075
 
 [**Portable browser**](e3bf075/Salt-Choir-010-web.zip) · [**Hybrid**](e3bf075/roof-atlas-cyd-010-dev-hybrid.zip) · [Stone](e3bf075/roof-atlas-cyd-010-dev-stone.zip) · [Neon](e3bf075/roof-atlas-cyd-010-dev-neon.zip) · [Checksums](e3bf075/SHA256SUMS.txt) · [Source](https://github.com/techrote/roof-atlas/tree/e3bf07525427bd1869befd472dab97e4f8594775) · [Install and recover](../docs/CYD-010.md)

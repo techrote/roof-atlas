@@ -295,3 +295,55 @@ for port,route,on_time in (('COM14',8,232),('COM15',9,226),('COM14',5,0),('COM15
         assert new['method']=='stride1'
         assert all(sum(new['period_us'][i:i+48])*15<48000000 for i in range(0,240,48))
 print('Blackwater downloads, gallery, two-board timings and buffer checks verified')
+
+# Seven fixed motion samples on the same two boards. The original four
+# walks live in the cave report. The supplemental e3bf075 capture adds
+# two Half walks and Blue Organ, plus a second look at the garden.
+strips=json.loads((ship/'lighting-strips.json').read_bytes())
+assert strips['reference']==walk['source']
+rev,drop=checked_drop(strips)
+with ZipFile(drop/f'Walks-{rev[:7]}.zip') as kit:
+    assert kit.read('SOURCE.txt').decode().splitlines()[0]==rev
+    viewer=kit.read('Walks.html').decode()
+    series=json.loads(viewer.split('id="measurements">',1)[1].split('</script>',1)[0])
+assert set(series)=={'5native','5weave','8native','8weave','9native','9weave','10native'}
+for r in strips['runs']+strips['checks']:
+    assert r['revision'] in (strips['reference'],strips['trial'],rev)
+    assert r['ticks']==r['frames']*6 and r['width']==320
+    assert r['fx']==1 and r['mask']==63 and r['flora']==3
+    assert not any(r.get(k) for k in ('contacts','dropped','input_drops','overflows','fallbacks','wrong_mode'))
+for r in strips['runs']:
+    assert len(r['period_us'])==r['frames'] and 'panel_fnv32' not in r
+    assert 0<=r['wall_us']-sum(r['period_us'])<17000
+    assert sum(p['worker_frames'] for p in r['parts'])==r['frames']
+    assert not any(p['replay_frames'] for p in r['parts'])
+    if r['frames']==24:
+        assert r['tiers']==('1' if r['method']=='native' else '2')*24
+        assert r['samples']==dict(native='0',weave='2',contour='5',current='6')[r['method']]*24
+for name,view in series.items():
+    route=int(re.match(r'\d+',name).group())
+    native=name.endswith('native')
+    method='stride1' if native else 'stride'
+    assert len(view['series'])==3 and view['image'].startswith('data:image/png;base64,')
+    end=None
+    for key,line in zip(('reference','trial','source'),view['series']):
+        r=next(r for r in walk['runs']+strips['runs'] if r['revision']==strips[key] and
+               r['board']==view['port'] and r['method']==method and r['route']==route)
+        assert line==dict(rev=strips[key][:7],wall=r['wall_us'],us=r['period_us'])
+        assert r['frames']==240 and r['dma_pixels']==23040 and r['pipeline']==32767
+        assert (r['quality'],r['sampling'])==((3,0) if native else (2,2))
+        assert end is None or r['end']==end
+        end=r['end']
+    assert line['wall']<view['series'][0]['wall']
+    if name!='5native':
+        assert max(line['us'])*15<=1000000
+for version in (strips['trial'],rev):
+    current=[r for r in strips['checks'] if r['revision']==version]
+    assert len(current)==20
+    for r in current:
+        assert len(r['panel_fnv32'])==24
+        refs=[q for q in walk['checks']+strips['checks'] if q['revision']==strips['reference']]
+        if r['method'] in ('contour','current'):
+            refs=[q for q in current if q['pipeline']!=r['pipeline']]
+        assert any(all(q[k]==r[k] for k in ('route','method','panel_fnv32')) for q in refs)
+print('Lighting, display buffers, seven moving comparisons and checksums verified')

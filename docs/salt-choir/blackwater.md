@@ -1,5 +1,7 @@
 # Blackwater Deep
 
+[**Newer CYD build and measurements**](lighting-strips.md) · 4e88c36 cleared the slow frames in three Native walks. The browser build, gallery and original e3bf075 timings follow below.
+
 [Download the browser walk](https://github.com/techrote/roof-atlas/raw/refs/heads/feature/salt-choir-010/evaluation/e3bf075/Salt-Choir-010-web.zip) · [24-second film](blackwater/tour.mp4) · [Experimental CYD builds](../../evaluation/README.md) · [Measurements](blackwater/timings.json) · [Source](https://github.com/techrote/roof-atlas/tree/e3bf07525427bd1869befd472dab97e4f8594775) · [CI](https://github.com/techrote/roof-atlas/actions/runs/53170091405)
 
 Follow the lamps down to the flooded railway. The trail tightens to a timber crossing above the water, climbs through a high stand of ferns and crosses a second rift under red stone. At the far end, the brass ring marks the way back. All eight reaches share one continuous passage with 480 metres along the survey axis. You can turn and retrace every bend.

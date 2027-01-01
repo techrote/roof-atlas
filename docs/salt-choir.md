@@ -1,5 +1,7 @@
 # Salt Choir · 010 development chapter
 
+[**CYD 4e88c36** · Compare Native and Half Weave in Grow Ladder and Blackwater Deep](salt-choir/lighting-strips.md)
+
 [**Blackwater Deep**](salt-choir/blackwater.md) is a separate continuous cave walk. Choose **Enter Blackwater Deep** in the browser or hold **Map** in the CYD menu. [Browser and CYD downloads](../evaluation/README.md).
 
 Board the ship from Tideworks. Walk north along Flood Street and use the middle gold hatch at the ticket counter. The gold frame on the right goes round the circuit in reverse. The left hatch opens after pressure equalisation. In the browser **Board Salt Choir** takes the same gangway directly. Drag to walk and steer, start in the left fifth to look vertically. Tap nearby machinery to operate it. Use the journal for watch notes and the menu to return to the expedition. Keyboard controls are W/S, A/D, Q/E, up/down and Space.

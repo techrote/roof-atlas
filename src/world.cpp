@@ -6,6 +6,10 @@
 #include "well.h"
 #include "derelict.h"
 #include "eva.h"
+#include "field.h"
+#include "monsoon.h"
+#include "mangrove.h"
+#include "heliograph.h"
 #include "blackwater.h"
 #include <algorithm>
 #include <cmath>
@@ -537,6 +541,10 @@ void interact(World& w,const Trigger& t){
       break;
     }
     case Switch:
+      if(w.wing>=FieldBase){
+        w.driveOnline=true;w.rebuild();w.checkpoint();
+        notify(w,field(w.wing).result);break;
+      }
       if(w.wing==5){
         w.driveOnline=true;
         w.rebuild();w.checkpoint();
@@ -617,6 +625,9 @@ void World::rebuild(){
     else if(wing==3)well(b);
     else if(wing==5)derelict(b);
     else if(wing==6)outerHull(b);
+    else if(wing==7)monsoon(b);
+    else if(wing==8)mangrove(b);
+    else if(wing==9)heliograph(b);
     else if(wing==4){} // continuous survey has no packed blocks
     else{
       buildTideworks(*this);
@@ -674,8 +685,17 @@ bool World::cityTrip(){
 namespace {
 const char* const decks[]={"TIDEWORKS","GROW LADDER","GREENGLASS","INSTRUMENT WELLS","BLACKWATER DEEP","LAST WATCH","HULL WALK"};
 }
+bool World::visitField(int sector){
+  if(unsigned(sector-FieldBase)>=FieldCount||climbing||wing==sector||(!city&&!cityTrip()))return false;
+  wing=uint8_t(sector);driveOnline=false;rebuild();
+  const auto& site=field(wing);
+  x=site.start.x;feet=site.start.y;z=site.start.z;pitch=site.pitch;yaw=speed=0;
+  std::memset(seen,0,sizeof seen);
+  checkpoint();survey(*this);notify(*this,deck());
+  return true;
+}
 bool World::lastWatch(){
-  if(climbing||wing>=5||(!city&&!cityTrip()))return false;
+  if(climbing||wing==5||wing==6||(!city&&!cityTrip()))return false;
   wing=5;driveOnline=false;rebuild();
   // Stand outside the return pad so the first tap can open the menu.
   x=15.5f;feet=5;z=4.f;yaw=pitch=speed=0;
@@ -701,7 +721,7 @@ bool World::blackwater(){
   notify(*this,deck());
   return true;
 }
-const char* World::deck()const{return decks[wing];}
+const char* World::deck()const{return wing>=FieldBase?field(wing).name:decks[wing];}
 int World::hatch()const{
   const auto* t=nearest(*this);
   return t&&t->kind==Hatch?t->id:-1;

@@ -23,6 +23,7 @@ struct World {
   bool driveOnline=false; // Last Watch is visit-local, outside the three saved systems.
   bool shipActive()const{return wing>=5?driveOnline:wing && (systems&(1u<<(wing-1)));}
   bool lastWatch();
+  bool visitField(int sector);
   void cycleLock();
   bool berth(int sector,int door=0);
   int hatch()const;
@@ -190,7 +191,7 @@ struct App {
   void sample(uint32_t& clockUs,uint32_t atUs,bool down,int x,int y);
   void advance(uint32_t elapsedUs,Input keys={});
   void rotate();
-  int page=-1; // -1 for the district index, 0..7 for individual journal pages
+  int page=-1; // -2 for field visits, -1 for the district index, 0..7 for individual journal pages
   void read(int district);
   const char* hint(int district)const;
   void render(Sink,void* context);

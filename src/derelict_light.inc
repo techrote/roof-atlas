@@ -135,6 +135,22 @@
         }
         const unsigned mul=int(32*gain);
         const unsigned rb=(r<<13)+(b<<2),green=g<<3;
+        // Both hot lobes and the beam can add at most 94 red, with
+        // green bounded by 35 and blue by 39. Even white stays inside
+        // each lane for gain <=20 (31*20+4*94 < 1024).
+        // Multiply R0 B0 G1 together, and G0 R1 B1 after a five-bit
+        // shift. Both channels still round only after adding the tint.
+        if(!eva&&pair&&mul<=20){
+          constexpr unsigned lanes=0x07e0f81fu;
+          unsigned v=color[x]|(unsigned(color[x+1])<<16);
+          unsigned lo=((v&lanes)*mul+rb+(green<<21))>>5;
+          unsigned hi=((v&~lanes)>>5)*mul+(rb<<11)+green;
+          v=(lo&lanes)|(hi&~lanes);
+          color[x]=uint16_t(v);
+          color[x+1]=uint16_t(v>>16);
+          x+=2;
+          continue;
+        }
         color[x]=watchPixel(color[x],mul,rb,green);++x;
         if(pair){color[x]=watchPixel(color[x],mul,rb,green);++x;}
       }

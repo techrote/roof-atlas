@@ -1924,6 +1924,7 @@ struct Renderer {
     }
   }
   #include "derelict_light.inc"
+  #include "field_light.inc"
   #include "fittings.inc"
 #if defined(ATLAS_HANDHELD)
   // The worker owns the lower rows of this strip. Keep the same global

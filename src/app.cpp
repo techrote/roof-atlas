@@ -1,4 +1,5 @@
 #include "atlas.h"
+#include "field.h"
 #include "textures.h"
 #include "blackwater.h"
 #include <algorithm>
@@ -18,6 +19,7 @@ const char* action(Use u,const World& w) {
   if(w.climbing)return "REVERSE";
   if(w.city){
     if(u==Hatch)return w.destination();
+    if(w.wing>=FieldBase&&u==Switch)return field(w.wing).verb;
     if(w.wing==5&&u==Switch)return "WAKE DRIVE";
     if(w.wing==6&&u==Lift)return w.feet>11?"TO SPAR":"TO ARRAY";
     if(w.wing==5&&u==Lift)return w.z>42?(w.feet>7?"TO AIRLOCK":"TO BRIDGE"):(w.feet>3?"TO SUMP":"TO CATWALK");
@@ -111,6 +113,7 @@ const char* App::hint(int d)const{
   if(unsigned(d)>=Areas)return "";
   const auto& w=world;
   if(w.city){
+    if(w.wing>=FieldBase)return w.shipActive()?field(w.wing).after:field(w.wing).before;
     if(w.wing==6)return w.feet>11?"Look aft across the broken ship.":"Lift on north spar / lock SE.";
     if(w.wing==5){
       if(w.feet<3)return w.driveOnline?"Ride back up to the catwalk.":"Wake the drive below the ring.";
@@ -197,6 +200,15 @@ void App::pointer(bool down,int x,int y){
   stop();
   if(!tapped)return;
   if(journal){
+    if(page==-2){
+      if(y>=36&&startY>=36){
+        const int row=(H-36)/(FieldCount+1);
+        const int i=(y-36)/row;
+        if(i!=(startY-36)/row)return;
+        if(i<FieldCount&&world.visitField(FieldBase+i))paused=false;
+      }
+      journal=false;page=-1;return;
+    }
     if(world.city){journal=false;return;}
     if(page<0&&startY<30&&y<30&&startX>W/2&&x>W/2){
       if(world.cityTrip())journal=paused=false;
@@ -236,7 +248,10 @@ void App::pointer(bool down,int x,int y){
 #endif
         quality=Quality((quality+1)%4);break;
       case 4:rotate();break;
-      case 5:world.pitch=0;menu=false;break;
+      case 5:
+        if(longPress){read(-1);page=-2;}
+        else{world.pitch=0;menu=false;}
+        break;
       case 6:sensitivity=sensitivity<1?1:sensitivity<1.4f?1.5f:.65f;break;
       case 7:
 #if defined(ATLAS_HANDHELD)
@@ -312,6 +327,18 @@ void App::overlay(int y,int rows,uint16_t* pixels,bool wirePrompt)const{
   const int W=width(),H=height();
   const World& w=world;
   Strip s{y,rows,W,pixels};
+  if(journal&&page==-2){
+    s.rect(0,0,W,H,dark);
+    s.center(W/2,11,"FIELD VISITS",2,white);
+    const int row=(H-36)/(FieldCount+1);
+    for(int i=0;i<=FieldCount;i++){
+      const int top=36+i*row;
+      s.rect(8,top+2,W-16,row-4,0x1168);
+      s.center(W/2,top+row/2-7,i==FieldCount?"CANCEL":fields[i].name,2,
+               i==FieldCount?gold:FieldBase+i==w.wing?white:cyan);
+    }
+    return;
+  }
   if((map||journal)&&w.wing==4){
     s.rect(0,0,W,H,dark);
     s.center(W/2,10,w.deck(),2,white);
@@ -334,6 +361,14 @@ void App::overlay(int y,int rows,uint16_t* pixels,bool wirePrompt)const{
     if(w.city){
       if(w.wing){
         s.center(W/2,9,w.deck(),2,white);
+        if(w.wing>=FieldBase){
+          const auto& site=field(w.wing);
+          s.center(W/2,48,site.note,1,white);
+          s.center(W/2,86,w.shipActive()?site.result:site.verb,1,gold);
+          s.center(W/2,119,hint(0),1,cyan);
+          s.center(W/2,H-40,"RESETS WHEN YOU LEAVE",1,muted);
+          s.center(W/2,H-19,"TAP TO RETURN",1,cyan);return;
+        }
         if(w.wing>=5){
           s.center(W/2,34,"RECOVERED VOICE / INTERSTELLAR",1,gold);
           s.center(W/2,61,"THE MANIFEST SAYS THIRTEEN.",1,cyan);
@@ -501,7 +536,12 @@ void App::overlay(int y,int rows,uint16_t* pixels,bool wirePrompt)const{
         continue;
       }
 #endif
-      if(i==10&&w.wing<5){
+      if(i==5){
+        s.center(cx,top+2,"LEVEL",1,gold);
+        s.center(cx,top+11,"HOLD / VISITS",1,cyan);
+        continue;
+      }
+      if(i==10&&(w.wing<5||w.wing>=FieldBase)){
         s.center(cx,top+2,"JOURNAL",1,gold);
         s.center(cx,top+11,"HOLD / LAST WATCH",1,cyan);
         continue;

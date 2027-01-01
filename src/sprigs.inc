@@ -1,6 +1,6 @@
 #if defined(ATLAS_HANDHELD)
   void choosePlants(Trim& d){
-    if(a.stableGrowth&&a.extendedGrowth&&w.wing==1){
+    if(a.stableGrowth&&a.extendedGrowth&&(w.wing==1||w.wing==7||w.wing==8)){
       d.broad=a.flora>=1;
       d.thicket=a.flora==3;
       if(a.flora>=2)d.sprig=sprig;

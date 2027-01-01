@@ -28,7 +28,7 @@ struct MotionOptions {
       }
       return dst<=limit;
     };
-    if(!number(route,27)||route==12||route==14||(route>15&&!(route&1)))return false;
+    if(!number(route,33)||route==12||route==14||(route>15&&!(route&1)))return false;
     if(!*p)return true;
     if(*p++!=' '||!number(mode,15))return false;
     if(!*p)return true;
@@ -47,7 +47,7 @@ struct MotionOptions {
         else{perfMask=uint8_t(value);tuning=0;}
       }
     }
-    if((route==11||(route>=17&&route<=23))&&mode==15&&!proof&&(!std::strcmp(p,"stride")||!std::strcmp(p,"stride1"))){
+    if((route==11||(route>=17&&route<=23)||route>=29)&&mode==15&&!proof&&(!std::strcmp(p,"stride")||!std::strcmp(p,"stride1"))){
       stride=true;
       quality=p[6]?Native:Half;
       sampling=quality==Half?2:0;
@@ -92,6 +92,9 @@ inline bool motionStart(App& app,int route){
     {15.5f,5,6.5f,2.37159265f,.16f}    // same pan, facing the freight hatch
   };
   auto& w=app.world;
+  if(route>=14&&route<=16&&!w.city&&w.visitField(route-7)){
+    w.messageTicks=0;return true;
+  }
   if(route>=8&&route<=10&&!w.city&&w.blackwater()){
     grotto::start(w,route==8?2.5f:route==9?177.f:361.f);
     w.messageTicks=0;
@@ -139,6 +142,11 @@ inline void motionFrame(App& app,int route,int index){
   constexpr float turns[]={.30f,.70f,-.54f};
   if(unsigned(index)>=24)return;
   Input input;
+  if(route>=14&&route<=16){
+    if(index<12)input.drive=1;
+    else input.turn=-.55f;
+    app.advance(100000,input);return;
+  }
   if(route>=11&&route<=13){
     if(route==12)input.turn=.28f; // turn across the whole bow from the high array
     else{

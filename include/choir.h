@@ -4,6 +4,9 @@
 #include "well.h"
 #include "derelict_trim.h"
 #include "eva_trim.h"
+#include "monsoon.h"
+#include "mangrove.h"
+#include "heliograph.h"
 #include "salvage.h"
 
 namespace atlas {
@@ -95,6 +98,12 @@ inline void fittings(Trim& d,int fx,bool deferMachines=false,bool stableGrowth=f
       d.line({x,6.04f,33.92f},{x+.56f,6.04f,33.92f},d.active?Lime:Amber,
         i==int(beat*14)?15:6,2);
     }
+  }else if(w.wing==7){
+    monsoonDetail(d,fx);
+  }else if(w.wing==8){
+    mangroveDetail(d,fx);
+  }else if(w.wing==9){
+    heliographDetail(d,fx);
   }else if(w.wing==6){
     exteriorDetail(d);
   }else if(w.wing==5){

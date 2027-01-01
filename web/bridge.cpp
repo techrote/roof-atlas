@@ -107,6 +107,7 @@ EMSCRIPTEN_KEEPALIVE void command(int code,int arg){
     case 16:if(unsigned(arg)<64)app.fxMask=arg;break;
     case 17:if(!app.world.city&&!visiting&&unsigned(arg)<8)app.world.systems=arg;break;
     case 18:if(!visiting&&app.world.blackwater())app.menu=app.map=app.journal=app.paused=false;break;
+    case 21:if(!visiting&&app.world.visitField(arg))app.menu=app.map=app.journal=app.paused=false;break;
     case 20:if(!visiting&&app.world.lastWatch())app.menu=app.map=app.journal=app.paused=false;break;
     case 19:guiding=!wasGuiding&&canGuide();break;
     case 13:if(!visiting&&app.world.cityTrip())app.menu=app.map=app.journal=app.paused=false;break;

@@ -831,6 +831,11 @@ void command(const char* cmd) {
     fence();w.x=x;w.feet=y;w.z=z;w.speed=0;
     w.yaw=pool?.27f:0;w.pitch=pool?.12f:0;w.checkpoint();
     app->idle=0;lastUs=micros();
+  } else if (n==7&&!strncmp(cmd,"field ",6)&&arg>=7&&arg<=9) {
+    if(visit.player||journal.pending||app->held||!app->world.visitField(arg)){
+      Serial.println("ERR finish interaction");return;
+    }
+    fence();app->idle=0;app->menu=app->map=app->journal=app->paused=false;lastUs=micros();
   } else if (!strcmp(cmd,"cave")||!strcmp(cmd,"derelict")) {
     if(visit.player||journal.pending||app->held||
        !(cmd[0]=='d'?app->world.lastWatch():app->world.blackwater())){

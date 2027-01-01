@@ -1,6 +1,8 @@
 // A single bounded renderer shared by the desktop, browser and classic ESP32.
 // Greedy exterior faces carry both visibility and the visible architectural lines.
 #include "atlas.h"
+#include "blackwater.h"
+#include "cave_garden.h"
 #include "skyline.h"
 // The full procedural garden exceeds the ESP32 instruction cache.
 // Keep its generator functions compact. The rasterizer below stays at O2.
@@ -220,6 +222,8 @@ uint32_t ATLAS_HOT clockUs(){
 Memory* mem=nullptr;
 constexpr int cap(int n,int a,int b){return n<a?a:n>b?b:n;}
 constexpr uint16_t rgb(int r,int g,int b){return uint16_t((cap(r,0,255)>>3)<<11|(cap(g,0,255)>>2)<<5|(cap(b,0,255)>>3));}
+#include "blackwater.inc"
+deep::Frame* surveyBuffer=nullptr;
 uint16_t add(uint16_t a,uint16_t b){
   return uint16_t(std::min(31,(a>>11)+(b>>11))*2048+
     std::min(63,((a>>5)&63)+((b>>5)&63))*32+std::min(31,(a&31)+(b&31)));
@@ -1220,7 +1224,7 @@ struct Renderer {
     dst=static_cast<uint16_t*>(__builtin_assume_aligned(dst,4));
     glow=static_cast<uint8_t*>(__builtin_assume_aligned(glow,2));
 #endif
-    // Both Native orientations have an even width. The single orphan
+    // Both selected widths are even. The single orphan
     // on the right of a winning run can never be followed by a winner.
     while(dst<endRow){
       if(!std::min(depth[0],depth[1]))break;
@@ -1238,12 +1242,46 @@ struct Renderer {
     }
     return int(dst-m.color);
   }
-  // Native Oxide, without luminous borders or ceiling attenuation.
-  // For q in [778,4095], (10000/q)*(16/183) < 1.125. The oblique
+  struct NativeRay {float originU,originV,rayU,rayV,stepU,stepV;};
+  // Horizontal decks and head-on walls often cover most of a scanline
+  // at one quantized depth. Select the mip pair and fractional blend
+  // once, even at grazing incidence. Step only the column. Accumulating
+  // UV deltas instead would move the occasional sample across a texel.
+#if defined(ARDUINO)
+  __attribute__((noinline))
+#endif
+  int ATLAS_HOT flatPrefix(const NativeRay& ray,int j,int remaining,int id,int step){
+    auto* dst=m.color+j;
+    const auto* depth=m.depth+j;
+    const auto* stop=dst+remaining;
+    const unsigned q=*depth;
+    const float distance=distances.values[q];
+    const auto& g=m.faces[id];
+    const int mat=g.mat&15,level=step>>3;
+    const auto* lut=m.lut[mat][g.planeAxis>>6];
+    const auto* samples=skin::oxidePairs[OxideBlend::slot(mat)]+OxideBlend::offset[level];
+    const auto* mix=blend.bias[step&7];
+    const int shift=level+2,base=13-int(distance*.39f);
+    float column=width-remaining+.5f-cx;
+    do{
+      const float u=ray.originU+(ray.rayU+ray.stepU*column)*distance;
+      const float v=ray.originV+(ray.rayV+ray.stepV*column)*distance;
+      // The mip row pitch is 2^(5-level). Packing V seven bits
+      // above U makes a single final shift select both coordinates.
+      const unsigned packed=(((coord64(v)&124u)>>shift)<<7)|(coord64(u)&124u);
+      const int value=base+mix[samples[packed>>shift]];
+      uint16_t col=lut[cap(value,0,15)];
+      if(*dst&0x8000)col=uint16_t(((col>>1)&0x7bef)+((col>>2)&0x39e7));
+      *dst++=col;
+      ++depth;column+=1.f;
+    }while(dst<stop&&*depth==q&&(*dst&0x7fff)==id);
+    return int(dst-m.color);
+  }
+  // Oxide, without luminous borders or ceiling attenuation. For q in
+  // [778*div,4095], (10000/q)*(16*div/183) < 1.125. The oblique
   // term is below the same mip threshold when q^2 > slope*1e8/1.125.
   // Round that threshold up with room for binary32 roundoff. Test
   // every depth. On failure resume the ordinary mip loop at that pixel.
-  struct NativeRay {float originU,originV,rayU,rayV,stepU,stepV;};
 #if defined(ARDUINO)
   __attribute__((noinline))
 #endif
@@ -1288,7 +1326,9 @@ struct Renderer {
     auto* const stripGlow=m.glow;
     const bool compact=(a.tuning&4)!=0;
     const bool paired=a.faceMode>=10&&pack&&skin::Oxide>=0&&pack==&skin::packs[skin::Oxide];
-    const bool nearest=tuned&&div==1&&a.nativeSurface&&compact&&paired&&(a.perfMask&32)&&!stagger;
+    const bool direct=div==1||(earlyGarden&&w.wing==1&&div==2&&a.sampling==2);
+    const bool nearest=tuned&&direct&&a.nativeSurface&&compact&&paired&&(a.perfMask&32)&&!stagger;
+    const unsigned minQ=778u*div-1;
     uint8_t* winners=earlyGarden?behindTrim:(bins&&!cached?bins+band*stride:nullptr);
     if(winners&&!earlyGarden)std::memset(winners,0,stride);
     const float invF=1.f/f,origin[]={eye.x,eye.y,eye.z};
@@ -1349,15 +1389,26 @@ struct Renderer {
         if(winners)winners[id>>3]|=uint8_t(1u<<(id&7));
         const Face& g=m.faces[id];
         const int axis=g.planeAxis>>6,mat=g.mat&15;
-        if(nearest&&q-778u<4096u-778u&&mat!=Air&&mat!=Dormant&&mat!=Power&&mat!=Path&&!(axis==1&&(g.mat&16))){
+        if(nearest&&q<4096&&mat!=Air&&mat!=Dormant&&mat!=Power&&mat!=Path&&!(axis==1&&(g.mat&16))){
           const float slope=slopes[baseIndex[axis]+(g.planeAxis&63)]*.5f;
-          const unsigned limit=std::max(777u*777u,unsigned(slope*88890000.f)+8u);
           // Oxide pairs are defined only for two-cell tiles at contrast 8.
           const auto& def=pack->materials[mat];
-          if(q*q>limit&&def.repeat==2&&def.contrast==8){
-            const int stop=nativePrefix(rays[axis],j,width-x,id,limit);
-            x+=stop-j;j=stop;
-            continue;
+          if(def.repeat==2&&def.contrast==8){
+            const unsigned limit=std::max(minQ*minQ,unsigned(slope*88890000.f)+8u);
+            if(q*q>limit){
+              const int stop=nativePrefix(rays[axis],j,width-x,id,limit);
+              x+=stop-j;j=stop;
+              continue;
+            }
+            if(x+3<width&&stripDepth[j+1]==q&&stripDepth[j+2]==q&&stripDepth[j+3]==q){
+              const float t=distances.values[q];
+              const int step=skin::lod(t*std::max(invF*16.f,t*slope));
+              if(step<32){
+                const int stop=flatPrefix(rays[axis],j,width-x,id,step);
+                x+=stop-j;j=stop;
+                continue;
+              }
+            }
           }
         }
         const bool signal=mat==Power||mat==Dormant,neon=a.style==Neon&&!signal;
@@ -2390,7 +2441,7 @@ bool checkProjectionMath(){
 }
 #endif
 void releaseFittings(){Renderer::pool().clear();}
-bool initRenderer(){if(!mem)mem=new(std::nothrow) Memory;return mem!=nullptr;}
+bool initRenderer(){if(surveyBuffer)return true;if(!mem)mem=new(std::nothrow) Memory;return mem!=nullptr;}
 size_t rendererBytes(){return sizeof(Memory);}
 void App::render(Sink sink,void* context){
 #if defined(ATLAS_HANDHELD)
@@ -2401,6 +2452,30 @@ void App::render(Sink sink,void* context){
 #endif
 #endif
   if(!sink||!initRenderer())return;
+#if defined(ATLAS_HANDHELD)
+  if(world.wing==1||world.wing==4){
+    static StripWorker worker;
+    crew=&worker;
+  }
+#endif
+  if(world.wing==4&&!menu&&!map&&!journal){
+    if(!surveyBuffer){
+      mem->~Memory();
+      surveyBuffer=new(static_cast<void*>(mem)) deep::Frame;
+      mem=nullptr;
+    }
+#if defined(ATLAS_HANDHELD)
+    assisted=handheld&&crew->ready();
+#endif
+    stats.divisor=divisor();
+    deep::View(*surveyBuffer,*this,stats.divisor).draw(sink,context);
+    return;
+  }
+  if(surveyBuffer){
+    surveyBuffer->~Frame();
+    mem=new(static_cast<void*>(surveyBuffer)) Memory;
+    surveyBuffer=nullptr;
+  }
   if(menu||map||journal){
 #if defined(ATLAS_HANDHELD)
     mem->resident=false;
@@ -2427,9 +2502,7 @@ void App::render(Sink sink,void* context){
   Renderer r(*this,d);
 #if defined(ATLAS_HANDHELD)
   if(r.fast && faceMode>=5 && world.wing==1){
-    static StripWorker worker;
-    crew=&worker;
-    assisted=worker.ready();
+    assisted=crew->ready();
   }
   if(assisted){
     Renderer other(*this,d);

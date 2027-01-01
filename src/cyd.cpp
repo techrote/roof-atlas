@@ -433,14 +433,16 @@ void present(bool allowYield=false,uint32_t* done=nullptr,bool measure=false,uin
   app->service=allowYield?sampleDuringDraw:sampleOnly;
   app->submitScaled=scaledStrip;
   const bool garden=app->handheld&&app->world.wing==1&&app->faceMode>=15;
-  activeSampling=garden&&app->divisor()==2&&!app->menu&&!app->map&&!app->journal?app->sampling:0;
+  const bool cave=app->world.wing==4;
+  activeSampling=(garden||cave)&&app->divisor()==2&&!app->menu&&!app->map&&!app->journal?app->sampling:0;
+  if(cave&&(activeSampling==3||activeSampling==4||activeSampling==7))activeSampling=2;
   // Pulse on the simulation clock. Menus and paused scenes do not
   // advance the pattern. Only Ripple uses the tagged visible surfaces.
   app->ripple=activeSampling==7?&halfStream.wet:nullptr;
   app->samplePhase=activeSampling>=6&&app->fx&&app->animation?uint8_t(app->artTime/6):0;
   // Only the ordinary landscape Weave schedule has six 40-row
   // bands, no history and a disjoint 16-row depth allocation.
-  const bool weave=activeSampling==2&&app->landscape&&dmaCapacity==BandPixels&&
+  const bool weave=garden&&activeSampling==2&&app->landscape&&dmaCapacity==BandPixels&&
                    (app->perfMask&16)&&!(app->tuning&16)&&app->world.city;
   const bool native=garden&&app->landscape&&app->world.city&&dmaCapacity==BandPixels&&
                     app->divisor()==1&&!app->menu&&!app->map&&!app->journal;
@@ -603,11 +605,11 @@ struct Benchmark {
     tail.close();
     if(complete&&stride){
       const auto& w=app->world;
-      Serial.printf("{\"type\":\"motion\",\"route\":5,\"stride\":true,\"frames\":%d,\"ticks\":%u,"
+      Serial.printf("{\"type\":\"motion\",\"route\":%d,\"stride\":true,\"frames\":%d,\"ticks\":%u,"
                     "\"revision\":\"%s\",\"pipeline\":%u,\"dma_pixels\":%d,\"quality\":%u,\"sampling\":%u,"
                     "\"flora\":%u,\"wrong_mode\":%u,\"contacts\":%u,\"dropped\":%u,\"input_drops\":%u,"
                     "\"overflows\":%u,\"fallbacks\":%u,\"min_heap\":%u,\"end\":[%d,%d,%d,%d],\"parts\":[",
-                    StrideFrames,w.tick,ATLAS_FW_REVISION,app->pipeline(),dmaCapacity,unsigned(app->quality),
+                    probe/2,StrideFrames,w.tick,ATLAS_FW_REVISION,app->pipeline(),dmaCapacity,unsigned(app->quality),
                     unsigned(app->sampling),unsigned(app->flora),wrongMode,unsigned(w.contacts),app->stats.dropped,
                     inputDrops-drops,overflow,sampleFallbacks-fallbacks,lowHeap,int(w.x*100),int(w.feet*100),int(w.z*100),int(w.yaw*100));
       parts[0].report();
@@ -813,6 +815,12 @@ void command(const char* cmd) {
     fence();w.x=x;w.feet=y;w.z=z;w.speed=0;
     w.yaw=pool?.27f:0;w.pitch=pool?.12f:0;w.checkpoint();
     app->idle=0;lastUs=micros();
+  } else if (!strcmp(cmd,"cave")) {
+    if(visit.player||journal.pending||app->held||!app->world.blackwater()){
+      Serial.println("ERR finish interaction");return;
+    }
+    fence();app->idle=0;
+    app->menu=app->map=app->journal=app->paused=false;lastUs=micros();
   } else if (!strcmp(cmd,"board")) {
     if(visit.player||journal.pending||app->world.city||!app->world.cityTrip()){
       Serial.println("ERR leave current visit");return;

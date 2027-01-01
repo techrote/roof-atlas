@@ -49,6 +49,7 @@ struct World {
     float yaw,pitch,safeYaw,safePitch;
     uint8_t seen[3][128];
   } expedition{};
+  bool blackwater();
   bool cityTrip(); // toggle the optional unsaved district
   bool lockedLift()const;
   char message[48]{}; uint32_t messageTicks=0;

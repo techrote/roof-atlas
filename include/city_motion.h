@@ -1,5 +1,6 @@
 #pragma once
 #include "atlas.h"
+#include "blackwater.h"
 #include <cstring>
 
 namespace atlas {
@@ -27,7 +28,7 @@ struct MotionOptions {
       }
       return dst<=limit;
     };
-    if(!number(route,15)||route==12||route==14)return false;
+    if(!number(route,21)||route==12||route==14||(route>15&&!(route&1)))return false;
     if(!*p)return true;
     if(*p++!=' '||!number(mode,15))return false;
     if(!*p)return true;
@@ -46,7 +47,7 @@ struct MotionOptions {
         else{perfMask=uint8_t(value);tuning=0;}
       }
     }
-    if(route==11&&mode==15&&!proof&&(!std::strcmp(p,"stride")||!std::strcmp(p,"stride1"))){
+    if((route==11||route>=17)&&mode==15&&!proof&&(!std::strcmp(p,"stride")||!std::strcmp(p,"stride1"))){
       stride=true;
       quality=p[6]?Native:Half;
       sampling=quality==Half?2:0;
@@ -57,9 +58,10 @@ struct MotionOptions {
     else if(!std::strcmp(p,"third"))quality=Third;
     else if(!std::strcmp(p,"auto"))adaptive=true;
     else if(!std::strcmp(p,"rates")&&route==11)adaptive=rates=true;
-    else if((route==11||route==13||route==15)&&mode==15){
+    else if((route==11||route==13||route==15||route>=17)&&mode==15){
       constexpr const char* names[]={"half","edge","weave","stagger","temporal","contour","current","ripple"};
       for(int i=1;i<8;++i)if(!std::strcmp(p,names[i])){
+        if(route>=17&&(i==3||i==4||i==7))return false;
         sampling=uint8_t(i);quality=Half;return true;
       }
       return false;
@@ -90,6 +92,11 @@ inline bool motionStart(App& app,int route){
     {15.5f,5,6.5f,2.37159265f,.16f}    // same pan, facing the freight hatch
   };
   auto& w=app.world;
+  if(route>=8&&route<=10&&!w.city&&w.blackwater()){
+    grotto::start(w,route==8?2.5f:route==9?177.f:361.f);
+    w.messageTicks=0;
+    return true;
+  }
   if(unsigned(route)>=8||w.city||w.climbing)return false;
   w.cityPower=route!=0;
   if(!w.cityTrip())return false;
@@ -105,6 +112,7 @@ inline bool motionStart(App& app,int route){
 // A continuous out-and-back through the entrance, with three samples to
 // decelerate at each end. No camera resets, idle holds or mesh rebuilds.
 inline void strideFrame(App& app,int frame){
+  if(app.world.wing==4){grotto::follow(app);return;}
   const int i=frame%48;
   Input input;
   if(i<12)input.drive=1;
@@ -116,6 +124,7 @@ inline void strideFrame(App& app,int frame){
 // Six simulation ticks per sample on the three original walks and the
 // hatch approach. Auto uses the ordinary motion and turn timers.
 inline void motionFrame(App& app,int route,int index){
+  if(app.world.wing==4){grotto::follow(app);return;}
   constexpr float turns[]={.30f,.70f,-.54f};
   if(unsigned(route)>=8||unsigned(index)>=24)return;
   Input input;

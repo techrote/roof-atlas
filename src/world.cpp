@@ -4,6 +4,7 @@
 #include "grow.h"
 #include "annex.h"
 #include "well.h"
+#include "blackwater.h"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -458,7 +459,7 @@ const Trigger* nearest(const World& w) {
 void survey(World& w){
   // Reveal the near floor and blocking walls. An unseen corridor behind a
   // wall stays hidden even if the other side lies inside the search radius.
-  if(w.climbing)return;
+  if(w.climbing||w.wing==4)return;
   int cx=int(w.x),cz=int(w.z),level=int(w.feet);
   auto* bits=w.seen[(level-1)/4];
   for(int j=-4;j<=4;j++)for(int i=-4;i<=4;i++){
@@ -605,6 +606,7 @@ void World::rebuild(){
     if(wing==1)grow(b);
     else if(wing==2)annex(b);
     else if(wing==3)well(b);
+    else if(wing==4){} // continuous survey has no packed blocks
     else{
       buildTideworks(*this);
       // Original north ticket hall. Board from either side of the sign.
@@ -659,7 +661,14 @@ bool World::cityTrip(){
 }
 
 namespace {
-const char* const decks[]={"TIDEWORKS","GROW LADDER","GREENGLASS","INSTRUMENT WELLS"};
+const char* const decks[]={"TIDEWORKS","GROW LADDER","GREENGLASS","INSTRUMENT WELLS","BLACKWATER DEEP"};
+}
+bool World::blackwater(){
+  if(climbing||wing==4||(!city&&!cityTrip()))return false;
+  wing=4;rebuild();
+  grotto::start(*this,2.5f);
+  notify(*this,deck());
+  return true;
 }
 const char* World::deck()const{return decks[wing];}
 int World::hatch()const{
@@ -696,11 +705,13 @@ bool World::lockedLift()const{
 }
 
 Use World::nearby()const{
+  if(wing==4)return z<2||z>grotto::Length-3?Exit:None;
   const Trigger* t=nearest(*this);
   return t?t->kind:None;
 }
 
 bool World::stand(float px,float py,float pz,bool support)const{
+  if(wing==4)return grotto::inside(px,pz)&&std::abs(py-grotto::section(pz).y)<.01f;
   if(!std::isfinite(px)||!std::isfinite(py)||!std::isfinite(pz)||
      px<radius||pz<radius||px>=32-radius||pz>=extent(2)-radius||py<1||py+body>=extent(1))return false;
   // The exterior perimeter wall also tops out at nine. It cannot be reached
@@ -727,6 +738,7 @@ void World::step(Input input){
   if(messageTicks)--messageTicks;
   if(input.recover){returnSafe(*this);notify(*this,"Checkpoint");return;}
   if(input.action){
+    if(wing==4&&nearby()==Exit){cityTrip();return;}
     const Trigger* t=nearest(*this);
     if(t){interact(*this,*t);return;}
   }
@@ -754,9 +766,16 @@ void World::step(Input input){
   float drive=sane(input.drive),side=sane(input.strafe);
   const float mag2=drive*drive+side*side;
   if(mag2>1){const float gain=1/std::sqrt(mag2);drive*=gain;side*=gain;}
-  speed=approach(speed,drive*2.1f,7.f*dt);
+  speed=approach(speed,drive*(wing==4?3.25f:2.1f),7.f*dt);
   float s=std::sin(yaw),c=std::cos(yaw);
   float dx=(s*speed+c*side*2.1f)*dt*.5f,dz=(c*speed-s*side*2.1f)*dt*.5f;
+  if(wing==4){
+    if(dx||dz)grotto::walk(*this,2*dx,2*dz);
+    if(int(z/60)!=oldZ/60){
+      checkpoint();notify(*this,grotto::reach(z));
+    }
+    return;
+  }
   bool hit=false;
   if(dx!=0||dz!=0){
     for(int i=0;i<2;i++){

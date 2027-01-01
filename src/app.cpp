@@ -1,5 +1,6 @@
 #include "atlas.h"
 #include "textures.h"
+#include "blackwater.h"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -107,6 +108,7 @@ const char* App::hint(int d)const{
   if(unsigned(d)>=Areas)return "";
   const auto& w=world;
   if(w.city){
+    if(w.wing==4)return "Follow the lamps to Last Light.";
     if(w.wing==1){
       if(w.shipActive())return "Orchard open / north on deck 4.";
       if(w.feet>7)return "Valve on deck 1. Descend west.";
@@ -207,11 +209,19 @@ void App::pointer(bool down,int x,int y){
     if(item(startX,startY,W,H)!=k)return;
     switch(k){
       case 0:menu=false;break;
-      case 1:menu=false;map=true;break;
+      case 1:
+        menu=false;
+        if(!longPress||!world.blackwater())map=true;
+        else paused=false;
+        break;
       case 2:style=Style((style+1)%3);break;
       case 3:
 #if defined(ATLAS_HANDHELD)
-        if(longPress&&world.wing==1){sampling=(sampling+1)%8;break;}
+        if(longPress&&(world.wing==1||world.wing==4)){
+          do{sampling=(sampling+1)%8;}
+          while(world.wing==4&&(sampling==3||sampling==4||sampling==7));
+          break;
+        }
 #endif
         quality=Quality((quality+1)%4);break;
       case 4:rotate();break;
@@ -288,6 +298,22 @@ void App::overlay(int y,int rows,uint16_t* pixels,bool wirePrompt)const{
   const int W=width(),H=height();
   const World& w=world;
   Strip s{y,rows,W,pixels};
+  if((map||journal)&&w.wing==4){
+    s.rect(0,0,W,H,dark);
+    s.center(W/2,10,w.deck(),2,white);
+    for(int i=0;i<8;++i){
+      const int top=40+(H-86)*i/8;
+      s.text(15,top,grotto::reach(60.f*i),1,i==int(w.z/60)?gold:muted);
+    }
+    for(int i=0;i<H-86;++i){
+      auto r=grotto::section(i*grotto::Length/(H-86));
+      s.rect(W-80+int(r.x*2-r.road),40+i,2*int(r.road)+2,1,0x22e9);
+    }
+    s.rect(W-82+int(w.x*2),38+int((H-86)*w.z/grotto::Length),5,5,gold);
+    char info[40];std::snprintf(info,sizeof info,"%d / 480 M   TAP TO RETURN",int(w.z));
+    s.center(W/2,H-36,info,1,cyan);
+    s.center(W/2,H-18,"RECOVER / LAST REACH",1,white);return;
+  }
   if(journal){
     s.rect(0,0,W,H,dark);
     char buf[48];
@@ -439,7 +465,7 @@ void App::overlay(int y,int rows,uint16_t* pixels,bool wirePrompt)const{
       int cx=W/4+(i%2)*W/2,top=30+rowHeight(H)*(i/2)+(rowHeight(H)-20)/2;
       s.rect(cx-W/4+6,top,W/2-12,20,0x1168);
 #if defined(ATLAS_HANDHELD)
-      if(i==3&&w.wing==1){
+      if(i==3&&(w.wing==1||w.wing==4)){
         static constexpr const char* halfNames[]={"HOLD / NEAREST","HOLD / EDGE","HOLD / WEAVE","HOLD / STAGGER","HOLD / TEMPORAL","HOLD / CONTOUR","HOLD / CURRENT","HOLD / RIPPLE"};
         s.center(cx,top+2,labels[i],1,gold);
         s.center(cx,top+11,halfNames[sampling%8],1,cyan);
@@ -452,6 +478,11 @@ void App::overlay(int y,int rows,uint16_t* pixels,bool wirePrompt)const{
         continue;
       }
 #endif
+      if(i==1&&w.wing!=4){
+        s.center(cx,top+2,"MAP",1,gold);
+        s.center(cx,top+11,"HOLD / CAVE",1,cyan);
+        continue;
+      }
       if(i==11&&w.wing==1){
         s.center(cx,top+2,labels[i],1,gold);
         s.center(cx,top+11,fxMask&48?"HOLD / HIDE BLOOM":"HOLD / SHOW BLOOM",1,cyan);

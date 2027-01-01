@@ -1,5 +1,6 @@
 // No duplicate simulation in JavaScript. Browser input enters the same App as touch.
 #include "atlas.h"
+#include "blackwater.h"
 #include "preview.h"
 #include "textures.h"
 #include <algorithm>
@@ -9,6 +10,17 @@
 namespace {
 atlas::App app,expedition;
 bool visiting=false;
+bool guiding=false;
+unsigned guideUs=0;
+void stopGuide(){
+  if(guiding)app.stop();
+  guideUs=0;
+  guiding=false;
+}
+bool canGuide(){
+  return !visiting&&app.world.wing==4&&app.world.z<=atlas::grotto::Length-3&&
+         !app.paused&&!app.menu&&!app.map&&!app.journal;
+}
 uint16_t image[76800];
 uint8_t progress[atlas::SaveSize];
 void strip(void*,int y,int rows,const uint16_t* data){
@@ -16,7 +28,9 @@ void strip(void*,int y,int rows,const uint16_t* data){
 }
 }
 extern "C" {
-EMSCRIPTEN_KEEPALIVE void start(unsigned seed){visiting=false;app.init(atlas::Hybrid,seed);app.quality=atlas::Native;app.pack=1;}
+EMSCRIPTEN_KEEPALIVE void start(unsigned seed){stopGuide();visiting=false;app.init(atlas::Hybrid,seed);app.quality=atlas::Native;app.pack=1;}
+EMSCRIPTEN_KEEPALIVE const char* reachName(int i){return atlas::grotto::reach(60.f*i);}
+EMSCRIPTEN_KEEPALIVE float surveyX(int i){return atlas::grotto::ring(i).x;}
 EMSCRIPTEN_KEEPALIVE const char* packName(int i){
   return unsigned(i)<atlas::skin::PackCount?atlas::skin::packs[i].name:"";
 }
@@ -45,6 +59,7 @@ EMSCRIPTEN_KEEPALIVE uint8_t* swatch(int slot,int level){
 EMSCRIPTEN_KEEPALIVE const char* hatchName(){return app.world.destination();}
 EMSCRIPTEN_KEEPALIVE const char* clue(){return app.hint(app.world.area);}
 EMSCRIPTEN_KEEPALIVE void visit(int stage){
+  stopGuide();
   app.stop();
   if(stage>0){
     if(!visiting)expedition=app;
@@ -58,9 +73,19 @@ EMSCRIPTEN_KEEPALIVE void visit(int stage){
     visiting=false;
   }
 }
-EMSCRIPTEN_KEEPALIVE void pointer(int down,int x,int y){app.pointer(down,x,y);}
+EMSCRIPTEN_KEEPALIVE void pointer(int down,int x,int y){
+  stopGuide();
+  // A long hold on Map in a disposable Orrery visit stays a map request.
+  if(visiting&&app.menu&&!down)app.contactMs=0;
+  app.pointer(down,x,y);
+}
 EMSCRIPTEN_KEEPALIVE void command(int code,int arg){
-  app.stop();
+  const bool wasGuiding=guiding;
+  // Compare style, quality and light levels during the same walk.
+  if(!guiding||(code!=1&&code!=6&&code!=7&&code!=15)){
+    stopGuide();
+    app.stop();
+  }
   switch(code){
     case 0:app.world.jump(arg);app.menu=app.map=app.journal=false;app.paused=false;break;
     case 1:if(unsigned(arg)<3)app.style=atlas::Style(arg);break;
@@ -81,6 +106,8 @@ EMSCRIPTEN_KEEPALIVE void command(int code,int arg){
     case 15:if(unsigned(arg)<3)app.fx=arg;break;
     case 16:if(unsigned(arg)<64)app.fxMask=arg;break;
     case 17:if(!app.world.city&&!visiting&&unsigned(arg)<8)app.world.systems=arg;break;
+    case 18:if(!visiting&&app.world.blackwater())app.menu=app.map=app.journal=app.paused=false;break;
+    case 19:guiding=!wasGuiding&&canGuide();break;
     case 13:if(!visiting&&app.world.cityTrip())app.menu=app.map=app.journal=app.paused=false;break;
   }
 }
@@ -111,6 +138,10 @@ EMSCRIPTEN_KEEPALIVE int state(int code){
     case 43:return app.fx;
     case 44:return app.fxMask;
     case 45:return app.world.hatch();
+    case 46:return guiding;
+    case 47:return int(app.world.z*10);
+    case 48:return int(app.world.x*10);
+    case 49:return canGuide();
     case 40:return int(app.stats.segments);
     default:if(code>=20&&code<28)return app.world.discovered[code-20]|(app.world.restored[code-20]<<2);
   }
@@ -120,6 +151,16 @@ EMSCRIPTEN_KEEPALIVE uint8_t* save(){(visiting?expedition:app).world.save(progre
 EMSCRIPTEN_KEEPALIVE int restore(){return app.world.load(progress);}
 EMSCRIPTEN_KEEPALIVE uint16_t* frame(unsigned us,int drive,int turn,int side,int look){
   atlas::Input k;k.drive=float(drive);k.turn=float(turn);k.strafe=float(side);k.look=float(look);
-  app.advance(us,k);app.render(strip,nullptr);return image;
+  if(drive||turn||side||look||!canGuide())stopGuide();
+  if(guiding){
+    // Match the handheld survey, independently of the browser refresh rate.
+    guideUs+=us;
+    while(guideUs>=100000){
+      guideUs-=100000;
+      atlas::grotto::follow(app);
+      if(!canGuide())stopGuide();
+    }
+  }else app.advance(us,k);
+  app.render(strip,nullptr);return image;
 }
 }

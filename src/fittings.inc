@@ -809,7 +809,7 @@
     float floor=4.6f,deck=5,angle=.21f,gate=26,west=14,three=3,bulb=6.5f,four=4,drain=10.5f,
           slope=.54f,tilt=.43f,slot=24.8f,step=3.9f,seven=7,ten=10,gain=4.5f,
           low=4.9f,sprayStart=11,split=25,ceiling=8.625f,sprayMid=16,feed=15.1f,pool=5.5f,eight=8,
-          north=21,rise=.33f,sun=24.9f;
+          north=21,rise=.33f,sun=24.9f,east=25.125f,radius=5.002f,fifth=.2f;
   };
   static ATLAS_INLINE const Lamps* gardenLamps(){
     static Lamps lamps;
@@ -903,7 +903,46 @@
     const auto packed=tintTable().value[amber>>2][(fog+2)>>2];
     return std::min(packed,(unsigned(gain)<<16)|(packed&65535));
   }
-  template<bool native=false> ATLAS_INLINE unsigned lampAt(float x,float y,float z,float t,int q)const{
+  // Above the deck, positive lamp and spray require x+z < 24.34
+  // and > 26.1 respectively. Split in the dead zone so every east
+  // sample also passes the sunlight gate (25.125 - .33*.4 > 24.9).
+  // For a shared-depth run, height and spray reach are row constants.
+  static ATLAS_INLINE unsigned deckLight(const Lamps* c,float x,float z,float h,float along,
+                                         int fog,float loss,float reach){
+    if(along>c->gate)return farLamp(x,h,along,fog);
+    int gain=8+cap(int(along),5,11)-(fog>>1),blue=fog,amber=0;
+    if(along<c->north){
+      const float side=x+z;
+      bool sunlight=true;
+      if(side<c->east){
+        const int lamp=std::max(0,22-int(c->three*std::abs(x-c->bulb)+c->four*std::abs(z-c->drain)));
+        gain+=lamp;blue+=lamp>>1;
+        sunlight=side+c->rise*h>=c->sun;
+      }else{
+        const float dx=x-c->feed,dz=z-c->sprayMid;
+        // |dx-dz| <= |dx|+|dz|. Reject only outside the diagonal
+        // envelope, then use the original binary32 falloff in order.
+        if(std::abs(dx-dz)<reach){
+          const int spray=25-int(c->deck*std::abs(dx)+loss+c->deck*std::abs(dz));
+          blue+=std::max(0,spray);
+        }
+      }
+      if(sunlight){
+        const float across=x+c->slope*h+c->tilt*along-c->slot;
+        const float band=std::min(std::abs(across)*c->seven,std::abs(across+c->step)*c->ten);
+        amber=std::max(0,31-int(band+c->gain*std::abs(along-c->west)));
+        gain+=amber>>1;
+      }
+    }
+    const auto packed=tintTable().value[amber>>2][(blue+2)>>2];
+    return std::min(packed,(unsigned(std::max(8,gain))<<16)|(packed&65535));
+  }
+  static ATLAS_INLINE float sprayReach(const Lamps* c,float y,float loss){
+    // A positive spray has loss < 25 and each horizontal delta < 5.
+    // .002 exceeds the binary32 bound at either end by over 100x.
+    return y>c->low?c->radius-loss*c->fifth:0.f;
+  }
+  ATLAS_INLINE unsigned lampAt(float x,float y,float z,float t,int q)const{
     const Lamps* c=gardenLamps();
     if(y<c->floor)return autoLight(x,y,z,t);
     if(z<=c->deck&&q>1250)return 13u<<16;
@@ -915,10 +954,7 @@
     if(along>=c->north){
       // Above 21 the lamp, spray and southern slots have all faded.
       // The spray reaches furthest at h=.5, along<21-.21*.5.
-      if(along>c->gate){
-        if constexpr(native){if(a.fastLamp)return farLamp(x,h,along,fog);}
-        return autoLight(x,y,z,t);
-      }
+      if(along>c->gate)return autoLight(x,y,z,t);
     }else{
       if(side<c->split){
         const int lamp=std::max(0,22-int(c->three*std::abs(x-c->bulb)+c->four*std::abs(z-c->drain)));
@@ -972,8 +1008,13 @@
     }
     const float t=distances.values[q];
     const auto off=lampColumns[column];
-    return lampAt<true>(eye.x+t*(row.ray.x+off.dx),eye.y+t*row.ray.y,
-                  eye.z+t*(row.ray.z-off.dz),t,q);
+    const float x=eye.x+t*(row.ray.x+off.dx),y=eye.y+t*row.ray.y,z=eye.z+t*(row.ray.z-off.dz);
+    if(!a.fastLamp)return lampAt(x,y,z,t,q);
+    const auto* c=gardenLamps();
+    if(y<c->floor)return autoLight(x,y,z,t);
+    if(z<=c->deck&&q>1250)return 13u<<16;
+    const float h=y-c->deck,along=z-c->angle*h,loss=c->eight*std::abs(y-c->pool);
+    return deckLight(c,x,z,h,along,cap(int(t)-7,0,20),loss,sprayReach(c,y,loss));
   }
   template<bool cones>
   ATLAS_INLINE void gardenRowsLit(){
@@ -1055,12 +1096,7 @@
       }
       const float along=z-dz;
       unsigned ink;
-      if(y<c->floor||along>c->gate){
-        if constexpr(columns){
-          if(a.fastLamp&&y>=c->floor)ink=farLamp(x,h,along,fog);
-          else ink=autoLight(x,y,z,t);
-        }else ink=autoLight(x,y,z,t);
-      }
+      if(y<c->floor||along>c->gate)ink=autoLight(x,y,z,t);
       else{
         int gain=flat+cap(int(along)-5,0,6),blue=fog,amber=0;
         if(along<c->north){
@@ -1100,7 +1136,26 @@
 #endif
   int ATLAS_HOT nativeRun(uint16_t* dst,const uint16_t* depth,int remaining,
                          const GardenRow& row,int column)const{
-    return lampRun<true>(dst,depth,remaining,row,0,lampColumns+(unsigned(column)>>1));
+    const LampColumn* off=lampColumns+(unsigned(column)>>1);
+    const auto* c=gardenLamps();
+    const int q=*depth;
+    const float t=distances.values[q],y=eye.y+t*row.ray.y;
+    if(!a.fastLamp||y<c->floor)return lampRun<true>(dst,depth,remaining,row,0,off);
+    const float h=y-c->deck,dz=c->angle*h,loss=c->eight*std::abs(y-c->pool);
+    const float reach=sprayReach(c,y,loss);
+    const int fog=cap(int(t)-7,0,20);
+#if defined(__GNUC__)
+    dst=static_cast<uint16_t*>(__builtin_assume_aligned(dst,4));
+#endif
+    int i=0;
+    do{
+      const auto p=*off++;
+      const float x=eye.x+t*(row.ray.x+p.dx),z=eye.z+t*(row.ray.z-p.dz);
+      const unsigned ink=deckLight(c,x,z,h,z-dz,fog,loss,reach);
+      std::memcpy(dst+i,&ink,4);
+      i+=2;
+    }while(i<remaining&&depth[i]==q);
+    return i;
   }
   // Light two RGB565 pixels with a shared 2x2 anchor in two multiplies.
   // Red and blue of pixel 0 share a word with green of pixel 1. The
@@ -1237,6 +1292,12 @@
 #endif
   static int ATLAS_HOT nativeFill(uint16_t* color,const uint16_t* depth,
                                   const uint16_t* ink,uint16_t* edges){
+    return fillBlocks<false>(color,depth,ink,edges);
+  }
+  enum EdgeFlag : unsigned { TopRight=256, BottomLeft=512, BottomRight=1024 };
+  template<bool flags>
+  static ATLAS_INLINE int fillBlocks(uint16_t* color,const uint16_t* depth,
+                                     const uint16_t* ink,uint16_t* edges){
     constexpr int pitch=Span;
 #if defined(__GNUC__)
     ink=static_cast<const uint16_t*>(__builtin_assume_aligned(ink,4));
@@ -1246,9 +1307,16 @@
       const unsigned q=depth[x],tolerance=(q*43691u)>>21;
       const unsigned low=q-tolerance;
       const unsigned top=depth[x+1]-low;
-      const unsigned bottom=std::max(depth[x+pitch]-low,depth[x+pitch+1]-low);
-      if(std::max(top,bottom)>tolerance*2){
-        edges[used++]=uint16_t(x);
+      const unsigned left=depth[x+pitch]-low,right=depth[x+pitch+1]-low;
+      const unsigned range=tolerance*2;
+      if(std::max(top,std::max(left,right))>range){
+        if constexpr(flags){
+          // Each signed difference fits in 17 bits. Bit 31 signals
+          // falling below low, or exceeding low + range, respectively.
+          auto outside=[range](unsigned d){return (d|(range-d))>>31;};
+          edges[used++]=uint16_t(unsigned(x/2)|outside(top)*TopRight|
+                                     outside(left)*BottomLeft|outside(right)*BottomRight);
+        }else edges[used++]=uint16_t(x);
         continue;
       }
       unsigned v;
@@ -1258,6 +1326,43 @@
       lightPair(color+x+pitch,gain,tint);
     }
     return used;
+  }
+  // Each 16-bit descriptor names one even column and its three
+  // discontinuities. Derive the flags while the deltas are still live.
+  // In particular a step on the lower edge keeps the top pair packed.
+#if defined(ARDUINO)
+  __attribute__((noinline))
+#endif
+  static int ATLAS_HOT nativeChanges(uint16_t* color,const uint16_t* depth,
+                              const uint16_t* ink,uint16_t* edges){
+    return fillBlocks<true>(color,depth,ink,edges);
+  }
+#if defined(ARDUINO)
+  __attribute__((noinline))
+#endif
+  void ATLAS_HOT finishEdges(uint16_t* color,const uint16_t* depth,const uint16_t* ink,
+                              int count,const GardenRow* rays)const{
+    const auto* const edges=ink+Span;
+    static_assert(Span/2<=256);
+    for(int i=0;i<count;i++){
+      const unsigned key=edges[i];
+      const int idx=key&255,x=idx*2;
+      auto* dst=color+x;
+      auto* factors=ink+x;
+#if defined(__GNUC__)
+      factors=static_cast<const uint16_t*>(__builtin_assume_aligned(factors,4));
+#endif
+      unsigned v;
+      std::memcpy(&v,factors,4);
+      if(key&TopRight){
+        dst[0]=litGardenPixel(dst[0],v);
+        dst[1]=litGardenPixel(dst[1],nativeCone(rays[0],idx+Span/2,depth[x+1]));
+      }else lightPair(dst,v>>16,uint16_t(v)*0x10001u);
+      if(key&(BottomLeft|BottomRight)){
+        dst[Span]=litGardenPixel(dst[Span],(key&BottomLeft)?nativeCone(rays[1],idx,depth[x+Span]):v);
+        dst[Span+1]=litGardenPixel(dst[Span+1],(key&BottomRight)?nativeCone(rays[1],idx+Span/2,depth[x+Span+1]):v);
+      }else lightPair(dst+Span,v>>16,uint16_t(v)*0x10001u);
+    }
   }
 #if defined(ARDUINO)
   __attribute__((noinline))
@@ -1277,10 +1382,17 @@
     };
     for(int y=firstNew;y<end;y+=2){
       if(!(y&7))service();
-      const GardenRow row=ray(y),next=ray(y+1);
+      const GardenRow rays[]={ray(y),ray(y+1)};
+      const auto& row=rays[0];
+      const auto& next=rays[1];
       const auto* depth=m.depth+(y-first)*pitch;
       auto* color=m.color+(y-first)*pitch;
       nativeAnchors(ink,depth,row);
+      if(a.fastLamp){
+        const int n=nativeChanges(color,depth,ink,edges);
+        if(n)finishEdges(color,depth,ink,n,rays);
+        continue;
+      }
       const int n=nativeFill(color,depth,ink,edges);
       for(int j=0;j<n;j++){
         const int x=edges[j],q=depth[x];
@@ -1289,11 +1401,7 @@
         color[x]=litGardenPixel(color[x],v);
         auto edge=[&](int k,int col,const GardenRow& dir){
           const int z=depth[k];
-          // Keep covered pixels in the packed block. Only discontinuities
-          // need their own ray, with both even and odd directions cached.
-          const int idx=(col>>1)+(col&1)*(Span/2);
-          const unsigned factor=std::abs(z-q)*48<=q?v:
-            a.fastLamp?nativeCone(dir,idx,z):tunedCone(dir,2-2*Span+4*col,z);
+          const unsigned factor=std::abs(z-q)*48<=q?v:tunedCone(dir,2-2*Span+4*col,z);
           color[k]=litGardenPixel(color[k],factor);
         };
         edge(x+1,x+1,row);

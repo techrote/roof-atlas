@@ -240,7 +240,7 @@ struct PanelTail {
 } tail;
 bool panelStarted=false,splitTransfer=false;
 int wireBase=0;
-void acquire() {
+void IRAM_ATTR acquire() {
   tail.poll();
   const uint32_t now=micros(), elapsed=now-lastRead;
   if (!touchReady || elapsed<4500) return;
@@ -415,11 +415,11 @@ void strip(void*, int, int rows, const uint16_t* p) {
   }else for(int i=0;i<n;++i)dma[staged+i]=__builtin_bswap16(p[i]);
   endStrip(n);
 }
-bool sampleDuringDraw() {
+bool IRAM_ATTR sampleDuringDraw() {
   acquire();
   return count && !fenced;
 }
-bool sampleOnly() { acquire(); return false; }
+bool IRAM_ATTR sampleOnly() { acquire(); return false; }
 void present(bool allowYield=false,uint32_t* done=nullptr,bool measure=false,uint32_t sample=0) {
   const uint32_t start=micros();
   transfers=peak=0;
@@ -436,7 +436,9 @@ void present(bool allowYield=false,uint32_t* done=nullptr,bool measure=false,uin
   // bands, no history and a disjoint 16-row depth allocation.
   const bool weave=activeSampling==2&&app->landscape&&dmaCapacity==BandPixels&&
                    (app->perfMask&16)&&!(app->tuning&16)&&app->world.city;
-  const bool overlap=weave&&app->overlapLCD;
+  const bool native=garden&&app->landscape&&app->world.city&&dmaCapacity==BandPixels&&
+                    app->divisor()==1&&!app->menu&&!app->map&&!app->journal;
+  const bool overlap=(weave||native)&&app->overlapLCD;
   splitTransfer=weave&&app->splitLCD;
   if(!overlap)tail.close();
   wireBase=0;
@@ -703,6 +705,10 @@ void command(const char* cmd) {
   if (!strcmp(cmd,"cancel")) { bench.end(false); return; }
   if (bench.player) return;
   if (!strcmp(cmd,"status")) { status(); return; }
+  if (!strcmp(cmd,"arith")) {
+    Serial.println(atlas::checkProjectionMath()?"OK":"ERR projection mismatch");
+    return;
+  }
   if (!strcmp(cmd,"dma small") || !strcmp(cmd,"dma auto") || !strcmp(cmd,"save-copy")) {
     if (visit.player || journal.pending || app->world.climbing || app->held || last.down ||
         count || app->menu || app->journal || app->map || app->paused || staged) {
@@ -755,7 +761,7 @@ void command(const char* cmd) {
       if(cmd[i]<'0'||cmd[i]>'9'){Serial.println("ERR perf mask");return;}
       mask=10*mask+cmd[i]-'0';
     }
-    if(mask>(cmd[0]=='t'?255:cmd[0]=='f'?15:63)){Serial.println("ERR perf mask");return;}
+    if(mask>(cmd[0]=='t'?255:cmd[0]=='f'?31:63)){Serial.println("ERR perf mask");return;}
     if(app->held||last.down||count){Serial.println("ERR finish interaction");return;}
     atlas::releaseFittings();history.release();
     if(cmd[0]=='f')app->pipeline(uint8_t(mask));

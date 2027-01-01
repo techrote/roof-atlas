@@ -288,7 +288,7 @@ void motionSampling(Frame& live,Frame& reference){
   assert(m.parse("motion 11 15 m0 weave")&&!m.pipeline&&!m.proof&&m.tuning==239);
   assert(m.parse("motion 13 15 k15 native")&&m.pipeline==15&&m.proof);
   assert(m.parse("motion 11 15 m7 weave")&&m.pipeline==7&&!m.proof);
-  assert(!m.parse("motion 11 15 m16 native")&&!m.parse("motion 11 15 k01 weave"));
+  assert(!m.parse("motion 11 15 m32 native")&&!m.parse("motion 11 15 k01 weave"));
   assert(m.parse("motion 11 15 t239 native")&&!m.pipeline);
   assert(m.parse("motion 11 15 native")&&m.pipeline==App::PipelineDefault);
   assert(m.parse("motion 11 15 +0 native")&&m.perfMask==0&&!m.tuning);
@@ -524,6 +524,7 @@ void transitions(Frame& reference){
 int main(){
   App a;a.init();a.service=sample;a.faceMode=15;
   static Frame reference,live;
+  assert(checkProjectionMath());
   // The irrigated pan crosses depth edges and nearly level surfaces.
   // Exercise the direct ray and paired RGB565 paths separately too.
   for(auto quality:{Half,Native}){
@@ -533,7 +534,7 @@ int main(){
     for(int i=0;i<24;++i){
       motionFrame(view,6,i);
       view.pipeline(0);reference.draw(view,true);
-      for(int mask:{2,4,7,15}){
+      for(int mask:{2,4,7,15,31}){
         view.pipeline(uint8_t(mask));
         assert(view.pipeline()==unsigned(mask));
         live.draw(view,true);

@@ -37,7 +37,7 @@ struct MotionOptions {
       proof=*p=='p'||*p=='k'; // separate pixel checks, never use for timing
       const bool flow=*p=='m'||*p=='k';
       const bool newer=*p++!='+';
-      if(route<11||mode!=15||!number(value,flow?15:newer?255:63)||*p++!=' ')return false;
+      if(route<11||mode!=15||!number(value,flow?31:newer?255:63)||*p++!=' ')return false;
       pipeline=flow?uint8_t(value):0;
       if(!flow){
         if(newer)tuning=uint8_t(value);

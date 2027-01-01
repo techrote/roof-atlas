@@ -24,7 +24,16 @@
     if(b.q<Near){v=(a.q-Near)/(a.q-b.q);b=cut(b,a);}
     a=r.project(a);b=r.project(b);
     if(a.y>b.y){std::swap(a,b);std::swap(u,v);}
-    const int lo=std::max(0,int(std::ceil(a.y))),hi=std::min(r.height,int(std::ceil(b.y)));
+    auto ceiling=[](float y){
+#if defined(__XTENSA__)
+      int x;
+      asm("ceil.s %0, %1, 0" : "=a"(x) : "f"(y));
+      return x;
+#else
+      return int(std::ceil(y));
+#endif
+    };
+    const int lo=std::max(0,ceiling(a.y)),hi=std::min(r.height,ceiling(b.y));
     if(lo>=hi)return;
     const float scale=.5f*width*r.f/Scale;
     const float left=std::min(a.x-a.q*scale,b.x-b.q*scale);
@@ -51,7 +60,7 @@
   }
   template<bool beforeShade> void ATLAS_HOT drawSprig(const Stamp& s,int start){
     const auto& tile=botany::raster.pixels[s.ink&255];
-    const float inv=1.f/std::max(1,s.y[1]-s.y[0]);
+    const float inv=quotient(1.f,float(std::max(1,s.y[1]-s.y[0])));
     const float v0=float(s.y[2])*s.q[0],dv=float(s.y[3])*s.q[1]-v0;
     for(int y=std::max(start,int(s.low));y<std::min(end,int(s.high));y++){
       const float t=std::max(0.f,std::min(1.f,(8*y-s.y[0])*inv));

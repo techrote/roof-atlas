@@ -2,7 +2,16 @@
 // Greedy exterior faces carry both visibility and the visible architectural lines.
 #include "atlas.h"
 #include "skyline.h"
+// The full procedural garden exceeds the ESP32 instruction cache.
+// Keep its generator functions compact. The rasterizer below stays at O2.
+#if defined(ARDUINO) && defined(__XTENSA__)
+#pragma GCC push_options
+#pragma GCC optimize ("Os")
+#endif
 #include "choir.h"
+#if defined(ARDUINO) && defined(__XTENSA__)
+#pragma GCC pop_options
+#endif
 #include "textures.h"
 #include <algorithm>
 #include <cmath>
@@ -171,7 +180,7 @@ struct OxideBlend {
 };
 constexpr OxideBlend blend;
 
-uint32_t clockUs(){
+uint32_t ATLAS_HOT clockUs(){
 #if defined(ARDUINO)
   return micros();
 #else
@@ -354,15 +363,56 @@ struct Renderer {
     float t=(Near-p.q)/(b.q-p.q);
     return {p.x+t*(b.x-p.x),p.y+t*(b.y-p.y),Near};
   }
+  // Classic ESP32. Keep the numerator, divisor and residuals in FPU
+  // registers across a projection. The ordinary division helper spills
+  // all live FP registers on every vertex. Use the LX6 normalized division
+  // sequence including the exponent adjustment and final rounded divn.
+  // Do not multiply by a rounded reciprocal for general edge crossings.
+  static ATLAS_INLINE float quotient(float n,float d){
+#if defined(__XTENSA__) && defined(ARDUINO) && defined(CONFIG_IDF_TARGET_ESP32)
+    float q,inv,minusD,err,rem,adj;
+    asm(
+      "div0.s    %1, %7\n\t"
+      "nexp01.s  %2, %7\n\t"
+      "mov.s     %5, %7\n\t"
+      "mkdadj.s  %5, %6\n\t"
+      "nexp01.s  %4, %6\n\t"
+      "neg.s     %4, %4\n\t"
+      "const.s   %0, 0\n\t"
+      "const.s   %3, 1\n\t"
+      "maddn.s   %0, %4, %1\n\t"
+      "maddn.s   %3, %2, %1\n\t"
+      "maddn.s   %4, %2, %0\n\t"
+      "maddn.s   %1, %3, %1\n\t"
+      "const.s   %3, 1\n\t"
+      "maddn.s   %3, %2, %1\n\t"
+      "maddn.s   %1, %3, %1\n\t"
+      "const.s   %3, 1\n\t"
+      "maddn.s   %0, %4, %1\n\t"
+      "maddn.s   %3, %2, %1\n\t"
+      "nexp01.s  %4, %6\n\t"
+      "maddn.s   %1, %3, %1\n\t"
+      "neg.s     %4, %4\n\t"
+      "maddn.s   %4, %2, %0\n\t"
+      "addexpm.s %0, %5\n\t"
+      "addexp.s  %1, %5\n\t"
+      "divn.s    %0, %4, %1"
+      : "=&f"(q),"=&f"(inv),"=&f"(minusD),"=&f"(err),"=&f"(rem),"=&f"(adj)
+      : "f"(n),"f"(d));
+    return q;
+#else
+    return n/d;
+#endif
+  }
   Point project(Point p)const{
-    float inv=1.f/p.q;return {cx+f*p.x*inv-.5f,cy-f*p.y*inv-.5f,Scale*inv};
+    float inv=quotient(1.f,p.q);return {cx+f*p.x*inv-.5f,cy-f*p.y*inv-.5f,Scale*inv};
   }
   static bool clip(float start,float delta,float bound,float& lo,float& hi){
     // Segments entirely inside the viewport need no clipping division.
     // Test the reconstructed endpoint, just as in the clipping equation.
     if(start>=0&&start<=bound&&delta>=-start&&delta<=bound-start)return true;
     if(std::abs(delta)<.00001f)return start>=0&&start<=bound;
-    float s=-start/delta,t=(bound-start)/delta;
+    float s=quotient(-start,delta),t=quotient(bound-start,delta);
     if(s>t)std::swap(s,t);
     lo=std::max(lo,s);hi=std::min(hi,t);return lo<=hi;
   }
@@ -577,7 +627,7 @@ struct Renderer {
         if(y<s.y)stop=std::min(stop,ceilInt(s.y));
         if((y<s.y)==(y<t.y))continue;
         if(active==2)return false;
-        const float inv=1.f/(t.y-s.y),dx=t.x-s.x;
+        const float inv=quotient(1.f,t.y-s.y),dx=t.x-s.x;
         edges[active++]={s,inv,dx,t.q-s.q,std::max(1.f,std::abs(dx*inv))};
       }
       // A nearly degenerate clipping result uses the general edge loop.
@@ -592,7 +642,7 @@ struct Renderer {
         const float shift=sampleX(y);l-=shift;r-=shift;
         const int x0=std::max(0,ceilInt(l)),x1=std::min(width,ceilInt(r));
         if(x0>=x1)continue;
-        const float grad=ql==qr?0.f:(qr-ql)/(r-l);
+        const float grad=ql==qr?0.f:quotient(qr-ql,r-l);
         const int dq=int(grad*256);
         int q=int((ql+grad*(x0-l))*256);
         int j=(y-first)*width+x0;
@@ -1976,6 +2026,21 @@ struct Renderer {
 }
 #if defined(ATLAS_HANDHELD)
 unsigned workerMargin(){return crew?crew->margin():0;}
+// Verify the exact FP instruction path on the target as well as the final
+// pixels. Exercise both signs and the edge endpoints, including zero.
+bool checkProjectionMath(){
+  uint32_t bits=17;
+  for(unsigned i=0;i<65536;i++){
+    bits=bits*1664525u+1013904223u;
+    const int d=int(bits>>16)-32768;
+    const float denominator=float(d?d:-1)/64.f;
+    const float numerator=i%8==0?1.f:i%8==1?0.f:i%8==2?denominator:float(int(bits&65535)-32768)/256.f;
+    volatile float expected=numerator/denominator;
+    float test=Renderer::quotient(numerator,denominator),reference=expected;
+    if(std::memcmp(&test,&reference,sizeof(float)))return false;
+  }
+  return true;
+}
 #endif
 void releaseFittings(){Renderer::pool().clear();}
 bool initRenderer(){if(!mem)mem=new(std::nothrow) Memory;return mem!=nullptr;}

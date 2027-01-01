@@ -35,7 +35,7 @@
   Vec planeNormal{};
   float planeCut=0;
   bool planeActive=false;
-  void rememberPlane(float x,float y,float q){
+  void ATLAS_HOT rememberPlane(float x,float y,float q){
     const float t=q*cp-y*sp;
     planeNormal={x*ch+t*sh,y*cp+q*sp,t*ch-x*sh};
     const auto& n=planeNormal;
@@ -141,13 +141,13 @@
   uint16_t* const facetRows=earlyGarden&&div>1&&a.faceMode>=6?
     m.color+(facetStep()+4)*width:nullptr;
   uint16_t* facetList(int band)const{return facetRows+height+1+band*ListWords;}
-  void indexNative(int lo,int hi){
+  void ATLAS_HOT indexNative(int lo,int hi){
     if(tail||used>MaskWords*16)return; // scan the uncached suffix in draw order
     const uint16_t bit=uint16_t(1u<<((used-1)&15));
     for(int band=(lo-2)/NativeRows;band<=(hi-3)/NativeRows;++band)
       nativeMasks[band*MaskWords+((used-1)>>4)]|=bit;
   }
-  void indexFacet(int lo,int hi,int span){
+  void ATLAS_HOT indexFacet(int lo,int hi,int span){
     if(tail){
       // The end of the output strip is spare during setup.
       m.out[SpanBase+used-1-TailStart]=uint16_t(span);
@@ -260,7 +260,7 @@
       const unsigned pair=pairs[index];
       auto hit=[&](int k,int j,float& x,float& q){
         // Crossings cannot be horizontal. Endpoints give 0 or 1 exactly.
-        const float t=float(row-ys[k])/(ys[j]-ys[k]);
+        const float t=quotient(float(row-ys[k]),ys[j]-ys[k]);
         x=(xs[k]+t*(xs[j]-xs[k]))*inv;
         q=depthAt[k]+t*(depthAt[j]-depthAt[k]);
       };
@@ -273,7 +273,7 @@
             lastPair=pair;
           }
           auto cross=[&](const Crossing& e,float& x,float& q){
-            const float t=float(row-e.y)/e.dy;
+            const float t=quotient(float(row-e.y),e.dy);
             x=(e.x+t*e.dx)*inv;
             q=e.q+t*e.dq;
           };
@@ -296,7 +296,7 @@
       const float offset=sampleX(y);l-=offset;r-=offset;
       const int x0=std::max(0,edge(l)),x1=std::min(width,edge(r));
       if(x0>=x1)continue;
-      float dq=qr==ql?0.f:(qr-ql)/(r-l),q=ql+(x0-l)*dq;
+      float dq=qr==ql?0.f:quotient(qr-ql,r-l),q=ql+(x0-l)*dq;
       int i=(y-first)*width+x0;
 #if defined(ATLAS_HANDHELD)
       if constexpr(beforeShade){
@@ -349,7 +349,7 @@
       }
     }
   }
-  Stamp* reserveStamp(int id){
+  Stamp* ATLAS_HOT reserveStamp(int id){
 #if defined(ATLAS_HANDHELD)
     if(tail){
       if(used==Pages*PerPage){replayFrom=id;return nullptr;}
@@ -554,7 +554,7 @@
     out.ink=rgb((hex>>16)&255,(hex>>8)&255,hex&255);
   }
 #endif
-  static bool sphere(void* ctx,Vec center,float radius){
+  static bool ATLAS_HOT sphere(void* ctx,Vec center,float radius){
     auto& r=*static_cast<Renderer*>(ctx);
     const auto p=r.camera(center);
     // Conservative sphere bounds for both aspect ratios, with two
@@ -916,6 +916,64 @@
   __attribute__((noinline))
 #endif
   void ATLAS_HOT gardenCones(){gardenRowsLit<true>();}
+  // Consecutive anchors at equal q have exactly the same t and y.
+  // Cache only the terms that depend on those. A run still evaluates
+  // each ray and keeps all daylight, spray and depth discontinuities.
+#if defined(ARDUINO)
+  __attribute__((noinline))
+#endif
+  int ATLAS_HOT lightRun(uint16_t* dst,const uint16_t* depth,int remaining,
+                         const GardenRow& row,int quarter)const{
+    const Lamps* c=gardenLamps();
+    const int q=depth[0];
+    const float t=distances.values[q],y=eye.y+t*row.ray.y;
+    const float h=y-c->deck,dz=c->angle*h,bias=c->slope*h;
+    const float rise=c->rise*h,loss=c->eight*std::abs(y-c->pool);
+    const bool cloud=y<c->ceiling&&y>c->low;
+    const int fog=cap(int(t)-7,0,20),flat=13-(fog>>1);
+    int i=0;
+#if defined(__GNUC__)
+    dst=static_cast<uint16_t*>(__builtin_assume_aligned(dst,4));
+#endif
+    do{
+#if defined(__XTENSA__)
+      float u;
+      asm("float.s %0, %1, 2" : "=f"(u) : "a"(quarter));
+#else
+      const float u=quarter*.25f;
+#endif
+      const float off=u*row.inv;
+      const float x=eye.x+t*(row.ray.x+ch*off),z=eye.z+t*(row.ray.z-sh*off);
+      const float along=z-dz;
+      unsigned ink;
+      if(y<c->floor||along>c->gate)ink=autoLight(x,y,z,t);
+      else{
+        int gain=flat+cap(int(along)-5,0,6),blue=fog,amber=0;
+        if(along<c->north){
+          const float side=x+z;
+          if(side<c->split){
+            const int lamp=std::max(0,22-int(c->three*std::abs(x-c->bulb)+c->four*std::abs(z-c->drain)));
+            gain+=lamp;blue+=lamp>>1;
+          }else if(cloud){
+            const int spray=25-int(c->deck*std::abs(x-c->feed)+loss+c->deck*std::abs(z-c->sprayMid));
+            blue+=std::max(0,spray);
+          }
+          if(side+rise>=c->sun){
+            const float across=x+bias+c->tilt*along-c->slot;
+            const float band=std::min(std::abs(across)*c->seven,std::abs(across+c->step)*c->ten);
+            amber=std::max(0,31-int(band+c->gain*std::abs(along-c->west)));
+            gain+=amber>>1;
+          }
+        }
+        static constexpr Tints shades{};
+        const auto packed=shades.value[amber>>2][(blue+2)>>2];
+        ink=std::min(packed,(unsigned(std::max(8,gain))<<16)|(packed&65535));
+      }
+      std::memcpy(dst+i,&ink,4);
+      i+=2;quarter+=8;
+    }while(i<remaining&&depth[i]==q);
+    return i;
+  }
   // Light two RGB565 pixels with a shared 2x2 anchor in two multiplies.
   // Red and blue of pixel 0 share a word with green of pixel 1. The
   // complementary lanes shift down first, keeping five free bits above
@@ -958,9 +1016,23 @@
       auto* src=m.color+base;
       int upper=int((.5f-cx+shift)*4);
       const int delta=int(-8*shift);
+      // Hull classification and tail merging already released m.out.
+      // Use disjoint aligned rows for the two producers. Neither core
+      // submits to the panel until both shading passes are finished.
+      static_assert(offsetof(Memory,out)%4==0);
+      uint16_t* anchors=m.out+(helper?Span:0);
+#if defined(__GNUC__)
+      anchors=static_cast<uint16_t*>(__builtin_assume_aligned(anchors,4));
+#endif
+      const bool runs=a.lightTuned&&a.runTuned&&div==1;
+      int ready=0;
       for(int x=0;x<pitch;x+=2,upper+=8){
         const unsigned q=depth[x];
-        const unsigned ink=sample(row,upper,q);
+        if(runs&&x>=ready&&x+4<pitch&&depth[x+2]==q&&depth[x+4]==q&&q-1u<4095)
+          ready=x+lightRun(anchors+x,depth+x,pitch-x,row,upper);
+        unsigned ink;
+        if(x<ready)std::memcpy(&ink,anchors+x,4);
+        else ink=sample(row,upper,q);
         const unsigned tolerance=(q*43691u)>>21;
         const unsigned low=q-tolerance,range=tolerance*2;
         auto* dst=src+x;

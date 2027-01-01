@@ -219,7 +219,7 @@ void App::pointer(bool down,int x,int y){
       case 6:sensitivity=sensitivity<1?1:sensitivity<1.4f?1.5f:.65f;break;
       case 7:
 #if defined(ATLAS_HANDHELD)
-        if(longPress&&world.wing==1){flora=(flora+1)%3;break;}
+        if(longPress&&world.wing==1){flora=(flora+1)%4;break;}
 #endif
         animation=!animation;break;
       case 8:{Input i;i.recover=true;world.step(i);menu=false;break;}
@@ -446,9 +446,9 @@ void App::overlay(int y,int rows,uint16_t* pixels,bool wirePrompt)const{
         continue;
       }
       if(i==7&&w.wing==1){
-        static constexpr const char* plants[]={"HOLD / FULL","HOLD / BROAD","HOLD / SPRIG"};
+        static constexpr const char* plants[]={"HOLD / FULL","HOLD / BROAD","HOLD / SPRIG","HOLD / THICKET"};
         s.center(cx,top+2,labels[i],1,gold);
-        s.center(cx,top+11,plants[flora%3],1,cyan);
+        s.center(cx,top+11,plants[flora%4],1,cyan);
         continue;
       }
 #endif

@@ -6,6 +6,10 @@ using glasshouse::v;
 
 // A staghorn fern. Wide spoon leaves split into antlers at their tips.
 inline void stag(Trim& d,Vec p,float r,int side){
+  if(d.thicket){
+    glasshouse::clump(d,v(p,.19f*side*r,1.12f*r,-.17f*r),p,2.21f*r,9,side>0);
+    return;
+  }
   constexpr unsigned leaf[]={0x2c824d,0x83ac44,0x18836d,0xaecc47,0x577934};
   for(int i=0;i<5;i++){
     float f=i*.46f-.94f;
@@ -23,6 +27,11 @@ inline void stag(Trim& d,Vec p,float r,int side){
 // Pendant scarlet bracts form two alternating ranks down a bent stem.
 // Upper flowers have already opened. The newest hang as closed buds.
 inline void torch(Trim& d,Vec p,int side,float scale,int n){
+  if(d.thicket){
+    glasshouse::clump(d,p,v(p,.09f*side*scale,-.26f*n*scale,-.08f*scale),
+                      .87f*scale,1,side>0);
+    return;
+  }
   if(d.broad){
     // Broad, alternating red bracts share a bent stem.
     Vec stem=p;
@@ -73,7 +82,7 @@ inline void trellis(Trim& d){
     for(int i=0;i<5;i++){
       Vec u=a[i],b=a[i+1];
       d.quad(u,b,v(b,0,.13f,.052f),v(u,0,.13f,.052f),i%2?0x554822:0x352a20);
-      if(i>0){
+      if(i>0&&!d.thicket){
         Vec p=v(u,.15f,-.12f,-.22f);
         d.quad(u,v(u,.27f,.01f,-.07f),v(p,.28f,-.26f,-.1f),p,i%2?0x316131:0x437e48);
       }

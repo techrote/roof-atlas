@@ -20,16 +20,16 @@ inline void scupper(Trim& d,bool spray,float beat,bool extended){
   // The left half has split along the bolts. Each missing section
   // exposes a deeper lip rather than a decal across the opening.
   constexpr float tear[]={0,0,.26f,.04f,0,.02f,.15f,.47f,.07f,0,0,0,0,.01f,0,.09f};
-  const int step=close?1:2;
+  const int step=close&&!d.thicket?1:2;
   for(int i=0;i<16;i+=step){
     int j=(i+step)&15;
     auto a=point(i,.79f,tear[i]),b=point(j,.79f,tear[j]);
     auto c=point(i,.584f,tear[i]),e=point(j,.584f,tear[j]);
-    d.quad(a,b,e,c,oxide[i&7]);
+    d.quad(a,b,e,c,oxide[d.thicket?((i>>1)&7):(i&7)]);
     d.quad(a,b,point(j,.71f,2.09f),point(i,.71f,2.09f),i<7?0x60351e:0x2e2621);
     d.quad(c,e,point(j,.52f,.87f),point(i,.52f,.87f),i<9?0x191b1c:0x422215);
     d.tri(point(i,.53f,.86f),point(j,.53f,.86f),point(0,0,.87f),0x070e0e);
-    if(close&&i%2==0&&tear[i]<.08f){
+    if(close&&i%(d.thicket?4:2)==0&&tear[i]<.08f){
       d.line(point(i,.68f,-.04f),point(i,.68f,-.11f),Amber,6,2);
       d.line(point(i,.67f,-.12f),point(i,.73f,-.12f),Gold,5);
     }
@@ -37,7 +37,7 @@ inline void scupper(Trim& d,bool spray,float beat,bool extended){
   }
   // Shreds of the inlet screen hang inside the rim. Oxide streaks
   // continue down the saddle and collect on the split lower seam.
-  if(close)for(int k=0;k<5;++k){
+  if(close)for(int k=0;k<5;k+=d.thicket?2:1){
     float x=18.05f+k*.39f;
     Vec lip{x,6.015f,12.978f};
     d.tri(lip,v(lip,.27f,0,0),v(lip,.08f,-.26f-.17f*((k+1)%4),0),k%2?0x864017:0x3e281a);
@@ -104,10 +104,10 @@ inline void drain(Trim& d,bool spray,float beat,bool extended=false){
   }
   // A ragged grass line bends downstream from the failed outfall.
   if(d.visible({16.9f,5,12.5f},1.8f,10)){
-    for(int i=0;i<15;i++){
+    for(int i=0;i<15;i+=d.thicket?2:1){
       float t=(i*7%13)*.061f;
       Vec p{16.82f+.13f*(i%8),5.03f,11.5f+t+.52f*(i/8)};
-      d.tri(p,v(p,.097f,0,.03f),v(p,-.36f+t*.66f,.15f+t,-.15f),i%3?0x32431b:0x87843d);
+      d.tri(p,v(p,d.thicket?.154f:.097f,0,.03f),v(p,-.36f+t*.66f,.15f+t,-.15f),i%3?0x32431b:0x87843d);
       if(i%3==1)d.line(p,v(p,-.15f,.39f+t,-.1f),Amber,4);
     }
     if(spray)for(int i=0;i<6;i++){
@@ -151,7 +151,7 @@ inline void drain(Trim& d,bool spray,float beat,bool extended=false){
   }
   // Scales of lift paint, broken tie plates and silt along the outside
   // of the bend. No loose solids interrupt the crossing or the approach.
-  for(int i=0;i<14;i++){
+  for(int i=0;i<14;i+=d.thicket?2:1){
     Vec p{i<8?16.52f+.24f*(i%5):13.42f-.19f*(i%4),5.034f,11.87f+.37f*((i*7)%11)};
     const float r=.13f+.09f*(i%4);
     d.tri(rim(p,i,r,.006f),rim(p,i+5,r*.94f,.035f),rim(p,i+9,r*1.5f,.004f),i%3?0x5e331c:0x453f22);

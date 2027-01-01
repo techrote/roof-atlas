@@ -652,7 +652,7 @@ void command(const char* cmd) {
     }
     fence();app->world.berth(1);app->idle=0;
     app->menu=app->map=app->journal=app->paused=false;lastUs=micros();
-  } else if(n==7&&!strncmp(cmd,"flora ",6)&&arg>=0&&arg<=2){
+  } else if(n==7&&!strncmp(cmd,"flora ",6)&&arg>=0&&arg<=3){
     if(app->held||last.down||count){Serial.println("ERR finish interaction");return;}
     atlas::releaseFittings();history.release();
     app->flora=uint8_t(arg);

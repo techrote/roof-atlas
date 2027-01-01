@@ -32,6 +32,7 @@ struct Trim {
   // Only the plant copy in the handheld garden pass requests extended range.
   bool extended=false;
   bool broad=false;
+  bool thicket=false;
   void (*sprig)(void*,Vec,Vec,float,unsigned)=nullptr;
   bool visible(Vec p,float radius,float maxDistance,float extra=5.f)const{
     // A zero extension marks non-plant spray that shares the same trim.

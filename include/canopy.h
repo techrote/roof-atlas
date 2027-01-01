@@ -45,9 +45,29 @@ inline unsigned tint(unsigned a,unsigned b,float t){
          ((((a&0x00ff00)*g+(b&0x00ff00)*f)>>8)&0x00ff00);
 }
 
+// A Thicket clump stays rooted between two world-space anchors. Art is
+// chosen once per plant, so walking and changing resolution retain its
+// silhouette. A reversed tile changes the handedness of the leaves.
+inline void clump(Trim& d,Vec top,Vec base,float width,unsigned tile,int seed){
+  if(width>.01f)d.sprig(d.context,top,base,width,tile|unsigned((seed&1)<<2));
+}
+
 // Slit leaves of the ship's giant taro. Crown leaves aim up, the older
 // blades point down from the rim. A single rib connects each to the stem.
 inline void taro(Trim& d,Vec root,int a,float r,int seed){
+  if(d.thicket){
+    const float rr=d.distance2(root);
+    float span=fold(rr,17,28)*r;
+    if(span>0){
+      Vec fork=rim(root,a,r*.43f,r*.99f);
+      clump(d,fork,root,1.51f*span,9,seed);
+      // One long projecting blade breaks the profile from the side.
+      float w=fold(rr,9,14);
+      if(w>0)d.tri(fork,rim(root,a,r*1.31f,r*.14f),
+                   rim(fork,a+4,.42f*r*w,-.21f*r*w),blade(seed+1));
+    }
+    return;
+  }
   bool close=d.extended?leafRange(d,root)<49:d.near(root,7.f);
   Vec fork=rim(root,a,r*.37f,r*.92f),tip=rim(root,a,r*1.28f,r*.29f);
   Vec mid=rim(root,a,r*.83f,r*.69f);
@@ -79,6 +99,10 @@ inline void taro(Trim& d,Vec root,int a,float r,int seed){
 // Leaves overlap like shingles along a wandering root. A deep green
 // backing carries the silhouette through the moving quality levels.
 inline void ivy(Trim& d,Vec a,Vec b,int seed,float width) {
+  if(d.thicket&&a.y-b.y>.25f){
+    clump(d,a,b,width*2.28f,a.y-b.y>1.35f?10:0,seed);
+    return;
+  }
   if(d.sprig&&d.extended&&a.y-b.y>.52f&&width>.01f){
     d.sprig(d.context,a,b,1.96f*width,unsigned(seed&1)<<2);
     return;
@@ -143,6 +167,11 @@ inline void ivy(Trim& d,Vec a,Vec b,int seed,float width) {
 // Rows of pale hanging bells wound around a scarlet stem. The flower
 // clusters grow at pipe joints, well away from the cyan lift markers.
 inline void pendant(Trim& d,Vec p,float length,int seed){
+  if(d.thicket){
+    float r=length*fold(d.distance2(p),20,28);
+    if(r>0)clump(d,p,rim(p,seed,.19f,-length),.69f*r,1,seed);
+    return;
+  }
   if(d.sprig&&d.extended&&d.near(p,28.f)){
     d.sprig(d.context,p,rim(p,seed,.19f,-length),.64f*length,1|(unsigned(seed&1)<<2));
     return;
@@ -183,6 +212,13 @@ inline void pendant(Trim& d,Vec p,float length,int seed){
 // the drops and split their tips so their lengths never form a flat skirt.
 inline void veil(Trim& d,Vec p,int along,int seed,float span,float fall){
   if(!d.visible(v(p,0,-fall*.46f,0),span*.5f+fall*.52f,9))return;
+  if(d.thicket){
+    // Two uneven masses instead of a row of parallel loose strands.
+    Vec a=rim(p,along,-.28f*span,0),b=rim(p,along,.28f*span,0);
+    clump(d,a,rim(a,seed,.22f,-fall),span*.72f,10,seed);
+    clump(d,b,rim(b,seed+3,.17f,-fall*.74f),span*.61f,10,seed+1);
+    return;
+  }
   const bool close=d.near(p,5);
   int n=d.broad?3:close||d.extended?4:3;
   for(int i=0;i<n;++i){
@@ -204,6 +240,17 @@ inline void veil(Trim& d,Vec p,int along,int seed,float span,float fall){
 // Arching bird's-nest fern. The outside leaves hang over the steelwork.
 // Two planes per close leaf give it a dark back and a lit ridge.
 inline void rosette(Trim& d,Vec p,float r,int seed,int n=8){
+  if(d.thicket){
+    const float rr=d.distance2(p);
+    float spread=r*fold(rr,18,29);
+    if(spread<=0)return;
+    // Shelves alternate a feathered fern with a shorter, broader fan.
+    const unsigned type=(seed&7)==5?11:(seed&2)?9:8;
+    float rise=type==11?1.18f:type==9?1.09f:.94f;
+    float width=type==11?1.42f:type==9?1.73f:1.91f;
+    clump(d,rim(p,seed,.11f*r,rise*r),v(p,0,-.04f*r,0),spread*width,type,seed);
+    return;
+  }
   if(d.broad){
     // Three fixed axes. The folded foreground blade keeps a ridge
     // and one dark cheek. The others taper along their own stems.
@@ -274,6 +321,17 @@ inline void rosette(Trim& d,Vec p,float r,int seed,int n=8){
 // Narrow swept pairs on a curved spine distinguish the fern from the
 // broad elephant ears. Preserve the notched silhouette at every resolution.
 inline void feather(Trim& d,Vec p,int a,float r,float lift,int seed){
+  if(d.thicket){
+    // Keep the rib reaching out of the clump. The leaflets share a
+    // single cutout along the hanging or climbing section of the tip.
+    float width=r*fold(d.distance2(p),17,27);
+    if(width<=0)return;
+    Vec mid=rim(p,a,.48f*r,.29f*r+.49f*lift),tip=rim(p,a,r,lift);
+    d.tri(p,rim(mid,a+4,.26f*width,0),tip,blade(seed+2));
+    if(lift<0)clump(d,mid,tip,.77f*width,10,seed);
+    else clump(d,tip,p,.88f*width,17,seed);
+    return;
+  }
   if(d.broad){
     const float rr=d.distance2(p);
     const float wing=.35f*r*fold(rr,13,27);
@@ -318,6 +376,11 @@ inline void feather(Trim& d,Vec p,int a,float r,float lift,int seed){
 // Aerial roots carry a chain of alternating heart-shaped leaves. The dry
 // ends trail below their leaves and do not read as straight metal rods.
 inline void runner(Trim& d,Vec top,float drop,int a,int n=5){
+  if(d.thicket){
+    Vec end=rim(top,a,.085f*drop,-drop);
+    clump(d,top,end,.89f*fold(d.distance2(top),15,25),10,a);
+    return;
+  }
   if(d.broad){
     float rr=d.distance2(top),w=.36f*fold(rr,10,22);
     if(w>0){
@@ -406,7 +469,11 @@ inline void fig(Trim& d,Vec base,Vec crown,int seed,float r){
     if(exposed(base,r,bend,r*.71f))d.quad(foot,rim(base,i+4,r,0),rim(bend,i+4,r*.71f,0),m,i&4?0x2c2421:0x493629);
     if(exposed(bend,r*.71f,shoulder,r*.63f))d.quad(m,rim(bend,i+4,r*.71f,0),rim(shoulder,i+4,r*.63f,0),knot,i&4?0x382724:0x61412b);
     if(exposed(shoulder,r*.63f,crown,r*.34f))d.quad(knot,rim(shoulder,i+4,r*.63f,0),rim(crown,i+4,r*.34f,0),a,i&4?0x29241c:0x4e3219);
-    if(close&&(!d.broad||(i&4))){
+    if(d.thicket&&i==(seed&3)*4){
+      // A vine follows the bark of the exposed trunk while the four
+      // load-bearing sides still have real depth on the way around.
+      clump(d,knot,foot,1.34f*r,17,seed);
+    }else if(!d.thicket&&close&&(!d.broad||(i&4))){
       // Strangler roots wind from ridge to ridge, ending at the base.
       Vec root=rim(base,i+2,r*.92f,0);
       Vec knee=rim(bend,i+3,r*.84f,0);
@@ -421,6 +488,7 @@ inline void fig(Trim& d,Vec base,Vec crown,int seed,float r){
          rim(crown,8,r*.34f,0),rim(crown,12,r*.34f,0),0x805034);
   if((!close&&!d.extended)||crown.y-base.y<3)return;
   for(int i=0;i<3;++i){
+    if(d.thicket&&i!=1)continue;
     if(d.broad&&i==2)continue;
     float sprout=d.extended?fold(d.distance2(base),10.7f,13.f+.55f*i):1;
     if(sprout<=0)continue;
@@ -434,6 +502,15 @@ inline void fig(Trim& d,Vec base,Vec crown,int seed,float r){
 
 inline void crown(Trim& d,Vec p,float r,int seed) {
   if(!d.visible(p,r,16))return;
+  if(d.thicket){
+    // Offset two tiers in depth, with a longer lower fringe and a
+    // separate branch on the opposite side of the trunk.
+    Vec lip=rim(p,seed,.47f*r,-.08f*r);
+    clump(d,v(p,0,.66f*r,0),v(p,0,-.46f*r,0),1.79f*r,16,seed);
+    clump(d,v(lip,0,.29f*r,0),v(lip,0,-.55f*r,0),1.19f*r,16,seed+1);
+    d.tri(p,rim(p,seed+5,.56f*r,.09f*r),rim(p,seed+7,.94f*r,-.52f*r),blade(seed+2));
+    return;
+  }
   for(int i=0;i<8;++i){
     float frac=d.extended&&(i&1)?fold(d.distance2(p),10,26.f+1.22f*i):1;
     if(frac<=0)continue;
@@ -494,6 +571,15 @@ inline void snag(Trim& d,Vec p,Vec knee,Vec tip,int dir){
 // Under the dead wood, long strap leaves fold towards the dark side of
 // the trunk. Use a visible silhouette in place of a bright outline.
 inline void shadeFan(Trim& d,Vec p,float reach,int seed){
+  if(d.thicket){
+    float width=reach*fold(d.distance2(p),18,30);
+    if(width>0){
+      clump(d,v(p,0,.24f*reach,0),rim(p,seed,.17f*reach,-.82f*reach),
+            1.63f*width,16,seed);
+      d.tri(p,rim(p,seed+5,.55f*reach,.1f*width),rim(p,seed+6,reach,-reach*.83f),0x163e2f);
+    }
+    return;
+  }
   static constexpr unsigned pigment[]={0x102b24,0x245336,0x0d3b31,0x193823,
                                        0x376843,0x162d1c,0x4a652d,0x27543a};
   if(d.broad){
@@ -550,6 +636,10 @@ inline void beard(Trim& d,Vec p,float drop,int seed){
   Vec curl=v(p,swing,-drop*.31f,-.14f);
   Vec turn=v(curl,-swing-.09f,-drop*.39f,.19f);
   Vec end=v(p,-swing,-drop,-.23f);
+  if(d.thicket){
+    clump(d,p,end,seed&1?.94f:.63f,seed&1?10:0,seed);
+    return;
+  }
   if(d.broad){
     d.tri(p,v(turn,.13f,0,.06f),end,0x4b4b25);
     if(seed&1)ivy(d,p,turn,seed,.52f*fold(d.distance2(p),7,14));
@@ -808,6 +898,12 @@ inline void westBeds(Trim& d){
 // Pendant moth orchids have two lateral wings, a swept dorsal sepal, a
 // darkened pouch and a gold column. They open towards the end of the aisle.
 inline void moth(Trim& d,Vec p,float r,int sign,bool white){
+  if(d.thicket&&d.w.feet<7){
+    // Lower terraces see flower spikes at the glazed gallery sill.
+    // Keep full sculpted blossoms on their own walkable deck.
+    clump(d,v(p,0,1.02f*r,0),v(p,0,-.61f*r,0),1.92f*r,11,sign);
+    return;
+  }
   for(int side:{-1,1}){
     Vec l=v(p,r*.32f*side,.67f*r,0),q=v(p,side*r,.52f*r,r*.11f*sign);
     Vec b=v(p,.77f*r*side,-.21f*r,r*.38f*sign);

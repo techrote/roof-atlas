@@ -23,7 +23,7 @@ struct MotionOptions {
       }
       return dst<=limit;
     };
-    if(!number(route,13)||route==12)return false;
+    if(!number(route,15)||route==12||route==14)return false;
     if(!*p)return true;
     if(*p++!=' '||!number(mode,15))return false;
     if(!*p)return true;
@@ -33,7 +33,7 @@ struct MotionOptions {
     else if(!std::strcmp(p,"third"))quality=Third;
     else if(!std::strcmp(p,"auto"))adaptive=true;
     else if(!std::strcmp(p,"rates")&&route==11)adaptive=rates=true;
-    else if((route==11||route==13)&&mode==15){
+    else if((route==11||route==13||route==15)&&mode==15){
       constexpr const char* names[]={"half","edge","weave","stagger","temporal","contour","current","ripple"};
       for(int i=1;i<8;++i)if(!std::strcmp(p,names[i])){
         sampling=uint8_t(i);quality=Half;return true;
@@ -62,14 +62,15 @@ inline bool motionStart(App& app,int route){
     {6.5f,5,13.5f,1.57079633f,-.25f},  // descend into the pump galleries
     {15.5f,5,50.2f,0,.13f},           // north ticket hall to the orchard
     {15.5f,5,4.7f,0,.12f},            // beyond the hatch, turn towards the west lift
-    {15.5f,5,6.5f,-.77f,.16f}          // canopy pan from beneath the figs
+    {15.5f,5,6.5f,-.77f,.16f},         // canopy pan from beneath the figs
+    {15.5f,5,6.5f,2.37159265f,.16f}    // same pan, facing the freight hatch
   };
   auto& w=app.world;
-  if(unsigned(route)>=7||w.city||w.climbing)return false;
+  if(unsigned(route)>=8||w.city||w.climbing)return false;
   w.cityPower=route!=0;
   if(!w.cityTrip())return false;
   if(route>=5&&!w.berth(1))return false;
-  if(route==6){w.systems=1;w.rebuild();w.messageTicks=0;}
+  if(route==6||route==7){w.systems=1;w.rebuild();w.messageTicks=0;}
   const auto& p=start[route];
   if(!w.stand(p.x,p.feet,p.z))return false;
   w.x=p.x;w.feet=p.feet;w.z=p.z;w.yaw=p.yaw;w.pitch=p.pitch;
@@ -81,9 +82,9 @@ inline bool motionStart(App& app,int route){
 // hatch approach. Auto uses the ordinary motion and turn timers.
 inline void motionFrame(App& app,int route,int index){
   constexpr float turns[]={.30f,.70f,-.54f};
-  if(unsigned(route)>=7||unsigned(index)>=24)return;
+  if(unsigned(route)>=8||unsigned(index)>=24)return;
   Input input;
-  if(route==6){
+  if(route==6||route==7){
     input.turn=.31f;input.look=index<12?.26f:-.18f;
     app.advance(100000,input);
     return;

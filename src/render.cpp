@@ -1001,6 +1001,9 @@ struct Renderer {
         // high byte from the glow lane, which remains black for solid steel.
         if constexpr(tuned){
           if(id&0x4000){
+#if !defined(ARDUINO)
+            if(id&0x200)++a.cardHits[y];
+#endif
             if(wet&&(id&0x100))wet[x>>3]|=uint8_t(1u<<(x&7));
             m.color[j]=uint16_t((m.glow[j]<<8)|(id&255));m.glow[j]=0;
             x++;j++;continue;
@@ -1845,6 +1848,10 @@ size_t rendererBytes(){return sizeof(Memory);}
 void App::render(Sink sink,void* context){
 #if defined(ATLAS_HANDHELD)
   timing={};assisted=stagedHull=replayed=false;cachedFacets=0;
+#if !defined(ARDUINO)
+  cardCount=triangleCount=0;
+  std::fill_n(cardHits,320,uint16_t(0));
+#endif
 #endif
   if(!sink||!initRenderer())return;
   if(menu||map||journal){
@@ -1882,6 +1889,13 @@ void App::render(Sink sink,void* context){
   r.draw(sink,context);
 #if defined(ATLAS_HANDHELD)
   if(r.yielded){++idleYields;return;}
+#if !defined(ARDUINO)
+  for(int i=0;i<cachedFacets;++i){
+    const auto& item=r.stamps[i];
+    if(item.n==2)++cardCount;
+    else triangleCount+=item.n-2;
+  }
+#endif
 #endif
   stats.frames++;
 }

@@ -18,6 +18,20 @@ inline Vec profile(Vec p,int i,float r,int turn=0){
 inline void pipe(Trim& d,Vec a,Vec b,float r,int turn,int exit,bool sleeve=false){
   constexpr unsigned oxide[]={0x492b26,0x281e20,0x162327,0x27282a,0x663420,0x99401e,0xcb6426,0x78301c};
   constexpr unsigned collar[]={0x525759,0x252832,0x131719,0x182021,0x443735,0x89543a,0xb79a76,0x494245};
+  if(d.thicket){
+    // The two outer shoulder facets carry the hard highlight in the elbow.
+    // On straight runs only the outward half of a closed pipe can show.
+    const float dx=d.w.x-a.x,dy=d.w.feet+1.43f-a.y,dz=d.w.z-a.z;
+    const float u=turn==0?dx:turn==4?dy:-dy;
+    constexpr float n[]={.924f,.383f,-.383f,-.924f,-.924f,-.383f,.383f,.924f};
+    for(int i=0;i<8;++i){
+      if(turn==exit && n[i]*u+n[(i+6)&7]*dz<-.1f)continue;
+      auto start=profile(a,i,r,turn),last=profile(a,i+1,r,turn);
+      d.quad(start,last,profile(b,i+1,r,exit),profile(b,i,r,exit),sleeve?collar[i]:oxide[i]);
+      if(sleeve&&i>=4)d.line(start,last,Amber,4);
+    }
+    return;
+  }
   for(int i=0;i<8;i++){
     auto start=profile(a,i,r,turn),end=profile(b,i,r,exit);
     d.quad(start,profile(a,i+1,r,turn),profile(b,i+1,r,exit),end,sleeve?collar[i]:oxide[i]);
@@ -31,6 +45,18 @@ inline void beam(Trim& d,Vec a,Vec b,float size,bool tall=false){
   const Vec lip=tall?Vec{size,0,0}:Vec{0,size,0};
   auto top=[&](Vec p){return shift(p,lip.x,lip.y,0);};
   auto back=[&](Vec p){return shift(p,0,0,.21f);};
+  if(d.thicket&&!tall&&a.z==b.z&&a.x!=b.x){
+    // View-facing web and the one flange facing the eye. Keep the full
+    // profile for oblique braces.
+    if(d.w.z<=a.z)d.quad(a,b,top(b),top(a),0x512619);
+    if(d.w.z>=a.z+.21f)d.quad(back(a),back(top(a)),back(top(b)),back(b),0x3c201a);
+    float dx=b.x-a.x;
+    const float g=(d.w.feet+1.43f-a.y)*dx-(d.w.x-a.x)*(b.y-a.y);
+    if(g*dx<0)d.quad(a,back(a),back(b),b,0x191c20);
+    if((g-size*dx)*dx>0)d.quad(top(a),top(b),back(top(b)),back(top(a)),0xa65525);
+    if(d.detail)d.line(top(a),top(b),Amber,4);
+    return;
+  }
   d.quad(a,b,top(b),top(a),tall?0x76311e:0x512619);
   d.quad(a,back(a),back(b),b,0x191c20);
   d.quad(top(a),top(b),back(top(b)),back(top(a)),0xa65525);
@@ -61,9 +87,9 @@ inline void header(Trim& d,int side){
     if(d.detail)for(float r:{-.18f,.18f})
       d.line(at(r,j+.05f,-.38f),at(r,j+.1f,-.38f),Gold,6,2);
   }
-  for(int j=0;j<9;++j){
+  for(int j=0;j<9;j+=d.thicket?3:1){
     const float u=(j-4)*.060f,h=.05f*(1+(j*7)%5);
-    d.tri(at(u,1.80f,-.342f),at(u+.04f,1.80f,-.342f),
+    d.tri(at(u,1.80f,-.342f),at(u+(d.thicket?.09f:.04f),1.80f,-.342f),
           at(u-.04f,.8f+h,-.344f),j%2?0x562718:0x9c4a1d);
   }
   int turn=side*2;
@@ -72,7 +98,10 @@ inline void header(Trim& d,int side){
   pipe(d,at(.27f,3.52f),at(.71f,3.73f),.33f,turn,4*side);
   pipe(d,at(.71f,3.73f),at(length,3.73f),.33f,4*side,4*side);
   pipe(d,at(length-.19f,3.73f),at(length,3.73f),.4f,4*side,4*side,true);
-  for(int k=0;k<8;k++){
+  if(d.thicket){
+    Vec p=at(length,3.73f);
+    d.quad(profile(p,0,.4f,4*side),profile(p,2,.4f,4*side),profile(p,4,.4f,4*side),profile(p,6,.4f,4*side),0x0f171a);
+  }else for(int k=0;k<8;k++){
     Vec p=at(length,3.73f);
     d.tri(p,profile(p,k,.4f,4*side),profile(p,k+1,.4f,4*side),0x0f171a);
   }
@@ -102,7 +131,7 @@ inline void header(Trim& d,int side){
       d.line(shift(a,0,.59f,0),shift(b,0,.59f,0),Amber,8,2);
     }
   }
-  for(int j=0;j<7;j++){
+  for(int j=0;j<7;j+=d.thicket?2:1){
     float z=.16f*j,h=.16f+.15f*((j*7+side+4)%5);
     Vec a=shift(rail(u-.42f,2.43f),0,0,z);
     d.tri(a,shift(a,0,0,.21f),shift(a,-.45f*side,-h,.2f),j%2?0xb35326:0x552b20);
@@ -123,6 +152,7 @@ inline void turbine(Trim& d){
   if(!d.visible(centre,3.45f,30))return;
   auto point=[&](float a,float r,float z){return shift(centre,r*std::cos(a),r*std::sin(a),z);};
   const bool close=d.near(centre,13);
+  const bool far=d.thicket&&!close&&std::abs(d.w.z-centre.z)>9;
   const int n=close?16:12;
   const float step=6.28318531f/n;
   constexpr float speed=6.28318531f/360;
@@ -130,8 +160,8 @@ inline void turbine(Trim& d){
     float a=i*step,b=a+step;
     const Vec e=point(a,2.24f,-.34f),f=point(b,2.24f,-.34f);
     d.quad(e,f,point(b,1.86f,-.34f),point(a,1.86f,-.34f),i%3?0x98421c:0x502817);
-    d.quad(e,f,point(b,2.24f,.43f),point(a,2.24f,.43f),0x303339);
-    d.quad(point(a,1.86f,-.34f),point(b,1.86f,-.34f),
+    if(!far)d.quad(e,f,point(b,2.24f,.43f),point(a,2.24f,.43f),0x303339);
+    if(!far)d.quad(point(a,1.86f,-.34f),point(b,1.86f,-.34f),
            point(b,1.86f,.43f),point(a,1.86f,.43f),0x131a20);
     if(close){
       d.quad(point(a,2.24f,.43f),point(b,2.24f,.43f),
@@ -145,17 +175,21 @@ inline void turbine(Trim& d){
   // A crosshead supports the shaft from behind the blades. The shaft
   // extends through the bearing, visible from both sides of the ring.
   beam(d,shift(centre,-2,-.11f,.29f),shift(centre,2,-.11f,.29f),.22f);
+  if(far){
+    Vec p=shift(centre,0,0,-.31f);
+    d.quad(shift(p,-.37f,0,0),shift(p,0,-.37f,0),shift(p,.37f,0,0),shift(p,0,.37f,0),0xb64b1e);
+  }
   for(int j=0;j<8;j++){
     float a=j*.78539816f,b=(j+1)*.78539816f;
-    d.quad(point(a,.24f,-.16f),point(b,.24f,-.16f),
+    if(!far)d.quad(point(a,.24f,-.16f),point(b,.24f,-.16f),
            point(b,.24f,.56f),point(a,.24f,.56f),j%2?0x363334:0x744333);
-    d.tri(point(a,.24f,.56f),point(b,.24f,.56f),shift(centre,0,0,.56f),0xd87432);
+    if(!far)d.tri(point(a,.24f,.56f),point(b,.24f,.56f),shift(centre,0,0,.56f),0xd87432);
     const float t=j*.78539816f+(d.active?float(d.w.tick%360)*speed:.14f);
     const float r=j==4?.76f:1.79f;
     d.quad(point(t,.19f,.01f),point(t+.27f,r,.08f),point(t+.7f,r,-.13f),
            point(t+.49f,.25f,-.11f),j%2?0x677577:0x424c50);
     d.line(point(t+.27f,r,.08f),point(t+.7f,r,-.13f),Ice,5);
-    d.tri(point(t,.38f,-.16f),point(t+.81f,.38f,-.16f),shift(centre,0,0,-.31f),0xb64b1e);
+    if(!far)d.tri(point(t,.38f,-.16f),point(t+.81f,.38f,-.16f),shift(centre,0,0,-.31f),0xb64b1e);
   }
   for(float side:{-1.f,1.f}){
     Vec top=shift(centre,side*4,1.18f,1.08f);
@@ -175,16 +209,17 @@ inline void wreck(Trim& d){
     float X=s<0?22.53f:27.58f;
     Vec anchor{X,7.99f,z};
     const float reach=s<0?.65f:.88f;
-    for(int i=0;i<9;i++){
+    const int stride=d.thicket?2:1;
+    for(int i=0;i<9;i+=stride){
       float x=X+(i-4)*.22f;
-      Vec a{x,7.95f,z+.51f},b{x+.23f,7.95f,z+.51f};
-      Vec c{x-.14f*s,7.53f,z+.12f},e=shift(c,.22f,0,0);
+      Vec a{x,7.95f,z+.51f},b{x+.23f*stride,7.95f,z+.51f};
+      Vec c{x-.14f*s,7.53f,z+.12f},e=shift(c,.22f*stride,0,0);
       Vec end{x+.25f*s,7.46f-reach*((i+2)*7%9)*.115f,z-.49f};
       d.quad(a,b,e,c,i%2?0x714128:0x273039);
       d.tri(c,e,end,i%3?0x9c421f:0x486163);
       d.line(c,end,Amber,5);
     }
-    for(int i=0;i<4;i++){
+    for(int i=0;i<4;i+=stride){
       Vec root=shift(anchor,0,0,i*.43f);
       Vec end=shift(root,-s*(1.31f+i*.38f),-.51f,-1.73f);
       cable(d,root,end,.26f+i*.064f);
@@ -205,10 +240,11 @@ inline void wreck(Trim& d){
   for(int bank:{0,1}){
     const float x=bank?26.5f:21.2f,z=bank?25.84f:19.62f;
     auto edge=[&](float u,float h){return Vec{x+u,7.81f-h-.23f*u,z+.24f*u-.16f*h};};
-    for(int j=0;j<7;++j){
+    for(int j=0;j<7;j+=d.thicket?2:1){
       float u=j*.25f,L=.48f+.11f*((j*3+bank)%5);
-      d.quad(edge(u,0),edge(u+.235f,0),edge(u+.225f,L),edge(u,L+.12f),j%3?0x30383c:0x8d3b1d);
-      d.tri(edge(u,L+.12f),edge(u+.225f,L),edge(u+.09f,L+.35f),0x73391c);
+      float width=d.thicket&&j<6?.445f:.225f;
+      d.quad(edge(u,0),edge(u+(d.thicket&&j<6?.455f:.235f),0),edge(u+width,L),edge(u,L+.12f),j%3?0x30383c:0x8d3b1d);
+      d.tri(edge(u,L+.12f),edge(u+width,L),edge(u+.09f,L+.35f),0x73391c);
       if(j%2==0){
         auto front=[&](float k,float h){return shift(edge(k,h),0,0,-.025f);};
         d.quad(front(u,.08f),front(u+.22f,.28f),front(u+.22f,.46f),front(u,.26f),0xd28e32);

@@ -327,10 +327,10 @@ inline void gallery(Trim& d){
     d.quad(arc(i,14),arc(i+1,14),arc(i+1,34),arc(i,34),
            (i==0||i==3)?0x789c91:0xe6d6ac);
     d.line(arc(i,14),arc(i,34),Gold,10);
-    for(int j=0;j<=10;j+=d.detail?1:2) {
+    for(int j=0;j<=10;j+=d.thicket?3:d.detail?1:2) {
       float z=14+j*2.f;
       d.line(arc(i,z),arc(i+1,z),j%3==0?Gold:Ice,9);
-      if(j%3==0){
+      if(j%3==0&&(!d.thicket||j==0||j==9)){
         auto lower=[](Vec p){p.y-=.16f;return p;};
         d.quad(arc(i,z),arc(i+1,z),lower(arc(i+1,z)),lower(arc(i,z)),0xa67236);
       }

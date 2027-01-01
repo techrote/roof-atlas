@@ -174,13 +174,18 @@ void plantContinuity(Frame& live,Frame& reference){
     a.landscape=wide;
     for(Quality quality:{Half,Native,Third}){
       a.quality=quality;
-      int stamps=0;
-      for(int variant:{0,1,2,0}){
+      int stamps=0,sprigTriangles=0,sprigCards=0;
+      for(int variant:{0,1,2,3,0}){
         a.flora=uint8_t(variant);
         live.draw(a,true);
         assert(!a.replayed);
         if(!variant)stamps=a.cachedFacets;
         else assert(a.cachedFacets*10<stamps*9);
+        if(variant==2){sprigTriangles=a.triangleCount;sprigCards=a.cardCount;}
+        if(variant==3&&wide&&quality==Native){
+          assert(a.triangleCount*4<sprigTriangles*3);
+          assert(a.cardCount*2>sprigCards*3&&a.cardCount>100);
+        }
         ++w.geometry;
         reference.draw(a,false);
         assert(live.pixels==reference.pixels);
@@ -288,6 +293,9 @@ void sampledStrips(Frame& live,Frame& reference){
   assert(options.parse("motion 11 15 edge")&&options.sampling==1);
   assert(options.parse("motion 11 15 contour")&&options.sampling==5);
   assert(options.parse("motion 13 15 current")&&options.sampling==6);
+  assert(options.parse("motion 15 15 native")&&options.quality==Native&&options.route==15);
+  assert(options.parse("motion 15 15 weave")&&options.sampling==2);
+  assert(!options.parse("motion 14 15 weave"));
   assert(options.parse("motion 11 15 ripple")&&options.sampling==7);
   assert(!options.parse("motion 1 15 weave"));
   // A moving glint must conserve each RGB565 channel over the pair.
@@ -554,6 +562,9 @@ int main(){
       }
     }
   }
+  // Pin the dense Sprig fixture. Thicket deliberately falls below the
+  // overflow threshold here. Keep exercising the original tail merge.
+  a.flora=2;
   // A turned view through the torn feed fills one list of 599 facet IDs.
   // Machinery added after the first join extends into the worker's rows.
   // Losing the end of the list left 243 stale pixels in this pose.

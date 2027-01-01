@@ -2,13 +2,17 @@
   void choosePlants(Trim& d){
     if(a.stableGrowth&&a.extendedGrowth&&w.wing==1){
       d.broad=a.flora>=1;
-      if(a.flora==2)d.sprig=sprig;
+      d.thicket=a.flora==3;
+      if(a.flora>=2)d.sprig=sprig;
     }
   }
   // The textured strip turns about a real 3D stem. Both ends are projected
   // independently. Interpolate reciprocal depth down the stem so the leaves
   // pass behind rails and branches on the way down. Stamp n=2 is a cutout.
-  static void sprig(void* ctx,Vec root,Vec tip,float width,unsigned kind){
+  static void ATLAS_HOT sprig(void* ctx,Vec root,Vec tip,float width,unsigned kind){
+    // Bit two mirrors a tile. Higher bits select another four-species bank.
+    const unsigned index=((kind>>1)&~3u)|(kind&3);
+    if(index>=sizeof(botany::atlas)/sizeof(*botany::atlas))return;
     auto& r=*static_cast<Renderer*>(ctx);
     const int id=r.submitted++;
     if(!(id&127))r.service();
@@ -30,8 +34,8 @@
     Stamp* slot=r.replay?&local:r.reserveStamp(id);
     if(!slot)return;
     auto& s=*slot;
-    s.n=2;s.low=lo;s.high=hi;s.ink=uint16_t(kind);
-    s.wet=r.a.ripple&&(kind&3)==0;
+    s.n=2;s.low=lo;s.high=hi;s.ink=uint16_t(index|((kind&4)<<6));
+    s.wet=r.a.ripple&&(index==0||index==4||index==5||index==6||index==8||index==9);
     s.x[0]=int16_t(cap(int(8*a.x),-32767,32767));
     s.x[1]=int16_t(cap(int(8*b.x),-32767,32767));
     s.y[0]=int16_t(cap(int(8*a.y),-32767,32767));
@@ -45,8 +49,8 @@
     }else if(r.nativeMasks)r.indexNative(lo,hi);
     else if(r.facetRows)r.indexFacet(lo,hi,int(std::min(right,float(r.width))-std::max(left,0.f)));
   }
-  template<bool beforeShade> void drawSprig(const Stamp& s,int start){
-    const auto& tile=botany::atlas[s.ink&3];
+  template<bool beforeShade> void ATLAS_HOT drawSprig(const Stamp& s,int start){
+    const auto& tile=botany::raster.pixels[s.ink&255];
     const float inv=1.f/std::max(1,s.y[1]-s.y[0]);
     const float v0=float(s.y[2])*s.q[0],dv=float(s.y[3])*s.q[1]-v0;
     for(int y=std::max(start,int(s.low));y<std::min(end,int(s.high));y++){
@@ -57,22 +61,26 @@
       const int x0=std::max(0,(left+7)>>3),x1=std::min(width,(mid+hw+7)>>3);
       if(x0>=x1)continue;
       const int depth=int(s.q[0]+t*(s.q[1]-s.q[0]));
-      const int row=cap(int((v0+dv*t)*(24.f/4096)/depth),0,23);
-      const char* tex=tile.cells+16*row;
+      const int row=cap(int((v0+dv*t)*(24.f/4096))/depth,0,23);
+      const uint16_t* tex=tile[row];
       const int du=65536/hw;
       int off=(8*x0-left)*du;
+      int step=8*du;
+      if(s.ink&256){off=(16<<13)-1-off;step=-step;}
       int i=(y-first)*width+x0;
-      for(int x=x0;x<x1;++x,++i,off+=8*du){
+      for(int x=x0;x<x1;++x,++i,off+=step){
         if(depth<=m.depth[i])continue;
-        const char code=tex[(off>>13)^((s.ink&4)?15:0)];
-        if(code==' ')continue;
-        const unsigned color=tile.palette[code-'0'];
+        const unsigned color=tex[off>>13];
+        if(!color)continue;
         if constexpr(beforeShade){
           if(behindTrim&&m.depth[i]&&!(m.color[i]&0x4000)){
             const int id=m.color[i]&0x7fff;
             behindTrim[id>>3]|=uint8_t(1u<<(id&7));
           }
           m.color[i]=uint16_t(0x4000|(s.wet<<8)|(color&255));
+#if !defined(ARDUINO)
+          m.color[i]|=0x200;
+#endif
           m.glow[i]=uint8_t(color>>8);
         }else {m.color[i]=uint16_t(color);m.glow[i]=0;}
         m.depth[i]=uint16_t(depth);

@@ -93,7 +93,13 @@ struct App {
   bool handheld=true;
   bool stableGrowth=true; // same plant groups in motion and at rest
   bool extendedGrowth=true; // separate distance comparison with the first sampling build
-  uint8_t flora=2; // 0 original, 1 broad, 2 broad with textured stems
+  uint8_t flora=3; // Full, Broad, Sprig, Thicket
+#if !defined(ARDUINO)
+  // Host-only diagnostics: count winners before lighting and HUD. Threads
+  // own disjoint sample rows. No counters or memory on the CYD.
+  int cardCount=0,triangleCount=0;
+  uint16_t cardHits[320]{};
+#endif
   uint8_t sampling=0; // Half reconstruction in Grow Ladder
   struct RippleMask* ripple=nullptr;
   uint8_t samplePhase=0;

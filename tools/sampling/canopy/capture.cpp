@@ -48,24 +48,27 @@ void scaled(void*,int y,int rows,const uint16_t* src,int div){
 }
 
 int main(int argc,char** argv){
+  const bool thicket=argc>=2&&!std::strcmp(argv[1],"thicket");
   bool plants=argc>=2&&!std::strcmp(argv[1],"plants");
-  if(plants){--argc;++argv;}
+  if(plants||thicket){--argc;++argv;}
   const bool fixed=argc==2&&!std::strcmp(argv[1],"fixed");
-  check(argc==1||fixed||(argc==2&&!std::strcmp(argv[1],"walk")),"usage: canopy [plants] [walk|fixed]");
-  const int route=argc==2&&!fixed?5:6;
+  const bool away=thicket&&argc==2&&!std::strcmp(argv[1],"away");
+  check(argc==1||away||(!thicket&&fixed)||(argc==2&&!std::strcmp(argv[1],"walk")),"usage: canopy [plants] [walk|fixed] or canopy thicket [walk|away]");
+  const int route=away?7:argc==2&&!fixed?5:6;
   check(initRenderer(),"renderer initialization");
   auto* poses=std::fopen("poses.csv","w");
   check(poses,"poses.csv");
-  std::fprintf(poses,"method,frame,tick,x,feet,z,yaw,pitch,phase,facets,replay\n");
+  std::fprintf(poses,"method,frame,tick,x,feet,z,yaw,pitch,phase,facets,replay,polygons,triangles,cards,hits,samples\n");
   constexpr const char* methods[]={"half","edge","weave","stagger","temporal","contour","current","ripple","native"};
   constexpr const char* growth[]={"full","broad","sprig"};
-  for(int pass=0;pass<(plants?3:9);++pass){
-    int m=plants?2:pass;
-    const char* label=plants?growth[pass]:methods[pass];
+  constexpr const char* variants[]={"sprignative","thicketnative","sprigweave","thicketweave"};
+  for(int pass=0;pass<(thicket?4:plants?3:9);++pass){
+    int m=thicket?(pass<2?8:2):plants?2:pass;
+    const char* label=thicket?variants[pass]:plants?growth[pass]:methods[pass];
     releaseFittings();
     history.release();
     a=App{};
-    a.init(Hybrid);a.flora=plants?pass:0;
+    a.init(Hybrid);a.flora=thicket?2+(pass&1):plants?pass:0;
     a.adaptiveTurns=false;a.fx=1;a.fxMask=63;a.stableGrowth=true;a.pack=1;
     a.faceMode=15;a.handheld=true;a.quality=m==8?Native:Half;
     a.service=[](){return false;};a.submitScaled=scaled;a.scaledPrompt=true;
@@ -93,9 +96,13 @@ int main(int argc,char** argv){
       check(a.stats.divisor==(m==8?1:2)&&a.assisted,"sampling rate");
       if(i<0)continue;
       check(std::fwrite(frame,sizeof(uint16_t),H*W,file)==H*W,name);
-      std::fprintf(poses,"%s,%d,%u,%.4f,%.4f,%.4f,%.8f,%.8f,%u,%d,%d\n",label,
+      int hits=0;
+      for(auto row:a.cardHits)hits+=row;
+      const int samples=W*H/(a.stats.divisor*a.stats.divisor);
+      check(hits<=samples&&a.cardCount<=a.cachedFacets,"cutout counters");
+      std::fprintf(poses,"%s,%d,%u,%.4f,%.4f,%.4f,%.8f,%.8f,%u,%d,%d,%d,%d,%d,%d,%d\n",label,
         i+1,unsigned(w.tick),w.x,w.feet,w.z,w.yaw,w.pitch,unsigned(a.samplePhase),
-        int(a.cachedFacets),int(a.replayed));
+        int(a.cachedFacets),int(a.replayed),a.cachedFacets-a.cardCount,a.triangleCount,a.cardCount,hits,samples);
     }
     check(std::fclose(file)==0,name);
   }

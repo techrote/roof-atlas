@@ -62,6 +62,8 @@ struct Memory {
   static constexpr int LineWords=sizeof(Line)/sizeof(uint16_t);
   uint16_t lines[MaxLines*LineWords];
   uint32_t liveGlow[32],savedGlow[4];
+  // Two columns per bit. Four rows carry across the band boundary.
+  uint32_t glowPairs[24][5];
   void putLine(int i,const Line& line){std::memcpy(lines+i*LineWords,&line,sizeof line);}
   Line getLine(int i)const{
     Line line;
@@ -551,6 +553,10 @@ struct Renderer {
   const bool sparse=fast&&a.faceMode>=8;
   const int glowShift=width>256?4:width>128?3:2;
   void markGlow(int x,int y){
+    if(nativeGarden&&a.nativeFinish){
+      m.glowPairs[y-first][x>>6]|=1u<<((x>>1)&31);
+      return;
+    }
     if(sparse)m.liveGlow[y-first]|=1u<<(x>>glowShift);
   }
 #endif
@@ -1126,12 +1132,49 @@ struct Renderer {
     return unsigned(int(p*64.f));
 #endif
   }
+  // Native Oxide, without luminous borders or ceiling attenuation.
+  // For q in [778,4095], (10000/q)*(16/183) < 1.125. The oblique
+  // term is below the same mip threshold when q^2 > slope*1e8/1.125.
+  // Round that threshold up with room for binary32 roundoff. Test
+  // every depth. On failure resume the ordinary mip loop at that pixel.
+  struct NativeRay {float originU,originV,rayU,rayV,stepU,stepV;};
+#if defined(ARDUINO)
+  __attribute__((noinline))
+#endif
+  int ATLAS_HOT nativePrefix(const NativeRay& ray,int j,int remaining,int id,unsigned limit){
+    const auto& g=m.faces[id];
+    const int mat=g.mat&15;
+    const auto* tile=skin::oxidePairs[OxideBlend::slot(mat)];
+    const auto* lut=m.lut[mat][g.planeAxis>>6];
+    auto* dst=m.color+j;
+    const auto* depth=m.depth+j;
+    const auto* stop=dst+remaining;
+    float column=width-remaining+.5f-cx;
+    do{
+      const float distance=distances.values[*depth];
+      const float u=ray.originU+(ray.rayU+ray.stepU*column)*distance;
+      const float v=ray.originV+(ray.rayV+ray.stepV*column)*distance;
+      const unsigned pos=((coord64(v)&124)<<3)|((coord64(u)>>2)&31);
+      // At the farthest admitted sample the distance bias is five.
+      // Adding the high nibble to 13 - 8 - bias cannot go negative.
+      const int value=5-int(distance*.39f)+(tile[pos]>>4);
+      uint16_t col=lut[std::min(15,value)];
+      if(*dst&0x8000)col=uint16_t(((col>>1)&0x7bef)+((col>>2)&0x39e7));
+      *dst++=col;
+      ++depth;column+=1.f;
+      if(dst==stop)break;
+      const unsigned q=*depth;
+      if(q>=4096||q*q<=limit||(*dst&0x7fff)!=id)break;
+    }while(true);
+    return int(dst-m.color);
+  }
   // The depth pass borrows the colour strip for a face ID and an edge bit.
   // Shade contiguous runs of the nearest surface once. A shared depth in a
   // span means the same reciprocal and mip footprint for every such sample.
   template<bool tuned> ATLAS_INLINE void shade(int band){
     const bool compact=(a.tuning&4)!=0;
     const bool paired=a.faceMode>=10&&pack&&skin::Oxide>=0&&pack==&skin::packs[skin::Oxide];
+    const bool nearest=tuned&&div==1&&a.nativeSurface&&compact&&paired&&(a.perfMask&32)&&!stagger;
     uint8_t* winners=earlyGarden?behindTrim:(bins&&!cached?bins+band*stride:nullptr);
     if(winners&&!earlyGarden)std::memset(winners,0,stride);
     const float invF=1.f/f,origin[]={eye.x,eye.y,eye.z};
@@ -1139,6 +1182,14 @@ struct Renderer {
       if(!(y&7))service();
       const float up=(cy-y-.5f)*invF,forward=cp-up*sp;
       const float center=cx-sampleX(y);
+      NativeRay rays[3];
+      if(nearest){
+        const float h=ch*forward,s=sh*forward,v=sp+up*cp;
+        const float d=-sh*invF,e=ch*invF;
+        rays[0]={eye.z,eye.y,h,v,d,0};
+        rays[1]={eye.x,eye.z,s,h,e,d};
+        rays[2]={eye.x,eye.y,s,v,e,0};
+      }
       auto* wet=a.ripple&&div==2&&width<=160?a.ripple->beginRow(y):nullptr;
       int x=0,j=(y-first)*width;
       while(x<width){
@@ -1178,6 +1229,18 @@ struct Renderer {
         if(winners)winners[id>>3]|=uint8_t(1u<<(id&7));
         const Face& g=m.faces[id];
         const int axis=g.planeAxis>>6,mat=g.mat&15;
+        if(nearest&&mat!=Air&&mat!=Dormant&&mat!=Power&&mat!=Path&&!(axis==1&&(g.mat&16))){
+          const unsigned q=m.depth[j];
+          const float slope=slopes[baseIndex[axis]+(g.planeAxis&63)]*.5f;
+          const unsigned limit=std::max(777u*777u,unsigned(slope*88890000.f)+8u);
+          // Oxide pairs are defined only for two-cell tiles at contrast 8.
+          const auto& def=pack->materials[mat];
+          if(q<4096&&q*q>limit&&def.repeat==2&&def.contrast==8){
+            const int stop=nativePrefix(rays[axis],j,width-x,id,limit);
+            x+=stop-j;j=stop;
+            continue;
+          }
+        }
         const bool signal=mat==Power||mat==Dormant,neon=a.style==Neon&&!signal;
         const bool outline=a.style!=Stone&&(signal||mat==Path);
         const int energy=signal?190:84;
@@ -1334,12 +1397,14 @@ struct Renderer {
   void guards(){
     const int n=4*width,slot=Band*Span-n;
     if(firstNew>first){
-      if(sparse)std::copy_n(m.savedGlow,4,m.liveGlow);
+      if(nativeGarden&&a.nativeFinish)std::memcpy(m.glowPairs,m.glowPairs+20,sizeof m.glowPairs[0]*4);
+      else if(sparse)std::copy_n(m.savedGlow,4,m.liveGlow);
       std::memcpy(m.color,m.color+slot,n*sizeof(uint16_t));
       std::memcpy(m.glow,m.glow+slot,n);
     }
     if(end<height){
-      if(sparse)std::copy_n(m.liveGlow+(end-first-4),4,m.savedGlow);
+      if(nativeGarden&&a.nativeFinish)std::memcpy(m.glowPairs+20,m.glowPairs+(end-first-4),sizeof m.glowPairs[0]*4);
+      else if(sparse)std::copy_n(m.liveGlow+(end-first-4),4,m.savedGlow);
       const int tail=(end-first)*width-n;
       std::memcpy(m.color+slot,m.color+tail,n*sizeof(uint16_t));
       std::memcpy(m.glow+slot,m.glow+tail,n);
@@ -1520,7 +1585,7 @@ struct Renderer {
       const int shift=sparse?glowShift:width>256?4:3,block=1<<shift;
       // The two shading jobs mark disjoint rows. Lines finish before
       // either core reads the masks. Keep the old scan as a control.
-      if(sparse)std::copy_n(m.liveGlow,h,rows+2);
+      if(sparse){if(!(nativeGarden&&a.nativeFinish))std::copy_n(m.liveGlow,h,rows+2);}
       else for(int y=std::max(0,from-2);y<std::min(h,until+2);y++){
         const uint8_t* p=m.glow+width*y;
         for(int x=0;x<width;x+=block){
@@ -1549,6 +1614,40 @@ struct Renderer {
         const auto* below=y+1<h?p+width:black;
         const auto* high=y>1?p-2*width:black;
         const auto* low=y+2<h?p+2*width:black;
+        if(nativeGarden&&a.nativeFinish){
+          // The cross kernel reaches one pair on each side and two rows
+          // vertically. Keep the original eight taps and odd-sum floor.
+          static_assert(Span==320&&NativeRows==16);
+          const auto* row=m.glowPairs[y];
+          for(int j=0;j<5;++j){
+            const uint32_t mid=row[j];
+            uint32_t mask=mid|(mid<<1)|(mid>>1);
+            if(j)mask|=row[j-1]>>31;
+            if(j!=4)mask|=row[j+1]<<31;
+            if(y>0)mask|=m.glowPairs[y-1][j];
+            if(y>1)mask|=m.glowPairs[y-2][j];
+            if(y+1<h)mask|=m.glowPairs[y+1][j];
+            if(y+2<h)mask|=m.glowPairs[y+2][j];
+            if(!j)mask&=~1u;
+            if(j==4)mask&=0x7fffffffu;
+            while(mask){
+#if defined(__GNUC__)
+              const unsigned bit=__builtin_ctz(mask);
+#else
+              unsigned bit=0;
+              while(!(mask&(1u<<bit)))++bit;
+#endif
+              mask&=mask-1;
+              const int start=j*64+int(bit)*2;
+              for(int x=start;x<start+2;++x){
+                int k=p[x-1]+p[x+1]+above[x]+below[x];
+                k+=(p[x-2]+p[x+2]+high[x]+low[x])/2;
+                if(k>=32)m.color[y*Span+x]=add(m.color[y*Span+x],fringe[k>>5]);
+              }
+            }
+          }
+          continue;
+        }
         for(int base=0;active && base<width;base+=block,active>>=1){
           if(!(active&1))continue;
           const int last=std::min(base+block,width-2);
@@ -1657,6 +1756,26 @@ struct Renderer {
   }
   // GCC puts template specializations in flash. Concrete IRAM entry
   // points keep the common facet and color kernels resident on both cores.
+  // Four rows of m.out remain free after hull classification and lighting.
+  // Native compositing reuses them after band 13. Scan band 14 directly.
+  static constexpr int IndexedBands=14, StrokeWords=90;
+  static_assert(4*Span+IndexedBands*StrokeWords<=8*Span);
+  uint16_t* strokeList(int band){return m.out+4*Span+band*StrokeWords;}
+  void ATLAS_HOT indexStrokes(){
+    for(int j=0;j<IndexedBands;++j)strokeList(j)[0]=0;
+    for(int i=0;i<count;++i){
+      const auto* p=m.lines+i*Memory::LineWords;
+      const int lo=int16_t(p[1]),hi=int16_t(p[3]);
+      // Later bands start at base+2. Include secondary strokes from
+      // the preceding row in their original draw order.
+      int start=std::max(0,(std::min(lo,hi)-2)/NativeRows);
+      int stop=std::min(IndexedBands-1,std::max(0,(std::max(lo,hi)-1)/NativeRows));
+      for(int j=start;j<=stop;++j){
+        auto* list=strokeList(j);
+        if(list[0]<StrokeWords-1){++list[0];list[list[0]]=uint16_t(i);}
+      }
+    }
+  }
   void ATLAS_HOT frontFacet(const Stamp& s){facet<true>(s);}
   void ATLAS_HOT gardenFacets(){
     int start=0;
@@ -1789,7 +1908,8 @@ struct Renderer {
 #endif
         std::fill_n(m.glow,size,uint8_t(0));
 #if defined(ATLAS_HANDHELD)
-      if(sparse)std::fill_n(m.liveGlow,end-first,0u);
+      if(nativeGarden&&a.nativeFinish)std::memset(m.glowPairs,0,sizeof m.glowPairs[0]*(end-first));
+      else if(sparse)std::fill_n(m.liveGlow,end-first,0u);
       if(!pipeline)
 #endif
         std::fill_n(m.depth,size,uint16_t(0));
@@ -1859,7 +1979,10 @@ struct Renderer {
           elapsed(a.timing.arches);
         }
         if(earlyGarden){
-          behindTrim=bins&&!cached?bins+band*stride:nullptr;
+          // Moving Native views can retain the complete geometric mask.
+          // A stationary repeat then visits extra fully hidden quads,
+          // without requiring a bitset write per covered fitting pixel.
+          behindTrim=bins&&!cached&&!(nativeGarden&&a.nativeTrim)?bins+band*stride:nullptr;
           if(behindTrim)std::memset(behindTrim,0,stride);
           if(partner){
             partner->behindTrim=behindTrim?lower:nullptr;
@@ -1968,7 +2091,16 @@ struct Renderer {
         // stroke can extend one row below its endpoints. Carried guard
         // rows already have their complete lines from the preceding pass.
         static_assert(offsetof(Line,y)==2&&offsetof(Line,Y)==6);
-        for(int i=0;i<count;i++){
+        int start=0;
+        if(nativeGarden&&a.nativeFinish&&(a.perfMask&16)&&band<IndexedBands){
+          if(!band)indexStrokes();
+          const auto* list=strokeList(band);
+          const int n=list[0];
+          for(int j=1;j<=n;++j)segment(m.getLine(list[j]));
+          // A full list covers a prefix. Scan only the remainder.
+          start=n==StrokeWords-1?list[n]+1:count;
+        }
+        for(int i=start;i<count;i++){
           const auto* p=m.lines+i*Memory::LineWords;
           const int lo=int16_t(p[1]),hi=int16_t(p[3]);
           if(std::max(lo,hi)<firstNew-1||std::min(lo,hi)>=end)continue;

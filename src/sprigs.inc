@@ -58,18 +58,22 @@
     }else if(r.nativeMasks)r.indexNative(lo,hi);
     else if(r.facetRows)r.indexFacet(lo,hi,int(std::min(right,float(r.width))-std::max(left,0.f)));
   }
-  template<bool beforeShade> void ATLAS_HOT drawSprig(const Stamp& s,int start){
+  template<bool beforeShade,bool direct> ATLAS_INLINE void drawSprig(const Stamp& s,int start){
     const auto& tile=botany::raster.pixels[s.ink&255];
     const float inv=quotient(1.f,float(std::max(1,s.y[1]-s.y[0])));
     const float v0=float(s.y[2])*s.q[0],dv=float(s.y[3])*s.q[1]-v0;
-    for(int y=std::max(start,int(s.low));y<std::min(end,int(s.high));y++){
+    const int last=std::min(end,int(s.high));
+    const float center=s.x[0],dx=float(s.x[1]-s.x[0]);
+    const float halfWidth=s.q[2],dw=float(s.q[3]-s.q[2]);
+    const float q=s.q[0],dq=float(s.q[1]-s.q[0]);
+    for(int y=std::max(start,int(s.low));y<last;y++){
       const float t=std::max(0.f,std::min(1.f,(8*y-s.y[0])*inv));
-      const int mid=int(s.x[0]+t*(s.x[1]-s.x[0]))-int(8*sampleX(y));
-      const int hw=std::max(1,int(s.q[2]+t*(s.q[3]-s.q[2])));
+      const int mid=int(center+t*dx)-(direct?0:int(8*sampleX(y)));
+      const int hw=std::max(1,int(halfWidth+t*dw));
       const int left=mid-hw;
       int x0=std::max(0,(left+7)>>3),x1=std::min(width,(mid+hw+7)>>3);
       if(x0>=x1)continue;
-      const int depth=int(s.q[0]+t*(s.q[1]-s.q[0]));
+      const int depth=int(q+t*dq);
       const int row=cap(int((v0+dv*t)*(24.f/4096))/depth,0,23);
       const uint16_t* tex=tile[row];
       const int du=65536/hw;
@@ -92,6 +96,35 @@
       }
       if(s.ink&256){off=(16<<13)-1-off;step=-step;}
       int i=(y-first)*width+x0;
+      if constexpr(direct){
+        // With the Native hull's complete geometric mask, overwritten
+        // faces cannot disappear from later animated frames. Skip the
+        // hidden prefix and sample each remaining texel at its exact phase.
+        auto* z=m.depth+i;
+        int n=x1-x0;
+        if(*z>=depth){
+          const int total=n;
+          do{++z;--n;}while(n&&*z>=depth);
+          if(!n)continue;
+          off+=(total-n)*step;
+          i+=total-n;
+        }
+        auto* dst=m.color+i;
+        auto* highBytes=m.glow+i;
+        unsigned prefix=0x4000u|(s.wet<<8);
+#if !defined(ARDUINO)
+        prefix|=0x200u;
+#endif
+        for(;n>0;--n,++z,++dst,++highBytes,off+=step){
+          if(*z>=depth)continue;
+          const unsigned color=tex[off>>13];
+          if(!color)continue;
+          *dst=uint16_t(prefix|(color&255));
+          *highBytes=uint8_t(color>>8);
+          *z=uint16_t(depth);
+        }
+        continue;
+      }
       if constexpr(beforeShade){
         if(a.perfMask&8){
           // Neighbouring leaf pixels often cover the same hull face. Keep

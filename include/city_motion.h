@@ -9,7 +9,7 @@ struct MotionOptions {
   int route=-1,mode=-1;
   Quality quality=Auto;
   uint8_t sampling=0,perfMask=App::PerfDefault,tuning=App::TuneDefault;
-  uint8_t pipeline=App::PipelineDefault;
+  uint16_t pipeline=App::PipelineDefault;
   bool adaptive=false,rates=false,proof=false,stride=false;
   bool parse(const char* cmd){
     *this={};
@@ -22,6 +22,7 @@ struct MotionOptions {
         if(!dst)return false;
         dst=dst*10+*p++-'0';
         if(limit>99&&*p>='0'&&*p<='9')dst=dst*10+*p++-'0';
+        if(limit>999&&*p>='0'&&*p<='9')dst=dst*10+*p++-'0';
       }
       return dst<=limit;
     };
@@ -37,8 +38,8 @@ struct MotionOptions {
       proof=*p=='p'||*p=='k'; // separate pixel checks, never use for timing
       const bool flow=*p=='m'||*p=='k';
       const bool newer=*p++!='+';
-      if(route<11||mode!=15||!number(value,flow?63:newer?255:63)||*p++!=' ')return false;
-      pipeline=flow?uint8_t(value):0;
+      if(route<11||mode!=15||!number(value,flow?1023:newer?255:63)||*p++!=' ')return false;
+      pipeline=flow?uint16_t(value):0;
       if(!flow){
         if(newer)tuning=uint8_t(value);
         else{perfMask=uint8_t(value);tuning=0;}

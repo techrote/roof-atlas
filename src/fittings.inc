@@ -195,7 +195,16 @@
 #endif
   void finalFacet(const Stamp& s){facet<false>(s);}
   #include "sprigs.inc"
-  template<bool beforeShade=false> ATLAS_INLINE void facet(const Stamp& s){
+#if defined(ATLAS_HANDHELD)
+  // A Native moving view keeps the whole conservative hull mask. In this
+  // case a fitting can directly replace the winner without reading or
+  // preserving its face ID. Keep the specialized loops resident on ESP32.
+#if defined(ARDUINO)
+  __attribute__((noinline))
+#endif
+  void ATLAS_HOT nativeFacet(const Stamp& s){facet<true,true>(s);}
+#endif
+  template<bool beforeShade=false,bool direct=false> ATLAS_INLINE void facet(const Stamp& s){
     int start=first;
 #if defined(ATLAS_HANDHELD)
     if constexpr(beforeShade)start=firstNew;
@@ -204,9 +213,15 @@
     const uint16_t* depthAt=s.q;
     const int16_t *xs=s.x,*ys=s.y;
 #if defined(ATLAS_HANDHELD)
-    if(s.n==2){drawSprig<beforeShade>(s,start);return;}
+    if constexpr(beforeShade&&!direct){
+      if(nativeGarden&&a.nativeTrim&&!behindTrim&&s.n<=4){
+        nativeFacet(s);
+        return;
+      }
+    }
+    if(s.n==2){drawSprig<beforeShade,direct>(s,start);return;}
     int16_t px[6],py[6];uint16_t pq[6];
-    if(s.n>4){
+    if(!direct&&s.n>4){
       const auto& more=stamps.clips[s.extra];
       for(int i=0;i<4;++i){px[i]=s.x[i];py[i]=s.y[i];pq[i]=s.q[i];}
       for(int i=4;i<s.n;++i){px[i]=more.x[i-4];py[i]=more.y[i-4];pq[i]=more.q[i-4];}
@@ -243,7 +258,10 @@
                       float(depthAt[k]),float(depthAt[j]-depthAt[k])};
     };
 #endif
-    for(int y=std::max(start,int(s.low));y<std::min(end,int(s.high));++y){
+    const int last=std::min(end,int(s.high));
+    int nextRow=0;
+    unsigned pair=0;
+    for(int y=std::max(start,int(s.low));y<last;++y){
       const int row=y<<s.shift;
       float l=1e8f,r=-1e8f,ql=0,qr=0;
       // Index by the vertices below this sample. A nonzero word names
@@ -255,9 +273,18 @@
         0,0x3001,0x0112,0x3012,0x1223,0,0x0123,0x3023, // quads
         0x3023,0x0123,0,0x1223,0x3012,0x0112,0x3001,0
       };
-      const int mask=(row<s.y[0])+2*(row<s.y[1])+4*(row<s.y[2]);
-      const int index=s.n==3?mask:s.n==4?8+mask+8*(row<s.y[3]):0;
-      const unsigned pair=pairs[index];
+      if(!direct||y>=nextRow){
+        const int mask=(row<s.y[0])+2*(row<s.y[1])+4*(row<s.y[2]);
+        const int index=s.n==3?mask:s.n==4?8+mask+8*(row<s.y[3]):0;
+        pair=pairs[index];
+        if constexpr(direct){
+          // A crossing pair is constant up to the next distinct vertex
+          // scanline. Folded quads still use the extrema search below.
+          int boundary=last<<s.shift;
+          for(int j=0;j<s.n;++j)if(row<s.y[j])boundary=std::min(boundary,int(s.y[j]));
+          nextRow=(boundary+(1<<s.shift)-1)>>s.shift;
+        }
+      }
       auto hit=[&](int k,int j,float& x,float& q){
         // Crossings cannot be horizontal. Endpoints give 0 or 1 exactly.
         const float t=quotient(float(row-ys[k]),ys[j]-ys[k]);
@@ -266,7 +293,7 @@
       };
       if(pair){
 #if defined(ATLAS_HANDHELD)
-        if(beforeShade&&(a.tuning&8)){
+        if(direct||(beforeShade&&(a.tuning&8))){
           if(pair!=lastPair){
             edges[0]=cache(pair>>12,(pair>>8)&15);
             edges[1]=cache((pair>>4)&15,pair&15);
@@ -293,12 +320,28 @@
           if(x<l){l=x;ql=q;}if(x>r){r=x;qr=q;}
         }
       }
-      const float offset=sampleX(y);l-=offset;r-=offset;
+      if constexpr(!direct){const float offset=sampleX(y);l-=offset;r-=offset;}
       const int x0=std::max(0,edge(l)),x1=std::min(width,edge(r));
       if(x0>=x1)continue;
       float dq=qr==ql?0.f:quotient(qr-ql,r-l),q=ql+(x0-l)*dq;
       int i=(y-first)*width+x0;
 #if defined(ATLAS_HANDHELD)
+      if constexpr(direct){
+        // Keep the reference float accumulation even behind occluders.
+        const unsigned low=0x4000u|(s.wet<<8)|(s.ink&255),high=s.ink>>8;
+        auto* z=m.depth+i;
+        auto* dst=m.color+i;
+        auto* highBytes=m.glow+i;
+        for(int n=x1-x0;n>0;--n,++z,++dst,++highBytes,q+=dq){
+          const int depth=int(q);
+          if(depth>*z){
+            *z=uint16_t(depth);
+            *dst=uint16_t(low);
+            *highBytes=uint8_t(high);
+          }
+        }
+        continue;
+      }
       if constexpr(beforeShade){
         if(a.tuning&8){
           // One plate colour for the whole row. Hull visibility only
@@ -1057,9 +1100,124 @@
     }
   }
 
+  // Native has no stagger, so all columns occupy the same half-pixel
+  // lattice. Evaluate the anchors before touching their neighbours.
+  // The fast pass has no ray calls or floating-point live values.
+#if defined(ARDUINO)
+  __attribute__((noinline))
+#endif
+  void ATLAS_HOT nativeAnchors(uint16_t* ink,const uint16_t* depth,
+                               const GardenRow& row,int left)const{
+#if defined(__GNUC__)
+    ink=static_cast<uint16_t*>(__builtin_assume_aligned(ink,4));
+#endif
+    constexpr int pitch=Span;
+    // At the freight hatch, y>=4.6 and z<=5 exclude all four lights.
+    // Multiplying by positive q lets the two boundaries be tested
+    // without reconstructing the hit point. q>1250 also excludes fog.
+    // Leave a .001 unit margin on both tests. For t<8 the rounding
+    // error in either world coordinate is below .0001 in this sector.
+    if(ch<-.5f&&eye.z<14.f){
+      const float floor=eye.y-4.601f,deck=eye.z-4.999f;
+      const float rise=-Scale*row.ray.y;
+      for(int x=0;x<pitch;x+=2){
+        const int q=depth[x];
+        const float direction=row.ray.z-sh*((x+.5f-cx)*row.inv);
+        unsigned v=13u<<16;
+        if(unsigned(q-1251)>=65535-1251||q*floor<rise||q*deck>-Scale*direction)
+          v=tunedCone(row,left+4*x,q);
+        std::memcpy(ink+x,&v,4);
+      }
+      return;
+    }
+    for(int x=0;x<pitch;){
+      const unsigned q=depth[x];
+      if(q-1<4095&&x+4<pitch&&depth[x+2]==q&&depth[x+4]==q){
+        x+=lightRun(ink+x,depth+x,pitch-x,row,left+4*x);
+      }else{
+        const unsigned v=q?tunedCone(row,left+4*x,q):(32u<<16);
+        auto* dst=ink+x;
+#if defined(__GNUC__)
+        dst=static_cast<uint16_t*>(__builtin_assume_aligned(dst,4));
+#endif
+        std::memcpy(dst,&v,4);
+        x+=2;
+      }
+    }
+  }
+  // A single range check settles about four Native blocks in five.
+  // Defer the rest to preserve each individual depth-edge decision.
+#if defined(ARDUINO)
+  __attribute__((noinline))
+#endif
+  static int ATLAS_HOT nativeFill(uint16_t* color,const uint16_t* depth,
+                                  const uint16_t* ink,uint16_t* edges){
+    constexpr int pitch=Span;
+#if defined(__GNUC__)
+    ink=static_cast<const uint16_t*>(__builtin_assume_aligned(ink,4));
+#endif
+    int used=0;
+    for(int x=0;x<pitch;x+=2){
+      const unsigned q=depth[x],tolerance=(q*43691u)>>21;
+      const unsigned low=q-tolerance;
+      const unsigned top=depth[x+1]-low;
+      const unsigned bottom=std::max(depth[x+pitch]-low,depth[x+pitch+1]-low);
+      if(std::max(top,bottom)>tolerance*2){
+        edges[used++]=uint16_t(x);
+        continue;
+      }
+      unsigned v;
+      std::memcpy(&v,ink+x,4);
+      const unsigned gain=v>>16,tint=uint16_t(v)*0x10001u;
+      lightPair(color+x,gain,tint);
+      lightPair(color+x+pitch,gain,tint);
+    }
+    return used;
+  }
+#if defined(ARDUINO)
+  __attribute__((noinline))
+#endif
+  void ATLAS_HOT nativeLamps(){
+    // Use the low half of m.out after classification, before staging.
+    // Reserve one row of factors and half a row of edge indices per
+    // producer. The worker never touches the main core's list.
+    static_assert(offsetof(Memory,out)%4==0&&sizeof(Memory::out)>=8*Span*sizeof(uint16_t));
+    auto* ink=m.out+(helper?2*Span:0);
+    auto* edges=ink+Span;
+    const float inv=1.f/f;
+    constexpr int pitch=Span,left=2-2*Span;
+    auto ray=[&](int y){
+      const float up=(cy-y-.5f)*inv,forward=cp-up*sp;
+      return GardenRow{{sh*forward,sp+up*cp,ch*forward},inv};
+    };
+    for(int y=firstNew;y<end;y+=2){
+      if(!(y&7))service();
+      const GardenRow row=ray(y),next=ray(y+1);
+      const auto* depth=m.depth+(y-first)*pitch;
+      auto* color=m.color+(y-first)*pitch;
+      nativeAnchors(ink,depth,row,left);
+      const int n=nativeFill(color,depth,ink,edges);
+      for(int j=0;j<n;j++){
+        const int x=edges[j],q=depth[x],at=left+4*x;
+        unsigned v;
+        std::memcpy(&v,ink+x,4);
+        color[x]=litGardenPixel(color[x],v);
+        auto edge=[&](int k,int col,const GardenRow& dir){
+          const int z=depth[k];
+          const unsigned factor=std::abs(z-q)*48<=q?v:tunedCone(dir,col,z);
+          color[k]=litGardenPixel(color[k],factor);
+        };
+        edge(x+1,at+4,row);
+        edge(x+pitch,at,next);
+        edge(x+pitch+1,at+4,next);
+      }
+    }
+  }
+
   void lightGardenPairs(){
     if((a.perfMask&2)&&a.faceMode>=14&&!((width|firstNew|end)&1)){
-      if((a.tuning&2)&&a.blockTuned)gardenPacked();
+      if(nativeGarden&&a.nativeLight&&a.lightTuned&&a.runTuned&&(a.tuning&2)&&a.blockTuned)nativeLamps();
+      else if((a.tuning&2)&&a.blockTuned)gardenPacked();
       else if(a.tuning&2)gardenCones();
       else gardenBlocks();
       return;

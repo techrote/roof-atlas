@@ -291,7 +291,10 @@ void motionSampling(Frame& live,Frame& reference){
   assert(m.parse("motion 11 15 m63 stride")&&m.stride&&m.pipeline==63&&m.quality==Half&&m.sampling==2);
   assert(m.parse("motion 11 15 stride1")&&m.stride&&m.quality==Native&&!m.sampling);
   assert(!m.parse("motion 11 15 k63 stride")&&!m.parse("motion 13 15 stride1"));
-  assert(!m.parse("motion 11 15 m64 native")&&!m.parse("motion 11 15 k01 weave"));
+  assert(!m.parse("motion 11 15 m1024 native")&&!m.parse("motion 11 15 k01 weave"));
+  assert(m.parse("motion 11 15 m1023 stride1")&&m.pipeline==1023);
+  assert(m.parse("motion 11 15 k575 native")&&m.pipeline==575&&m.proof);
+  assert(!m.parse("motion 11 15 k10000 native")&&!m.parse("motion 11 15 m0100 native"));
   assert(m.parse("motion 11 15 t239 native")&&!m.pipeline&&!m.stride);
   {
     App a;a.init(Hybrid);assert(motionStart(a,5));
@@ -544,8 +547,8 @@ int main(){
     for(int i=0;i<24;++i){
       motionFrame(view,6,i);
       view.pipeline(0);reference.draw(view,true);
-      for(int mask:{2,4,7,15,31}){
-        view.pipeline(uint8_t(mask));
+      for(int mask:{2,4,7,15,31,63,127,191,319,575,1023}){
+        view.pipeline(uint16_t(mask));
         assert(view.pipeline()==unsigned(mask));
         live.draw(view,true);
         assert(live.pixels==reference.pixels);

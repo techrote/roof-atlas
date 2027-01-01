@@ -107,13 +107,21 @@ struct App {
   uint8_t tuning=TuneDefault;
   // Session-only: overlap final Weave transfer, direct light, packed
   // lighting blocks, optional split Weave transfer.
-  static constexpr uint8_t PipelineDefault=63;
+  static constexpr uint16_t PipelineDefault=1023;
+  bool nativeLight=(PipelineDefault&64)!=0,nativeTrim=(PipelineDefault&128)!=0;
+  bool nativeSurface=(PipelineDefault&256)!=0,nativeFinish=(PipelineDefault&512)!=0;
   bool handoff=(PipelineDefault&32)!=0; // finish the last Native light pair on the panel core
   bool runTuned=(PipelineDefault&16)!=0; // hoist shared depth terms at Native
   bool lightTuned=(PipelineDefault&2)!=0,blockTuned=(PipelineDefault&4)!=0;
   bool overlapLCD=(PipelineDefault&1)!=0,splitLCD=(PipelineDefault&8)!=0;
-  void pipeline(uint8_t v){overlapLCD=(v&1)!=0;lightTuned=(v&2)!=0;blockTuned=(v&4)!=0;splitLCD=(v&8)!=0;runTuned=(v&16)!=0;handoff=(v&32)!=0;}
-  unsigned pipeline()const{return overlapLCD+2*lightTuned+4*blockTuned+8*splitLCD+16*runTuned+32*handoff;}
+  void pipeline(uint16_t v){
+    overlapLCD=v&1;lightTuned=v&2;blockTuned=v&4;splitLCD=v&8;runTuned=v&16;handoff=v&32;
+    nativeLight=v&64;nativeTrim=v&128;nativeSurface=v&256;nativeFinish=v&512;
+  }
+  unsigned pipeline()const{
+    return overlapLCD+2*lightTuned+4*blockTuned+8*splitLCD+16*runTuned+32*handoff
+          +64*nativeLight+128*nativeTrim+256*nativeSurface+512*nativeFinish;
+  }
   uint8_t flora=3; // Full, Broad, Sprig, Thicket
 #if !defined(ARDUINO)
   // Host-only diagnostics: count winners before lighting and HUD. Threads

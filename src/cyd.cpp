@@ -1,6 +1,10 @@
 // Classic CYD board adapter. Pinout and touch calibration follow CYD-WANDERER
 // b46048e, platform/esp32/board.hpp. Third-party credits in docs/notices.
 #include "atlas.h"
+#ifdef ATLAS_SECTOR
+#include "sector_view.h"
+namespace atlas {uint16_t* sectorScratch();}
+#endif
 #include "atlas_firmware_id.h"
 #include "city_motion.h"
 #include <esp_ota_ops.h>
@@ -736,6 +740,9 @@ struct Benchmark {
     else if (frame==70) end(true);
   }
 } bench;
+#ifdef ATLAS_SECTOR
+#include "sector_panel.inc"
+#endif
 
 void status() {
   const uint32_t start=micros();
@@ -787,6 +794,20 @@ void command(const char* cmd) {
   if (!strcmp(cmd,"cancel")) { bench.end(false); return; }
   if (bench.player) return;
   if (!strcmp(cmd,"status")) { status(); return; }
+#ifdef ATLAS_SECTOR
+  if(!strcmp(cmd,"local-status")){local.report();return;}
+  if(local.active){
+    if(!strcmp(cmd,"local-exit")){local.leave();Serial.println("OK");}
+    else Serial.println("ERR leave local map");
+    return;
+  }
+  if(!strcmp(cmd,"local-map")){
+    if(visit.player||journal.pending||app->world.climbing||app->held||last.down||count){
+      Serial.println("ERR finish interaction");return;
+    }
+    local.enter();Serial.println("OK");return;
+  }
+#endif
   if (!strcmp(cmd,"arith")) {
     Serial.println(atlas::checkProjectionMath()?"OK":"ERR projection mismatch");
     return;
@@ -963,6 +984,9 @@ void loop() {
   if (!ready) { delay(1000); return; }
   receive();
   acquire();
+#ifdef ATLAS_SECTOR
+  if(local.active){local.run();delay(1);return;}
+#endif
   if (bench.player) {
     if (count || last.down || !digitalRead(0)) bench.end(false);
     else bench.run();
@@ -970,6 +994,9 @@ void loop() {
     const bool measure=count && !fenced;
     const uint32_t start=oldestSample;
     dispatch();
+#ifdef ATLAS_SECTOR
+    if(app->localWalk){local.enter();return;}
+#endif
     uint32_t now=micros();
     app->advance(now-lastUs);
     lastUs=now;

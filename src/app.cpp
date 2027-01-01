@@ -34,6 +34,11 @@ const char* action(Use u,const World& w) {
   case Conduct:return w.harmonies()==Areas?"CONDUCT":"CHECK ORRERY";
   case Archive:return "READ";case Blocked:return "LOCKED";default:return "";}
 }
+#if defined(ATLAS_SECTOR)
+constexpr int VisitCount=FieldCount+1;
+#else
+constexpr int VisitCount=FieldCount;
+#endif
 int rowHeight(int h){return (h-34)/6;}
 int item(int x,int y,int w,int h){
   if(y<30||y>=30+6*rowHeight(h)||x<0||x>=w)return -1;
@@ -202,9 +207,12 @@ void App::pointer(bool down,int x,int y){
   if(journal){
     if(page==-2){
       if(y>=36&&startY>=36){
-        const int row=(H-36)/(FieldCount+1);
+        const int row=(H-36)/(VisitCount+1);
         const int i=(y-36)/row;
         if(i!=(startY-36)/row)return;
+#if defined(ATLAS_SECTOR)
+        if(i==FieldCount&&!world.climbing)localWalk=true;
+#endif
         if(i<FieldCount&&world.visitField(FieldBase+i))paused=false;
       }
       journal=false;page=-1;return;
@@ -330,12 +338,12 @@ void App::overlay(int y,int rows,uint16_t* pixels,bool wirePrompt)const{
   if(journal&&page==-2){
     s.rect(0,0,W,H,dark);
     s.center(W/2,11,"FIELD VISITS",2,white);
-    const int row=(H-36)/(FieldCount+1);
-    for(int i=0;i<=FieldCount;i++){
+    const int row=(H-36)/(VisitCount+1);
+    for(int i=0;i<=VisitCount;i++){
       const int top=36+i*row;
       s.rect(8,top+2,W-16,row-4,0x1168);
-      s.center(W/2,top+row/2-7,i==FieldCount?"CANCEL":fields[i].name,2,
-               i==FieldCount?gold:FieldBase+i==w.wing?white:cyan);
+      s.center(W/2,top+row/2-7,i==VisitCount?"CANCEL":i==FieldCount?"LOCAL MAP":fields[i].name,2,
+               i==VisitCount?gold:FieldBase+i==w.wing?white:cyan);
     }
     return;
   }

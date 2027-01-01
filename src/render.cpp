@@ -2524,6 +2524,20 @@ bool checkProjectionMath(){
 }
 #endif
 void releaseFittings(){Renderer::pool().clear();}
+#if defined(ATLAS_SECTOR)
+// A field visit is exclusive with a regular draw. Retire the cave view
+// before lending the inactive depth strip to a local sector renderer.
+uint16_t* sectorScratch(){
+  if(surveyBuffer){
+    surveyBuffer->~Frame();
+    mem=new(static_cast<void*>(surveyBuffer)) Memory;
+    surveyBuffer=nullptr;
+  }
+  static_assert(sizeof mem->depthBase>=8960*sizeof(uint16_t));
+  mem->resident=false;
+  return mem->depthBase;
+}
+#endif
 bool initRenderer(){if(surveyBuffer)return true;if(!mem)mem=new(std::nothrow) Memory;return mem!=nullptr;}
 size_t rendererBytes(){return sizeof(Memory);}
 void App::render(Sink sink,void* context){

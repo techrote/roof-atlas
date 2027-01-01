@@ -172,6 +172,9 @@ struct App {
   void (*submitScaled)(void* context,int y,int rows,const uint16_t* src,int div)=nullptr;
   uint32_t idleYields=0;
 #endif
+#if defined(ATLAS_SECTOR)
+  bool localWalk=false;
+#endif
   World world;
   Style style=Hybrid;
   Quality quality=Auto;

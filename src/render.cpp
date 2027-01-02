@@ -1397,7 +1397,7 @@ struct Renderer {
     auto* const stripGlow=m.glow;
     const bool compact=(a.tuning&4)!=0;
     const bool paired=a.faceMode>=10&&pack&&skin::Oxide>=0&&pack==&skin::packs[skin::Oxide];
-    const bool direct=div==1||(earlyGarden&&w.wing==1&&div==2&&a.sampling==2);
+    const bool direct=div==1||weaveGarden;
     const bool nearest=tuned&&direct&&a.nativeSurface&&compact&&paired&&(a.perfMask&32)&&!stagger;
     const unsigned minQ=778u*div-1;
     uint8_t* winners=earlyGarden?behindTrim:(bins&&!cached?bins+band*stride:nullptr);
@@ -2054,8 +2054,55 @@ struct Renderer {
     }
   }
   void ATLAS_HOT frontFacet(const Stamp& s){facet<true>(s);}
+  // Monsoon's tall, fluted trunks and the far bank put many narrow
+  // plates behind the opaque hull. Test each projected stamp once per
+  // job against the farthest hull sample in each four-column block.
+  // The two jobs own disjoint rows, even during a chained hull exchange.
+  // Depth zero (a gap) always keeps the drawing path alive.
+  static constexpr int CrownGroups=Span/4;
+  void ATLAS_HOT crownBounds(uint16_t* floor)const{
+    std::fill_n(floor,width/4,uint16_t(65535));
+    for(int y=firstNew;y<end;++y){
+      const auto* z=m.depth+(y-first)*width;
+      for(int i=0;i<width/4;++i,z+=4)
+        floor[i]=std::min(floor[i],std::min(std::min(z[0],z[1]),std::min(z[2],z[3])));
+    }
+  }
+  static bool ATLAS_HOT behindCrown(const Stamp& s,const uint16_t* floor,int groups){
+    int lo,hi,nearestQ=std::max(s.q[0],s.q[1]);
+    if(s.n==2){
+      // The independent truncated centre and half-width each have less
+      // than a subpixel of error. Include both sides and a guard.
+      lo=(std::min(s.x[0]-s.q[2],s.x[1]-s.q[3])-4)>>5;
+      hi=(std::max(s.x[0]+s.q[2],s.x[1]+s.q[3])+4)>>5;
+    }else{
+      if(s.n>4)return false; // clipped extra corners live in another page
+      lo=std::min(std::min(s.x[0],s.x[1]),s.x[2]);
+      hi=std::max(std::max(s.x[0],s.x[1]),s.x[2]);
+      nearestQ=std::max(nearestQ,int(s.q[2]));
+      if(s.n==4){
+        lo=std::min(lo,int(s.x[3])); hi=std::max(hi,int(s.x[3]));
+        nearestQ=std::max(nearestQ,int(s.q[3]));
+      }
+      // Include the group containing the right endpoint. Sixteen-bit
+      // subpixel interpolation cannot round outward by a whole column.
+      lo>>=s.shift+2;hi>>=s.shift+2;
+    }
+    // Vertex depth is <=62501. One binary32 addition rounds by at
+    // most 1/512 in this range. Even 320 accumulated steps plus the
+    // two endpoint interpolations fit well inside four depth units.
+    hi=std::min(hi,groups-1);
+    for(int i=std::max(0,lo);i<=hi;++i)if(floor[i]<nearestQ+4)return false;
+    return true;
+  }
   void ATLAS_HOT gardenFacets(){
     int start=0;
+    const bool crown=w.wing==7&&directTrim&&a.fastHull&&used>=256;
+    uint16_t floor[CrownGroups];
+    if(crown)crownBounds(floor);
+    auto renderStamp=[&](const Stamp& s){
+      if(s.low<end&&s.high>firstNew&&(!crown||!behindCrown(s,floor,width/4)))frontFacet(s);
+    };
     if(nativeMasks){
       const auto* words=nativeMasks+((first+2)/NativeRows)*MaskWords;
       for(int j=0;j<MaskWords && j*16<used;++j){
@@ -2070,7 +2117,7 @@ struct Renderer {
 #endif
           bits&=bits-1;
           const auto& s=stamps[i];
-          if(s.low<end&&s.high>firstNew)frontFacet(s);
+          renderStamp(s);
         }
       }
       start=MaskWords*16;
@@ -2081,7 +2128,7 @@ struct Renderer {
       for(int j=0;j<n;++j){
         if(!(j&63))service();
         const auto& s=stamps[list[j+1]];
-        if(s.low<end&&s.high>firstNew)frontFacet(s);
+        renderStamp(s);
       }
       // A full list is still a sorted prefix. Scan only its omitted tail.
       if(n<ListWords-1)return;
@@ -2090,7 +2137,7 @@ struct Renderer {
     for(int i=start;i<used;++i){
       if(!(i&127))service();
       const auto& s=stamps[i];
-      if(s.low<end&&s.high>firstNew)frontFacet(s);
+      renderStamp(s);
     }
   }
   void ATLAS_HOT tunedShade(int band){shade<true>(band);}

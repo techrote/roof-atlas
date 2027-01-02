@@ -21,6 +21,8 @@ for mat in model['materials']:
         images[name] = 'data:image/png;base64,' + base64.b64encode(file.read_bytes()).decode()
 
 frames = {}
+if not args.wad and any(t[3] in (5, 6, 13, 38, 39, 40) for t in model['things']):
+    ap.error('Pass --wad for a map with key sprites')
 if args.wad:
     from import_sector import Wad
     from sector_props import atlas

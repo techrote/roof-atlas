@@ -138,7 +138,8 @@
   const bool nativeGarden=earlyGarden&&(w.wing==1||w.wing>=5)&&a.faceMode>=13&&div==1&&width==Span;
   // These two modes have unshifted sample columns. Keep a conservative
   // hull mask so animated cutouts can expose the same surfaces at rest.
-  const bool directTrim=(nativeGarden||(earlyGarden&&w.wing==1&&div==2&&a.sampling==2&&!stagger))&&a.nativeTrim;
+  const bool weaveGarden=earlyGarden&&(w.wing==1||(w.wing==7&&a.fastHull))&&div==2&&a.sampling==2;
+  const bool directTrim=(nativeGarden||(weaveGarden&&!stagger))&&a.nativeTrim;
   uint16_t* const nativeMasks=nativeGarden?m.color+(NativeRows+4)*Span:nullptr;
   const int stepRows=nativeGarden?NativeRows:earlyGarden&&w.wing==1&&a.landscape&&a.faceMode>=12&&div>1
                    ?(div==2?(a.bandDepth&&(a.tuning&16)?22:20):16):(div==2?28:24);

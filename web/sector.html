@@ -21,7 +21,7 @@ button[aria-pressed=true]{color:#f7bd62;border-color:#b38342}button:hover,a:hove
 canvas{display:block;outline:none;width:100%;height:100%;touch-action:none;cursor:crosshair}
 aside{position:absolute;inset:auto 0 0;padding:42px 18px 15px;justify-content:space-between;background:linear-gradient(transparent,#08090cdf);pointer-events:none}
 #use{pointer-events:auto;background:#f1bd67;color:#191811;border:none}
-#use:disabled{visibility:hidden}
+#use:disabled{display:none}
 #cross{position:absolute;top:50%;left:50%;width:4px;height:4px;border-radius:50%;transform:translate(-50%,-50%);background:#ffe9ad;box-shadow:0 0 3px black;pointer-events:none}
 #note{color:#e6c781}
 #gear{display:flex;align-items:center;gap:6px;position:absolute;left:14px;top:14px;pointer-events:none}
@@ -41,7 +41,7 @@ footer b{color:#f2dabe}
 <nav><a href="Roof-Atlas-Field-Visits.html">Field visits</a>
 <button id="save">Save</button><button id="load" disabled>Load</button><button id="pbr" aria-pressed="true">PBR on</button><button id="reset">Reset</button><button id="full">Full screen</button></nav></header>
 <div id="scene"><canvas tabindex="0" aria-label="Walk the imported map"></canvas><div id="cross"></div><button id="shrink">Exit full screen</button>
-<div id="gear"></div><span id="message"></span><aside><span id="note">Preparing materials…</span><button id="run" aria-pressed="false">Run</button><button id="use" disabled>Use</button></aside></div>
+<div id="gear"></div><span id="message"></span><aside><span id="note">Preparing materials…</span><button id="use" disabled>Use</button><button id="run" aria-pressed="false">Run</button></aside></div>
 <footer><div><b>W S</b> walk · <b>A D</b> strafe · <b>Arrows / drag</b> look · <b>E / Space</b> use · <b>Shift</b> run · <b>F</b> full screen</div>
 <div>Touch the left half to move and the right half to look. Tap to use.</div></footer>
 </main>

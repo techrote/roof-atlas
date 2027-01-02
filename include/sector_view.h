@@ -253,6 +253,12 @@ struct Camera {
     auto* dst=buffer+column+first*stride;
     // Wall gain is constant for the whole column. Never reuse an
     // opaque palette for a grille, where zero is a transparency key.
+    // In black fog a column can reach gain zero. It has no palette
+    // slot (the cache indexes gains 1..32). A grate still needs its mask.
+    if(!gain&&!mask){
+      for(int y=first;y<end;y++,dst+=stride)*dst=0;
+      return;
+    }
     if((fast&2)&&!mask&&end-first>=12){
       const int id=(mat<<5)|(gain-1);
       auto& tone=work.tones[(mat*11+gain)&31];

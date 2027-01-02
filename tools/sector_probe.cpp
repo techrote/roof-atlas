@@ -15,11 +15,13 @@ void collect(void*,int x,int n,const uint16_t* data){
 }
 int checks=0;
 void capture(State& state,unsigned tick){
-  render(state,320*240/rows,rows,collect,nullptr,mem,tick,0);
-  reference=pixels;
-  for(int m:{1,2,4,7}){
-    render(state,320*240/rows,rows,collect,nullptr,mem,tick,m);
-    assert(pixels==reference);++checks;
+  for(int flags:{0,8,16,24}){
+    render(state,320*240/rows,rows,collect,nullptr,mem,tick,flags);
+    reference=pixels;
+    for(int m:{1,2,4,7}){
+      render(state,320*240/rows,rows,collect,nullptr,mem,tick,m|flags);
+      assert(pixels==reference);++checks;
+    }
   }
 }
 }

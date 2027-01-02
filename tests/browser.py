@@ -265,8 +265,11 @@ with sync_playwright() as pw:
     # A rendered frame only confirms the local result. Wait for the exact
     # same record to reach the other tab before replacing the writer.
     assert player.locator('#score').text_content()=='Orrery aligned'
+    # Keep the observer active while polling across Chromium processes.
+    reader.bring_to_front()
     reader.wait_for_function("s=>localStorage.getItem('roof-atlas.010.1')===s",
                              arg=json.dumps(aligned,separators=(',',':')),polling=25)
+    player.bring_to_front()
     player.reload()
     # Startup restores the player and synchronously updates the display
     # before hiding the loading panel. Check both the data and the result.

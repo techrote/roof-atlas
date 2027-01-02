@@ -425,3 +425,46 @@ for version in ('first','source'):
         assert any(b['revision']==lights['reference'] and all(b[k]==r[k] for k in
                    ('route','method','panel_fnv32')) for b in lights['checks'])
 print('Native lights packages, nine walks, paired ship views and panel signatures verified')
+
+fields=json.loads((ship/'field-visits.json').read_bytes())
+rev,drop=checked_drop(fields)
+assert fields['reference']==lights['source']
+with ZipFile(drop/'Salt-Choir-010-web.zip') as kit:
+    assert kit.read('SOURCE.txt').decode().splitlines()[0]==rev
+    html=kit.read('index.html')
+    assert hashlib.sha256(html).hexdigest()==fields['html_sha256']
+    for place in ('monsoon','mangrove','heliograph'):
+        assert f'id="{place}"'.encode() in html
+        assert (ship/'field-visits'/(place+'.png')).read_bytes().startswith(b'\x89PNG')
+for path in drop.glob('*.zip'):
+    with ZipFile(path) as kit:
+        assert all(b'local-map' not in kit.read(name) for name in kit.namelist())
+timed=[r for r in fields['runs'] if r['revision']==rev]
+prior=[r for r in fields['runs'] if r['revision']==fields['reference']]
+assert len(timed)==45 and len(prior)==33
+for r in timed:
+    assert len(r['period_us'])==r['frames']==r['ticks']//6
+    assert not any(r[k] for k in ('contacts','dropped','input_drops','overflows','fallbacks'))
+    assert not any(part['replay_frames'] for part in r['parts'])
+    if r['frames']==240:
+        native=r['method']=='stride1'
+        assert (r['quality'],r['sampling'])==((3,0) if native else (2,2))
+        assert not r['wrong_mode'] and r['dma_pixels']==23040
+        misses=sum(us*15>1000000 for us in r['period_us'])
+        assert misses==(240 if native and r['route'] in (5,11,14) else 0)
+        if r['route']<14:
+            assert any(all(r[k]==b[k] for k in ('board','route','end','ticks','method','pipeline','dma_pixels')) for b in prior)
+walks=[r for r in timed if r['frames']==240]
+assert len(walks)==15
+assert {(r['route'],r['method']) for r in walks if r['route']>=14}=={
+    (i,m) for i in (14,15,16) for m in ('stride','stride1')}
+checks=[r for r in fields['checks'] if r['revision']==rev]
+assert len(checks)==34
+for r in checks:
+    assert len(r['panel_fnv32'])==24 and 'period_us' not in r
+    if r['route']>=14:
+        other=[b for b in checks if b['board']!=r['board']]
+    else:
+        other=[b for b in fields['checks'] if b['revision']==fields['reference']]
+    assert any(all(r[k]==b[k] for k in ('route','method','panel_fnv32')) for b in other)
+print('Field Visits public builds, 15 walks, paired reference frames and gallery verified')

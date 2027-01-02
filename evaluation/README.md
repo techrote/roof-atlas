@@ -1,5 +1,11 @@
 # Salt Choir development builds
 
+## Field Visits · 5c37f40 · browser and experimental CYD
+
+[**Browser ZIP**](5c37f40/Salt-Choir-010-web.zip) · [**Hybrid**](5c37f40/roof-atlas-cyd-010-dev-hybrid.zip) · [Stone](5c37f40/roof-atlas-cyd-010-dev-stone.zip) · [Neon](5c37f40/roof-atlas-cyd-010-dev-neon.zip) · [Checksums](5c37f40/SHA256SUMS.txt) · [Install and recover](../docs/CYD-010.md) · [Source](https://github.com/techrote/roof-atlas/tree/5c37f408e1c93278a0c0bb4d96e564093364b139)
+
+Choose a visit in the browser or hold **Level** in the CYD menu. The public Hybrid app ran on COM14. COM15 tested a separate local Hybrid build. Stone, Neon and full images passed package checks only. Full images erase saves. [Gallery and timings](../docs/salt-choir/field-visits.md) · [Optional local imports](../docs/salt-choir/local-map.md)
+
 ## Native lighting · 527eef1 · experimental CYD
 
 [**Hybrid ZIP**](527eef1/roof-atlas-cyd-010-dev-hybrid.zip) · [Stone](527eef1/roof-atlas-cyd-010-dev-stone.zip) · [Neon](527eef1/roof-atlas-cyd-010-dev-neon.zip) · [Checksums](527eef1/SHA256SUMS.txt) · [Install and recover](../docs/CYD-010.md) · [Portable browser](527eef1/Salt-Choir-010-web.zip)

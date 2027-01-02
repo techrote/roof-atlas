@@ -16,6 +16,8 @@ button:hover,a:hover{background:#30403e}
 #pbr[aria-pressed=true]{color:#8fe8c2;border-color:#35735a}
 #scene{position:relative;background:black;overflow:hidden;border-radius:9px;border:1px solid #354643;aspect-ratio:16/9;max-height:80vh}
 #scene:fullscreen{max-height:none;border:0;border-radius:0}
+#shrink{display:none;position:absolute;top:12px;right:12px;color:#eee;background:#111b;border-color:#8889}
+#scene:fullscreen #shrink{display:block}
 canvas{display:block;outline:none;width:100%;height:100%;touch-action:none;cursor:crosshair}
 aside{position:absolute;inset:auto 0 0;padding:42px 18px 15px;justify-content:space-between;background:linear-gradient(transparent,#08090cdf);pointer-events:none}
 #use{pointer-events:auto;background:#f1bd67;color:#191811;border:none}
@@ -30,7 +32,7 @@ footer b{color:#f2dabe}
 <header><strong>Roof Atlas <em>/</em> <span id="level"></span></strong>
 <nav><a href="Roof-Atlas-Field-Visits.html">Field visits</a>
 <button id="pbr" aria-pressed="true">PBR on</button><button id="reset">Reset</button><button id="full">Full screen</button></nav></header>
-<div id="scene"><canvas tabindex="0" aria-label="Walk the imported map"></canvas><div id="cross"></div>
+<div id="scene"><canvas tabindex="0" aria-label="Walk the imported map"></canvas><div id="cross"></div><button id="shrink">Exit full screen</button>
 <aside><span id="note">Preparing materials…</span><button id="use" disabled>Use</button></aside></div>
 <footer><div><b>W S</b> walk · <b>A D</b> strafe · <b>Arrows / drag</b> look · <b>E / Space</b> use · <b>F</b> full screen</div>
 <div>Touch the left half to move and the right half to look. Tap to use.</div></footer>
@@ -51,7 +53,12 @@ function look(dx,dy){
   walk.player.yaw-=dx*.005;
   walk.player.pitch=clamp(walk.player.pitch-dy*.005,1.28);
 }
-$('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():$('scene').requestFullscreen();
+$('full').hidden=!document.fullscreenEnabled;
+$('full').onclick=()=>{
+  if(document.fullscreenEnabled)
+    (document.fullscreenElement?document.exitFullscreen():$('scene').requestFullscreen()).catch(()=>canvas.focus());
+};
+$('shrink').onclick=$('full').onclick;
 $('use').onclick=()=>walk.activate();
 $('reset').onclick=()=>{walk.reset();canvas.focus()};
 $('pbr').onclick=()=>{

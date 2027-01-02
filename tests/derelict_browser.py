@@ -78,6 +78,23 @@ def walk(page, url):
     tick(12)
     assert text('title') == original and saves() == saved
 
+    for place, name, hint in [('monsoon', 'Monsoon Crown', 'winch'),
+                              ('mangrove', 'Night Mangrove', 'beacon'),
+                              ('heliograph', 'Heliograph', 'gold line')]:
+        page.click('#' + place)
+        tick(24)
+        assert text('title') == name and hint in text('prompt')
+        assert page.url.endswith('#' + place)
+        move('w2')
+        assert '0 overflows' in text('sceneStats')
+        page.reload()
+        ready()
+        assert text('title') == name and hint in text('prompt')
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        page.click('#city')
+        tick(12)
+        assert text('title') == original and saves() == saved and '#' not in page.url
+
 
 if __name__ == '__main__':
     address = sys.argv[1] if len(sys.argv) > 1 else (Path(__file__).resolve().parents[1] / 'dist/web/index.html').as_uri()
@@ -90,4 +107,4 @@ if __name__ == '__main__':
         walk(tab, address)
         assert not errors, errors
         browser.close()
-    print('Last Watch drive, EVA, array, re-entry, disembark and fresh boarding passed')
+    print('Last Watch drive, EVA, array, re-entry, fresh boarding and three field visits passed')

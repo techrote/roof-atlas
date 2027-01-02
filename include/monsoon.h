@@ -276,10 +276,18 @@ inline void cableway(Trim& d){
 }
 } // namespace monsoonRain
 
-inline void monsoonDetail(Trim& d,int fx){
+// Keep the last two trees at the far end in the same ordered
+// suffix as the banks. The handheld can generate this suffix in parallel.
+inline constexpr int kapoks=sizeof(monsoonRain::grove)/sizeof(monsoonRain::grove[0]);
+inline void monsoonBanks(Trim& d){
+  using namespace monsoonRain;
+  for(int i=kapoks-2;i<kapoks;++i)kapok(d,grove[i]);
+  banks(d);
+}
+inline void monsoonDetail(Trim& d,int fx,bool deferBanks=false){
   using namespace monsoonRain;
   cableway(d);torrent(d,fx);river(d);
-  for(auto k:grove)kapok(d,k);
-  banks(d);
+  for(int i=0;i<kapoks-2;++i)kapok(d,grove[i]);
+  if(!deferBanks)monsoonBanks(d);
 }
 } // namespace atlas

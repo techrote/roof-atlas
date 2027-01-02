@@ -1938,6 +1938,14 @@ struct Renderer {
     tail=true;used=TailStart;
     Trim d{w,w.shipActive(),2-(div-1),this,emit,submitFront,sphere};
     choosePlants(d);
+    // Monsoon's fern shelves are a self-contained suffix of the
+    // fittings. Submit them while the worker projects the kapoks,
+    // then reuse the same ordered page merge as the Grow Ladder rig.
+    if(w.wing==7){
+      monsoonBanks(d);
+      tail=false;
+      return;
+    }
     Trim plants=d;
     if(a.stableGrowth)plants.detail=2;
     plants.extended=a.stableGrowth&&a.extendedGrowth;
@@ -2202,7 +2210,7 @@ struct Renderer {
     if(partner){
       if(a.faceMode>=9&&(facetRows||nativeMasks)&&w.feet>=4&&!a.bandDepth&&!stamps.ahead&&!stamps.constrained)
         stamps.ahead=new(std::nothrow) NextStrip;
-      splitRig=partner->splitRig=w.wing==1&&a.faceMode>=9&&(facetRows||nativeMasks)&&w.feet>=4&&(a.bandDepth||stamps.ahead)&&stamps.reserveTail();
+      splitRig=partner->splitRig=(w.wing==1||(w.wing==7&&a.fastHull))&&a.faceMode>=9&&(facetRows||nativeMasks)&&w.feet>=4&&(a.bandDepth||stamps.ahead)&&stamps.reserveTail();
       // Fittings only read the world and write lines and paged stamps.
       // The foreground projects the hull while that work is under way.
       crew->begin([](void* p){

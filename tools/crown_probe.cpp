@@ -21,7 +21,7 @@ static void sink(void*,int y,int rows,const uint16_t* p){
 }
 int main(){
   check(initRenderer(),"init");
-  for(bool landscape:{true,false})for(auto quality:{Native,Half})for(bool large:{true,false}){
+  for(int route:{14,15,16})for(bool landscape:{true,false})for(auto quality:{Native,Half})for(bool large:{true,false}){
     releaseFittings();
     app=App{};app.init(Hybrid,1);
     app.pack=1;app.landscape=landscape;app.quality=quality;
@@ -32,11 +32,11 @@ int main(){
       app.bandDepth=depth;
       app.nativeTables=prepareNativeTables(tables);
     }
-    check(motionStart(app,14),"route");
+    check(motionStart(app,route),"route");
     auto& w=app.world;
     auto compare=[&]{
       auto render=[&](bool fast){
-        app.fastHull=fast;
+        app.fastHull=fast;app.fastLamp=fast;
         // Force fresh geometric visibility on both sides. Then repeat
         // at the same pose with the resident masks and advancing water.
         ++w.geometry;
@@ -53,6 +53,7 @@ int main(){
       frames+=2;
     };
     for(int i=0;i<48;++i){strideFrame(app,i);compare();}
+    if(route!=14)continue;
     struct Pose{float x,y,z,yaw,pitch;};
     constexpr Pose poses[]={
       {15.5f,5,15,0,.05f},{8.5f,9,26,1.5f,0},{20,13,30,-2.9f,-.28f},
@@ -67,5 +68,5 @@ int main(){
       }
     }
   }
-  std::printf("Monsoon: %d matching RGB565 frames\n",frames);
+  std::printf("Field visits: %d matching RGB565 frames\n",frames);
 }

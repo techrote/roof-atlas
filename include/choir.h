@@ -99,7 +99,7 @@ inline void fittings(Trim& d,int fx,bool deferMachines=false,bool stableGrowth=f
         i==int(beat*14)?15:6,2);
     }
   }else if(w.wing==7){
-    monsoonDetail(d,fx);
+    monsoonDetail(d,fx,deferMachines);
   }else if(w.wing==8){
     mangroveDetail(d,fx);
   }else if(w.wing==9){

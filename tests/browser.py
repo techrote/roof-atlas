@@ -232,58 +232,70 @@ with sync_playwright() as pw:
     roof[20:28]=bytes([3]*8)
     struct.pack_into('<5f',roof,28,16.5,9,13.5,0,.21)
     struct.pack_into('<I',roof,124,zlib.crc32(roof[:124]))
-    touch=browser.new_context(has_touch=True,viewport={'width':390,'height':844})
-    # Only the player writes the 010 record. A fresh read-only preview
-    # will check the exact record before we reload this player.
-    player=touch.new_page()
-    # Seed the legacy records in the importing document. A second file://
-    # renderer can still be waiting for its storage updates at navigation.
-    # The observer only reads, and neither script ever writes a 010 record.
-    player.add_init_script("""
-        window.incoming010=localStorage.getItem('roof-atlas.010.1');
-        if (!sessionStorage.getItem('seeded')) {
-            localStorage.setItem('roof-atlas.008.1', JSON.stringify(%s));
-            localStorage.setItem('roof-atlas.009.1', '{bad');
-            sessionStorage.setItem('seeded','1');
-        }
-    """ % json.dumps(list(roof)))
-    player.goto(base+'/index.html')
-    player.wait_for_function("document.querySelector('#status').hidden",polling=50)
-    assert player.locator('#score').text_content()=='8 / 8 moons', player.locator('#score').text_content()
-    assert player.evaluate('window.incoming010') is None
-    assert player.locator('#visit').is_hidden()
-    player.locator('canvas').tap()
-    player.wait_for_function("JSON.parse(localStorage.getItem('roof-atlas.010.1'))[48]===1")
-    assert player.evaluate("JSON.parse(localStorage.getItem('roof-atlas.008.1'))")==list(roof)
-    aligned=player.evaluate("JSON.parse(localStorage.getItem('roof-atlas.010.1'))")
-    assert len(aligned)==128 and aligned[48]==1
-    assert zlib.crc32(bytes(aligned[:124]))==int.from_bytes(bytes(aligned[124:]),'little')
-    # On file URLs an idle background document can retain its old
-    # storage view. Open an independent reader *after* the write, before
-    # the player reloads. The Orrery preview never writes a checkpoint.
-    assert player.locator('#score').text_content()=='Orrery aligned'
-    reader=touch.new_page()
-    reader.goto(base+'/index.html#orrery')
-    reader.wait_for_function("document.querySelector('#status').hidden",polling=50)
-    assert reader.evaluate("JSON.parse(localStorage.getItem('roof-atlas.008.1'))")==list(roof)
-    reader.wait_for_function("s=>localStorage.getItem('roof-atlas.010.1')===s",
-                             arg=json.dumps(aligned,separators=(',',':')),polling=25)
-    player.bring_to_front()
-    player.reload()
-    # Startup restores the player and synchronously updates the display
-    # before hiding the loading panel. Check both the data and the result.
-    player.wait_for_function("document.querySelector('#status').hidden",polling=50)
-    def verify_checkpoint(stage, record):
-        assert record is not None, f'Missing checkpoint {stage}'
-        assert len(record)==128, f'Checkpoint length {len(record)} {stage}'
-        changed=[i for i in range(128) if record[i]!=aligned[i]]
-        assert not changed, f'Changed checkpoint offsets {stage}: {changed}'
-    verify_checkpoint('before engine startup', player.evaluate("JSON.parse(window.incoming010)"))
-    verify_checkpoint('after engine startup', player.evaluate("JSON.parse(localStorage.getItem('roof-atlas.010.1'))"))
-    score=player.locator('#score').text_content()
-    assert score=='Orrery aligned', score
-    assert player.locator('h1').inner_text()=='The Orrery'
-    touch.close()
+    # file:// readers can have separate storage. Test the actual portable
+    # reload directly, then test the preview as a second same-origin tab.
+    def touch_checkpoint(url, shared=False):
+        touch=browser.new_context(has_touch=True,viewport={'width':390,'height':844})
+        if shared and base.startswith('file:'):
+            # Cross-tab storage needs a common origin. Serve the actual offline
+            # bytes to both tabs via Playwright, with no network or storage mock.
+            touch.route('**/*',lambda route: route.fulfill(
+                path=Path(__file__).resolve().parents[1]/'dist/web/index.html',
+                content_type='text/html; charset=utf-8') if route.request.resource_type=='document'
+                else route.abort())
+        player=touch.new_page()
+        # Only the player imports legacy data. Neither tab seeds a 010 record.
+        player.add_init_script("""
+            window.incoming010=localStorage.getItem('roof-atlas.010.1');
+            if (!sessionStorage.getItem('seeded')) {
+                localStorage.setItem('roof-atlas.008.1', JSON.stringify(%s));
+                localStorage.setItem('roof-atlas.009.1', '{bad');
+                sessionStorage.setItem('seeded','1');
+            }
+        """ % json.dumps(list(roof)))
+        player.goto(url)
+        player.wait_for_function("document.querySelector('#status').hidden",polling=50)
+        assert player.locator('#score').text_content()=='8 / 8 moons', player.locator('#score').text_content()
+        assert player.evaluate('window.incoming010') is None
+        assert player.locator('#visit').is_hidden()
+        player.locator('canvas').tap()
+        player.wait_for_function("JSON.parse(localStorage.getItem('roof-atlas.010.1'))[48]===1")
+        assert player.evaluate("JSON.parse(localStorage.getItem('roof-atlas.008.1'))")==list(roof)
+        aligned=player.evaluate("JSON.parse(localStorage.getItem('roof-atlas.010.1'))")
+        assert len(aligned)==128 and aligned[48]==1
+        assert zlib.crc32(bytes(aligned[:124]))==int.from_bytes(bytes(aligned[124:]),'little')
+        assert player.locator('#score').text_content()=='Orrery aligned'
+        if shared:
+            reader=touch.new_page()
+            reader.goto(url+'#orrery')
+            reader.wait_for_function("document.querySelector('#status').hidden",polling=50)
+            reader.wait_for_function("s=>localStorage.getItem('roof-atlas.010.1')===s",
+                                     arg=json.dumps(aligned,separators=(',',':')),polling=25)
+            assert reader.evaluate("JSON.parse(localStorage.getItem('roof-atlas.008.1'))")==list(roof)
+            player.bring_to_front()
+        player.reload()
+        # Startup restores the player and synchronously updates the display
+        # before hiding the loading panel. Check both the data and the result.
+        player.wait_for_function("document.querySelector('#status').hidden",polling=50)
+        def verify_checkpoint(stage, record):
+            assert record is not None, f'Missing checkpoint {stage}'
+            assert len(record)==128, f'Checkpoint length {len(record)} {stage}'
+            changed=[i for i in range(128) if record[i]!=aligned[i]]
+            assert not changed, f'Changed checkpoint offsets {stage}: {changed}'
+        verify_checkpoint('before engine startup', player.evaluate("JSON.parse(window.incoming010)"))
+        verify_checkpoint('after engine startup', player.evaluate("JSON.parse(localStorage.getItem('roof-atlas.010.1'))"))
+        assert player.evaluate("JSON.parse(localStorage.getItem('roof-atlas.008.1'))")==list(roof)
+        if shared:
+            verify_checkpoint('in preview after reload', reader.evaluate("JSON.parse(localStorage.getItem('roof-atlas.010.1'))"))
+        score=player.locator('#score').text_content()
+        assert score=='Orrery aligned', score
+        assert player.locator('h1').inner_text()=='The Orrery'
+        touch.close()
+    touch_checkpoint(base+'/index.html')
+    if base.startswith('file:'):
+        touch_checkpoint('https://roof-atlas.test/index.html', shared=True)
+    else:
+        touch_checkpoint(base+'/index.html', shared=True)
     choose('a[href="concept.html"]')
     assert page.url.endswith('concept.html')
     combinations=set()

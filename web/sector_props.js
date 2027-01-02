@@ -58,14 +58,18 @@ async function createProps(canvas,map,frames,url){
     gl.vertexAttribPointer(i,size,gl.FLOAT,false,28,[0,12,20][i]);
   });
   const objects=[];
-  map.things.forEach(([x,y,angle,type,flags,sector],i)=>{
+  // Append optional dressing so the index of every saved pickup stays
+  // identical to its index in the supplied map.
+  map.things.concat(map.decor||[]).forEach(([x,y,angle,type,flags,sector],i)=>{
     if(sector==null||!(flags&2)||(flags&16)||!frames[type]||sector<0)return;
-    const key=[5,6,13,38,39,40].includes(type);
-    const lit=key||[34,35,41,42,44,45,46,55,56,57,70,85,86,2028].includes(type);
-    objects.push({x,y,sector,i,key,lit,tiles:frames[type]});
+    const key=!!SectorWalk.colors[type],pickup=SectorWalk.items.has(type);
+    const lit=key||[34,35,41,42,44,45,46,55,56,57,70,85,86,2028,83,2013,2022,2024,2045].includes(type);
+    const hanging=(type>=49&&type<=53)||(type>=59&&type<=63)||(type>=73&&type<=78);
+    objects.push({x,y,sector,i,key,lit,pickup,hanging,tiles:frames[type]});
   });
   const buffer=new Float32Array((objects.length+map.things.length+4)*6*7);
-  function draw(w,now){
+  gl.bufferData(gl.ARRAY_BUFFER,buffer.byteLength,gl.DYNAMIC_DRAW);
+  function draw(w,now,gloom=true){
     const player=w.player,sn=Math.sin(player.yaw),cs=Math.cos(player.yaw);
     const p=Math.sin(player.pitch),q=Math.cos(player.pitch);
     gl.useProgram(prog);gl.bindVertexArray(vao);gl.bindBuffer(gl.ARRAY_BUFFER,vbo);
@@ -74,10 +78,16 @@ async function createProps(canvas,map,frames,url){
     gl.uniform3f(u.forward,q*cs,q*sn,p);gl.uniform3f(u.right,sn,-cs,0);
     gl.uniform3f(u.up,-p*cs,-p*sn,q);
     const lens=Math.min(1.52,Math.max(1.12,canvas.width/canvas.height));
-    gl.uniform2f(u.lens,lens*canvas.height/canvas.width,lens);
+    const horizontal=lens*canvas.height/canvas.width;
+    gl.uniform2f(u.lens,horizontal,lens);
     let at=0;
     function quad(x,y,z,width,height,s0,t0,s1,t1,gain,kind){
-      if((x-player.x)*cs+(y-player.y)*sn < -height)return;
+      // Reject whole quads outside the camera frustum. Conservatively use
+      // the further/nearer endpoint in pitch so tall fixtures never pop.
+      const vx=x-player.x,vy=y-player.y,d=vx*cs+vy*sn,h=z+height*.5-player.z;
+      const far=q*d+p*h+Math.abs(p)*height*.5;
+      if(far<1 || (Math.abs(vx*sn-vy*cs)-width*.5)*horizontal>far ||
+         (Math.abs(q*h-p*d)-q*height*.5)*lens>far)return;
       const dx=sn*width*.5,dy=-cs*width*.5;
       function point(n,top){
         buffer[at++]=x+n*dx;buffer[at++]=y+n*dy;buffer[at++]=top?z+height:z;
@@ -86,19 +96,29 @@ async function createProps(canvas,map,frames,url){
       }
       point(-1,0);point(1,0);point(1,1);point(-1,0);point(1,1);point(-1,1);
     }
-    for(const {x,y,sector,i,key,lit,tiles} of objects){
+    for(const {x,y,sector,i,key,lit,pickup,hanging,tiles} of objects){
       if(w.picked.has(i)||w.floors[sector]>=w.ceils[sector])continue;
       const [a,b,width,height]=tiles[(Math.floor(now/(key?250:155))+i)%tiles.length];
-      const z=w.floors[sector]+(key?4+2*Math.sin(now*.004):0);
-      const gain=lit?1.13:(.31+w.lights[sector]/310)/(1+Math.hypot(x-player.x,y-player.y)*.00065);
-      quad(x,y,z,width,height,a/1024,b/1024,(a+width)/1024,(b+height)/1024,gain,0);
+      const z=hanging?w.ceils[sector]-height:w.floors[sector]+(key?4+2*Math.sin(now*.004):0);
+      const level=w.lights[sector];
+      let gain=key?1.3:lit?1.13:pickup ? .94+level/1000 : .42+level/310;
+      if(!lit){
+        const distance=Math.hypot(x-player.x,y-player.y,z+height*.5-player.z);
+        if(!pickup)gain/=1+distance*.00065;
+        // Match sector.js's smooth black falloff at the prop centre.
+        if(gloom&&level<144){
+          const t=Math.max(0,Math.min(1,(distance-48)/Math.max(224,368+8*(level-96))));
+          gain*=1-Math.min(1,(144-level)/32)*t*t*(3-2*t);
+        }
+      }
+      quad(x,y,z,width,height,a/img.width,b/img.height,(a+width)/img.width,(b+height)/img.height,gain,0);
     }
     for(const t of w.targets)if(!t.hit){
       const r=t.radius;
       quad(t.x,t.y,t.z-r,2*r,2*r,0,0,1,1,.88+.12*Math.sin(now*.006),t.type===68?2:1);
     }
     if(at){
-      gl.bufferData(gl.ARRAY_BUFFER,buffer.subarray(0,at),gl.STREAM_DRAW);
+      gl.bufferSubData(gl.ARRAY_BUFFER,0,buffer,0,at);
       gl.drawArrays(gl.TRIANGLES,0,at/7);
     }
   }

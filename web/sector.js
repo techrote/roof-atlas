@@ -12,11 +12,13 @@ async function createSector(canvas, map, images) {
   uniform vec3 eye, forward, right, up;
   uniform vec2 lens;
   uniform highp sampler2D lightMap;
+  uniform bool gloom;
   uniform float scroll;
   out vec3 pos;
   out vec2 st;
   out vec3 norm;
   out vec4 lighting;
+  out vec2 haze;
   void main(){
     vec3 v=xyz-eye;
     float q=dot(v,forward);
@@ -24,6 +26,12 @@ async function createSector(canvas, map, images) {
     gl_Position=vec4(vec2(dot(v,right),dot(v,up))*lens,1.00024417*q-2.00024417,q);
     pos=xyz; st=uv; norm=face; lighting=shade;
     lighting.x=texelFetch(lightMap,ivec2(int(shade.x),0),0).r;
+    // MAP02: 96 for the culvert, 112 for the lower channel, 128 on
+    // transitions, 144+ on the landing and in open rooms. The values are
+    // from the moving light table, not a list of hard-coded sector IDs.
+    float raw=lighting.x*255.;
+    haze.x=gloom?clamp((144.-raw)/32.,0.,1.):0.;
+    haze.y=1./max(224.,368.+8.*(raw-96.));
     if(shade.w>=2.){
       st.x+=scroll*(shade.w-2.);
       lighting.w=0.;
@@ -34,6 +42,7 @@ async function createSector(canvas, map, images) {
   in vec3 pos,norm;
   in vec2 st;
   in vec4 lighting;
+  in vec2 haze;
   uniform vec3 eye,forward;
   uniform sampler2D paint,bump,orm,spill;
   uniform vec4 extent;
@@ -42,6 +51,30 @@ async function createSector(canvas, map, images) {
   out vec4 pixel;
   const float PI=3.14159265;
   float sq(float x){return x*x;}
+  // Only the coloured texels of a control emit light. Keep the original
+  // switch face, lever and metal surround lit like the rest of the wall.
+  vec3 indicators(vec3 shaded,vec3 paint){
+    if(material==3){
+      float red=smoothstep(.22,.58,paint.r-max(paint.g,paint.b));
+      return max(shaded,vec3(.4+.85*paint.r,.095,.045)*red);
+    }
+    if(material==5 || material==6){
+      float red=smoothstep(.15,.4,paint.r-max(paint.g,paint.b));
+      // SW2COMM has separate red and green lenses. The exit plate only
+      // has one lamp, whose bright centre changes colour when engaged.
+      float on=material==5?smoothstep(.048,.14,paint.g-max(paint.r,paint.b)):
+                            red*smoothstep(.38,.74,paint.r);
+      vec3 lit=vec3(.12,.55+.86*(material==5?paint.g:paint.r),.32);
+      return mix(shaded*(1.-.64*red),lit,on);
+    }
+    if(material==7){
+      float tint=max(paint.r,paint.b)-paint.g;
+      float lit=smoothstep(.04,.19,tint);
+      vec3 panel=paint.r>paint.b?vec3(.56+paint.r,.13,.055):vec3(.11,.45,.57+paint.b);
+      return max(shaded,panel*lit);
+    }
+    return shaded;
+  }
   vec3 metalLight(vec3 n,vec3 v,vec3 l,vec3 f0,float rough){
     vec3 h=normalize(v+l);
     float nh=max(0.,dot(n,h)), nv=max(0.001,dot(n,v)), nl=max(0.,dot(n,l));
@@ -71,10 +104,13 @@ async function createSector(canvas, map, images) {
     if(texel.a<.44) discard;
     if(!gl_FrontFacing && lighting.w<.5) discard;
     float level=lighting.x;
+    float visibility=1.-haze.x*smoothstep(0.,1.,(distanceToEye-48.)*haze.y);
+    if(material==2)visibility=max(.72,visibility);
     vec3 N=gl_FrontFacing ? norm : -norm;
     float faceBias=1.+.09*abs(N.y)-.075*abs(N.x);
     if(!pbr){
-      pixel=vec4(texel.rgb*faceBias*clamp(.19+level,0.,1.14)*exp2(-distanceToEye*.00085),1.);
+      vec3 shaded=texel.rgb*faceBias*clamp(.19+level,0.,1.14)*exp2(-distanceToEye*.00085);
+      pixel=vec4(indicators(shaded*visibility,texel.rgb),1.);
       return;
     }
     vec3 t=abs(norm.z)>.5?vec3(1.,0.,0.):vec3(-norm.y,norm.x,0.);
@@ -110,13 +146,12 @@ async function createSector(canvas, map, images) {
     color+=ao*(metalLight(n,v,key,f0,rough)*light*.72+metalLight(n,v,v,f0,rough)*beam*.58);
     color+=f0*ao*(.045+.18*sq(1.-nv))*(1.-rough);
     if(material==2)color+=base*smoothstep(.45,.96,texel.r+texel.g*.43)*1.5;
-    if(material==3)color+=base*max(0.,texel.r-texel.g)*2.;
     if(material==4)color+=vec3(.004,.02,.08)*(.4+sq(1.-nv));
     float fog=exp2(-distanceToEye*mix(.00134,.00065,sky));
     color=mix(mix(vec3(.0016,.0023,.0032),vec3(.047,.028,.017),sky),color,fog);
     // Shoulder only in the highlights to retain the paint's palette.
     color=color/(1.+.25*color);
-    pixel=vec4(sqrt(max(vec3(0.),color)),1.);
+    pixel=vec4(indicators(sqrt(max(vec3(0.),color))*visibility,texel.rgb),1.);
   }`;
   const program=gl.createProgram();
   for(const [stage,source] of [[gl.VERTEX_SHADER,vs],[gl.FRAGMENT_SHADER,fs]]){
@@ -131,7 +166,7 @@ async function createSector(canvas, map, images) {
   if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(program));
   gl.useProgram(program);
   const u={};
-  for(const key of ["eye","forward","right","up","lens","material","pbr","scroll"])
+  for(const key of ["eye","forward","right","up","lens","material","pbr","scroll","gloom"])
     u[key]=gl.getUniformLocation(program,key);
   const maps=["color","normal","orm"];
   ["paint","bump","orm"].forEach((key,j)=>gl.uniform1i(gl.getUniformLocation(program,key),j));
@@ -163,6 +198,7 @@ async function createSector(canvas, map, images) {
     }));
   }
   const kinds=materials.map(({name},i)=>i===map.sky?1:
+    name==='SW2COMM'?5:name==='SW2EXIT'?6:/^DOOR(RED|BLU)/.test(name)?7:
     /LITE|EXITSIGN/.test(name)?2:/^SW[12]/.test(name)?3:/^FWATER/.test(name)?4:0);
 
   // Bake contacts from the actual linedefs once. The first channel
@@ -319,7 +355,7 @@ async function createSector(canvas, map, images) {
   }
   gl.enable(gl.DEPTH_TEST);
   gl.clearColor(.026,.032,.042,1);
-  function draw(player,ceils,floors,switched,pbr=true,walk){
+  function draw(player,ceils,floors,switched,pbr=true,walk,gloom=true){
     gl.useProgram(program);
     gl.bindVertexArray(vao);
     gl.disable(gl.BLEND);
@@ -347,6 +383,7 @@ async function createSector(canvas, map, images) {
     const lens=Math.min(1.52,Math.max(1.12,canvas.width/canvas.height));
     gl.uniform2f(u.lens,lens*canvas.height/canvas.width,lens);
     gl.uniform1i(u.pbr,pbr?1:0);
+    gl.uniform1i(u.gloom,gloom?1:0);
     const tic=performance.now()*.035;
     gl.uniform1f(u.scroll,tic%2048);
     const frame=Math.floor(tic/8);

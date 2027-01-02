@@ -38,15 +38,23 @@ struct SectorVisit {
     atlas::sector::render(state,app->width(),app->height(),columns,nullptr,scratch,timeTick,mode);
     lcd.waitDMA();lcd.endWrite();
     const int target=state.target();
-    if(state.keysMask){
-      for(int i=0;i<2;i++)if(state.keysMask&(1<<i)){
-        lcd.fillRect(6+17*i,6,13,9,i?0x23bf:0xf902);
-        lcd.fillRect(7+17*i,8,11,2,TFT_WHITE);
-      }
+    lcd.setTextColor(TFT_WHITE,TFT_BLACK);
+    lcd.setTextSize(1);lcd.setCursor(app->width()-40,5);
+    lcd.print(mode&16?" LIGHT":" GLOOM");
+#if defined(ATLAS_SECTOR_PROPS)
+    if(state.items){
+      lcd.setCursor(45,7);lcd.printf("+%d",state.items);
     }
+#else
+    if(state.keysMask){
+      lcd.setCursor(5,6);
+      if(state.keysMask&1)lcd.print(" RED ");
+      if(state.keysMask&2)lcd.print(" BLUE ");
+    }
+#endif
     if(running){
       lcd.setTextColor(TFT_WHITE,TFT_BLACK);
-      lcd.setTextSize(1);lcd.setCursor(app->width()-30,6);lcd.print("RUN");
+      lcd.setTextSize(1);lcd.setCursor(app->width()-70,5);lcd.print("RUN");
     }
     if(state.complete||target>=0){
       lcd.setTextColor(TFT_WHITE,TFT_BLACK);
@@ -78,7 +86,8 @@ struct SectorVisit {
         down=running=false;turn=look=drive=0;
         if(!drag){
           if(e.atUs-origin.atUs>600000||state.complete){leave();return;}
-          state.use();
+          if(origin.x>app->width()-64&&origin.y<32)mode^=16;
+          else state.use();
         }
       }
     }
@@ -116,9 +125,13 @@ struct SectorVisit {
     down=drag=running=false;drive=turn=look=0;fence();lastUs=micros();
   }
   void report()const{
-    Serial.printf("{\"type\":\"sector\",\"revision\":\"%s\",\"active\":%d,\"frames\":%u,\"data\":\"" ATLAS_SECTOR_DATA "\",\"map\":%d,\"keys\":%d,\"mode\":%u,"
+    int items=0,props=0;
+#if defined(ATLAS_SECTOR_PROPS)
+    items=state.items;props=atlas::sector::PropCount;
+#endif
+    Serial.printf("{\"type\":\"sector\",\"revision\":\"%s\",\"active\":%d,\"frames\":%u,\"items\":%d,\"props\":%d,\"art\":\"" ATLAS_SECTOR_ART "\",\"data\":\"" ATLAS_SECTOR_DATA "\",\"map\":%d,\"keys\":%d,\"mode\":%u,"
       "\"x\":%.2f,\"y\":%.2f,\"feet\":%.2f,\"sector\":%d,\"target\":%d,\"frame_us\":%u,\"heap\":%u}\n",
-      ATLAS_FW_REVISION,int(active),draws,MapId,int(state.keysMask),mode,state.x,state.y,state.z,state.sector,
+      ATLAS_FW_REVISION,int(active),draws,items,props,MapId,int(state.keysMask),mode,state.x,state.y,state.z,state.sector,
       active?state.target():-1,frameUs,ESP.getFreeHeap());
   }
 } local;

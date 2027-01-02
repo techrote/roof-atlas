@@ -14,6 +14,7 @@ span,button,a,aside{font:600 12px ui-monospace,consolas,monospace;letter-spacing
 button,a{color:#f4e6c6;text-decoration:none;border:1px solid #405151;background:#161e1f;border-radius:6px;padding:10px 14px;cursor:pointer}
 button[aria-pressed=true]{color:#f7bd62;border-color:#b38342}button:hover,a:hover{background:#30403e}
 #pbr[aria-pressed=true]{color:#8fe8c2;border-color:#35735a}
+#gloom[aria-pressed=true]{color:#b4d9f7;border-color:#466f88}
 #scene{position:relative;background:black;overflow:hidden;border-radius:9px;border:1px solid #354643;aspect-ratio:16/9;max-height:80vh}
 #scene:fullscreen{max-height:none;border:0;border-radius:0}
 #shrink{display:none;position:absolute;top:12px;right:12px;color:#eee;background:#111b;border-color:#8889}
@@ -25,7 +26,8 @@ aside{position:absolute;inset:auto 0 0;padding:42px 18px 15px;justify-content:sp
 #cross{position:absolute;top:50%;left:50%;width:4px;height:4px;border-radius:50%;transform:translate(-50%,-50%);background:#ffe9ad;box-shadow:0 0 3px black;pointer-events:none}
 #note{color:#e6c781}
 #gear{display:flex;align-items:center;gap:6px;position:absolute;left:14px;top:14px;pointer-events:none}
-#gear span{padding:5px 7px;letter-spacing:1px;color:white;background:#0b0f14ec;border-left:5px solid var(--tint)}
+#gear span{display:flex;align-items:center;gap:6px;padding:5px 7px;letter-spacing:1px;color:white;background:#0b0f14ec;border-left:4px solid var(--tint)}
+#gear i{image-rendering:pixelated;display:block}
 #run{pointer-events:auto;background:#121617da}
 #run[aria-pressed=true]{background:#382711ed}
 #message{position:absolute;pointer-events:none;top:16%;left:50%;transform:translateX(-50%);padding:7px 14px;white-space:nowrap;color:#ffdfac;background:#10151be6;border-radius:3px}
@@ -39,7 +41,7 @@ footer b{color:#f2dabe}
 <main>
 <header><strong>Roof Atlas <em>/</em> <span id="level"></span></strong>
 <nav><a href="Roof-Atlas-Field-Visits.html">Field visits</a>
-<button id="save">Save</button><button id="load" disabled>Load</button><button id="pbr" aria-pressed="true">PBR on</button><button id="reset">Reset</button><button id="full">Full screen</button></nav></header>
+<button id="save">Save</button><button id="load" disabled>Load</button><button id="pbr" aria-pressed="true">PBR on</button><button id="gloom" aria-pressed="true">Gloom on</button><button id="reset">Reset</button><button id="full">Full screen</button></nav></header>
 <div id="scene"><canvas tabindex="0" aria-label="Walk the imported map"></canvas><div id="cross"></div><button id="shrink">Exit full screen</button>
 <div id="gear"></div><span id="message"></span><aside><span id="note">Preparing materials…</span><button id="use" disabled>Use</button><button id="run" aria-pressed="false">Run</button></aside></div>
 <footer><div><b>W S</b> walk · <b>A D</b> strafe · <b>Arrows / drag</b> look · <b>E / Space</b> use · <b>Shift</b> run · <b>F</b> full screen</div>
@@ -51,12 +53,12 @@ footer b{color:#f2dabe}
 const map=/*LAYOUT*/;
 const images=/*TEXTURES*/;
 const frames=/*ART*/;
-const walk=new SectorWalk(map);
+const walk=new SectorWalk(map,frames);
 const $=id=>document.getElementById(id);
 const canvas=document.querySelector('canvas');
 $('level').textContent=map.name+(map.name==='MAP02'?'  /  UNDERHALLS':'  /  EXPLORATION');
 const keys=new Set(),touches=new Map();
-let pbr=true,running=false,previousCards='';
+let pbr=true,gloom=true,running=false,previousCards='',lastLight=-1;
 const slot='roof-atlas.local.v1.'+map.name;
 function run(value){
   running=value;
@@ -87,6 +89,14 @@ function inventory(){
     const blue=id===5||id===40, red=id===13||id===38;
     badge.style.setProperty('--tint',blue?'#51adff':red?'#fa5140':'#ffd348');
     badge.textContent=(blue?'BLUE':red?'RED':'YELLOW')+(id<38?' KEY':' SKULL');
+    // Show the same card that was picked up in the world.
+    if(frames[id]){
+      const [x,y,w,h]=frames[id][0],art=document.createElement('i');
+      art.style.width=w+'px';art.style.height=h+'px';
+      art.style.backgroundImage='url('+images.sprites+')';
+      art.style.backgroundPosition=(-x)+'px '+(-y)+'px';
+      badge.prepend(art);
+    }
     $('gear').append(badge);
   }
 }
@@ -110,6 +120,10 @@ $('reset').onclick=()=>{clearInput();walk.reset();canvas.focus()};
 $('pbr').onclick=()=>{
   pbr=!pbr;$('pbr').textContent=pbr?'PBR on':'PBR off';
   $('pbr').setAttribute('aria-pressed',String(pbr));canvas.focus();
+};
+$('gloom').onclick=()=>{
+  gloom=!gloom;$('gloom').textContent=gloom?'Gloom on':'Gloom off';
+  $('gloom').setAttribute('aria-pressed',String(gloom));canvas.focus();
 };
 window.addEventListener('keydown',e=>{
   if(e.ctrlKey||e.metaKey||e.altKey)return;
@@ -156,8 +170,13 @@ canvas.onpointercancel=e=>touches.delete(e.pointerId);
     for(const t of touches.values())if(t.move){f-=t.dy/48;r+=t.dx/48}
     look(350*dt*axis('ArrowRight','ArrowLeft'),275*dt*axis('ArrowDown','ArrowUp'));
     walk.step(dt,clamp(f),clamp(r),running||keys.has("ShiftLeft")||keys.has("ShiftRight"));
-    draw(walk.player,walk.ceils,walk.floors,walk.switched,pbr,walk);
-    if(props)props(walk,now);
+    draw(walk.player,walk.ceils,walk.floors,walk.switched,pbr,walk,gloom);
+    if(props)props(walk,now,gloom);
+    const light=walk.lights[walk.player.sector];
+    if(light!==lastLight){
+      $('gloom').title='Sector light '+light+' / 255 · fade darker rooms to black at distance';
+      lastLight=light;
+    }
     inventory();
     $('message').textContent=walk.message||walk.objective();
     const action=walk.prompt()||((walk.aim()>=0||walk.shootTarget()>=0)?'Hit':'');

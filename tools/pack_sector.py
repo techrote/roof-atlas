@@ -9,7 +9,10 @@ ap = argparse.ArgumentParser(description=__doc__)
 ap.add_argument('folder', type=Path)
 ap.add_argument('output', type=Path)
 ap.add_argument('--wad', type=Path, help='Read optional scenery and key sprites from the supplied WAD')
+ap.add_argument('--dress', action='store_true', help='Place additional lamps at the landing and gates')
 args = ap.parse_args()
+if args.dress and not args.wad:
+    ap.error('--dress requires --wad')
 model = json.loads((args.folder / 'map.json').read_bytes())
 images = {}
 for mat in model['materials']:
@@ -25,7 +28,9 @@ if not args.wad and any(t[3] in (5, 6, 13, 38, 39, 40) for t in model['things'])
     ap.error('Pass --wad for a map with key sprites')
 if args.wad:
     from import_sector import Wad
-    from sector_props import atlas
+    from sector_props import atlas, dress
+    if args.dress:
+        model["decor"] = dress(model)
     frames, pixels = atlas(Wad(args.wad))
     images['sprites'] = 'data:image/png;base64,' + base64.b64encode(pixels).decode()
 

@@ -26,6 +26,9 @@ if env.subst('$PIOENV') == 'sector':
     from hashlib import sha256
     data = (root / 'build/map41/sector_data.h').read_bytes()
     content += f'#define ATLAS_SECTOR_DATA "{sha256(data).hexdigest()}"\n'.encode('ascii')
+    art = root / 'build/map41/sector_sprites.h'
+    digest = sha256(art.read_bytes()).hexdigest() if art.exists() else 'none'
+    content += f'#define ATLAS_SECTOR_ART "{digest}"\n'.encode('ascii')
 if not header.exists() or header.read_bytes() != content:
     header.write_bytes(content)
 env.Append(CPPPATH=[str(build)])

@@ -57,9 +57,16 @@ class SectorWalk {
   })();
   static colors={5:'Blue',40:'Blue',6:'Yellow',39:'Yellow',13:'Red',38:'Red'};
   static locks={26:5,32:5,99:5,133:5,27:6,34:6,136:6,137:6,28:13,33:13,134:13,135:13};
-  static items=new Set([8,17,82,83,2001,2002,2003,2004,2005,2006,2007,2008,2010,2011,2012,2013,
-                        2014,2015,2018,2019,2022,2023,2024,2025,2026,2045,2046,2047,2048,2049]);
-  constructor(map){
+  static pickups={
+    8:'Backpack',17:'Cell pack',82:'Super shotgun',83:'Megasphere',
+    2001:'Shotgun',2002:'Chaingun',2003:'Rocket launcher',2004:'Plasma rifle',2005:'Chainsaw',
+    2006:'BFG',2007:'Clip',2008:'Shells',2010:'Rocket',2011:'Stimpack',2012:'Medikit',
+    2013:'Soulsphere',2014:'Health bonus',2015:'Armor bonus',2018:'Armor',2019:'Blue armor',
+    2022:'Invulnerability',2023:'Berserk',2024:'Invisibility',2025:'Radiation suit',2026:'Map',
+    2045:'Light goggles',2046:'Rockets',2047:'Energy cell',2048:'Ammunition',2049:'Shell box'
+  };
+  static items=new Set(Object.keys(SectorWalk.pickups).map(Number));
+  constructor(map,frames=null){
     this.map=map;
     const {sectors,lines,things=[]}=map;
     this.edges=sectors.map(()=>[]);
@@ -109,7 +116,7 @@ class SectorWalk {
       if(type===14){
         const tag=sectors[sector].tag,prev=this.landings.get(tag);
         if(!prev||prev.sector>sector)this.landings.set(tag,{x,y,sector,yaw:deg*Math.PI/180});
-      }else if(SectorWalk.colors[type]||SectorWalk.items.has(type)){
+      }else if(SectorWalk.colors[type]||(SectorWalk.items.has(type)&&(!frames||frames[type]))){
         insert('items',{x,y,type,sector,i},x-40,y-40,x+40,y+40);
       }else if((name==='MAP07'&&(type===67||type===68))||
                (name==='MAP30'&&type===88)||(name==='MAP32'&&type===72)){
@@ -138,6 +145,7 @@ class SectorWalk {
     this.player={x,y,z:z+41,yaw,pitch:0,sector:this.map.start??this.locate(x,y),feet:z,vz:0,vx:0,vy:0};
     this.complete=this.secretExit=false;
     this.message='';
+    this.lastPickup='';
     this.duration=this.freeze=0;
     this.targets=this.relays.map(t=>({...t,hit:false}));
     this.relayHeights();
@@ -176,7 +184,7 @@ class SectorWalk {
     for(const k of ['player','clock','freeze','complete','secretExit'])this[k]=s[k];
     this.targets.forEach((t,i)=>t.hit=!!s.hits[i]);
     this.relayHeights();
-    this.message='';this.duration=0;
+    this.lastPickup=this.message='';this.duration=0;
     return true;
   }
   say(text,time=1.75){this.message=text;this.duration=time}
@@ -512,9 +520,19 @@ class SectorWalk {
       if(this.picked.has(i)||Math.abs(p.x-x)>=36||Math.abs(p.y-y)>=36)continue;
       const dz=this.floors[sector]-p.feet;
       if(dz>56||dz< -8)continue;
+      // Nearby items in a neighbouring room must stay on their side of
+      // the wall until there is a clear path to them.
+      if(sector!==p.sector&&this.cell(p.x,p.y).use.some(j=>{
+        const l=this.map.lines[j];
+        return this.intersect(l,p.x,p.y,x-p.x,y-p.y)<1&&this.blocks(l,p.feet);
+      }))continue;
       if(SectorWalk.colors[type]){
         this.keys.add(type);
         this.say(SectorWalk.colors[type]+(type>13?' skull':' keycard'));
+      }else if(!this.message||this.message===this.lastPickup){
+        // Collections are visit-local. No health, ammo or combat simulation.
+        this.lastPickup=SectorWalk.pickups[type]+' collected';
+        this.say(this.lastPickup,.92);
       }
       this.picked.add(i);
     }

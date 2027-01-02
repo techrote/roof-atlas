@@ -52,6 +52,69 @@ struct Camera {
   const unsigned phase;
   Scratch& work;
   const unsigned fast;
+  // Preserve the sector's original 0..255 brightness. The culverts
+  // extinguish at distance. The 128 transition band fades more slowly.
+  // In the old lighting path keep the original attenuation and floor.
+  int ambientOf(int id)const{
+    const int raw=sectors[id].light;
+    if(fast&16)return std::min(32,10+(raw>>3));
+    return std::min(32,(raw+4)>>3)+((raw<=112?2:raw<=128?1:0)<<8);
+  }
+  int gainAt(int light,float depth,int oldFog)const{
+    if(fast&16)return bound(light-oldFog,6,32);
+    const int level=(light+16)&255;
+    const int fog=(light+16)>>8;
+    const int loss=fog?int(std::max(0.f,depth-72.f)*(.0125f*fog)):int(depth*.005f);
+    return bound(level-16-loss,0,32);
+  }
+#if defined(ATLAS_SECTOR_PROPS)
+  // Project once per object. A ray only sees the objects in the sectors
+  // it actually visits, between the entry and exit depths for that ray.
+  struct Picture {
+    const Sprite* frame;
+    float depth,left,top,step;
+    int16_t next,gain;
+  };
+  static_assert(PropCount<=112,"Local scene art exceeds the panel stack budget");
+  Picture picture[PropCount];
+  int16_t head[SectorCount];
+  struct Slice {int16_t index,u,first,end;};
+  void prepareProps(){
+    std::fill_n(head,SectorCount,int16_t(-1));
+    if(fast&8)return;
+    for(int i=0;i<PropCount;++i){
+      const auto& obj=props[i];
+      const float rx=obj.x-state.x,ry=obj.y-state.y;
+      const float depth=rx*c+ry*s;
+      if(depth<5||state.absent(i))continue;
+      const auto& frame=sprites[obj.first+(phase+i)%obj.count];
+      const float zoom=focal/depth;
+      const float left=width*.5f+zoom*(rx*s-ry*c-frame.left);
+      if(left>width||left+zoom*frame.w<0)continue;
+      const float top=horizon+zoom*(eye-state.floors[obj.sector]-std::max(frame.top,frame.h));
+      if(top>height||top+zoom*frame.h<0)continue;
+      const int light=gainAt(ambientOf(obj.sector),depth,int(depth*.014f));
+      const int gain=(obj.flags&9)?32:(obj.flags&2)?std::max(16,light):light;
+      auto* link=&head[obj.sector];
+      while(*link>=0&&picture[*link].depth<depth)link=&picture[*link].next;
+      picture[i]={&frame,depth,left,top,1.f/zoom,*link,int16_t(gain)};
+      *link=int16_t(i);
+    }
+  }
+  void paintProp(const Slice& part)const{
+    const auto& img=picture[part.index];
+    const auto& f=*img.frame;
+    const auto* src=spritePixels+f.offset+part.u*f.h;
+    const int start=std::max(int(part.first),int(img.top));
+    const int end=std::min(int(part.end),int(img.top+f.h/img.step)+1);
+    float v=(start+.5f-img.top)*img.step;
+    for(int y=start;y<end;++y,v+=img.step){
+      if(v<0||v>=f.h)continue;
+      const unsigned code=src[int(v)];
+      if(code)buffer[y*stride+column]=shade(spritePalette[code],img.gain);
+    }
+  }
+#endif
   int column=0,stride=Band;
   mutable int skyU=-1;
   float dx=0,dy=0;
@@ -65,6 +128,9 @@ struct Camera {
     if(fast&1)for(auto& b:work.batch)b.band=-1;
     if(fast&2)for(auto& t:work.tones)t.id=-1;
     if(fast&4)for(auto& r:work.plane)r.delta=1e9f;
+#if defined(ATLAS_SECTOR_PROPS)
+    prepareProps();
+#endif
     const float middle=.5f*width;
     for(int i=0;i<LineCount;++i){
       const auto& line=lines[i];
@@ -169,7 +235,7 @@ struct Camera {
       const int x=int(state.x+depth*dx+32768.f),v=int(32768.f-state.y-depth*dy);
       const auto* data=stripe(tex,x);
       const unsigned row=(unsigned(v)>>tex.scaleU)&tex.maskV;
-      *dst=shade(sample(tex,data,row),bound(light-fog,6,32));
+      *dst=shade(sample(tex,data,row),gainAt(light,depth,fog));
     }
   }
   void wall(const Wall& w,int index,float depth,float u,int light,int first,int end,bool mask=false)const{
@@ -183,7 +249,7 @@ struct Camera {
     const float top=(ref-eye)*tex.vertical+(first+.5f-horizon)*dv;
     const auto* data=stripe(tex,int(32768.f+u+w.u));
     int v=int(top*4096),step=int(dv*4096);
-    const int gain=bound(light-int(depth*.014f),6,32);
+    const int gain=w.alt!=w.tex?32:gainAt(light,depth,int(depth*.014f));
     auto* dst=buffer+column+first*stride;
     // Wall gain is constant for the whole column. Never reuse an
     // opaque palette for a grille, where zero is a transparency key.
@@ -208,7 +274,7 @@ struct Camera {
     }
   }
 
-#if defined(ATLAS_HAS_KEY_DATA)
+#if defined(ATLAS_HAS_KEY_DATA) && !defined(ATLAS_SECTOR_PROPS)
   struct Token {float depth;int u,top,bottom,which;};
   void drawKey(const Token& t)const{
     const auto& k=keys[t.which];
@@ -233,13 +299,24 @@ struct Camera {
     float near=0;
     int pending=0;
     Grate grates[4];
-#if defined(ATLAS_HAS_KEY_DATA)
+#if defined(ATLAS_SECTOR_PROPS)
+    Slice slices[PropCount];
+    int visible=0;
+#elif defined(ATLAS_HAS_KEY_DATA)
     Token token{1e9f,0,0,0,-1};
 #endif
     for(int n=0;top<bottom&&n<32;++n){
       const auto hit=next(id,near,previous,x);
       if(hit.index<0)break;
-#if defined(ATLAS_HAS_KEY_DATA)
+#if defined(ATLAS_SECTOR_PROPS)
+      for(int i=head[id];i>=0;i=picture[i].next){
+        const auto& img=picture[i];
+        if(img.depth<near||img.depth>=hit.depth)continue;
+        const float u=(x+.5f-img.left)*img.step;
+        if(u>=0&&u<img.frame->w&&visible<PropCount)
+          slices[visible++]={int16_t(i),int16_t(u),int16_t(top),int16_t(bottom)};
+      }
+#elif defined(ATLAS_HAS_KEY_DATA)
       // Only draw a token if the ray reaches its sector and traverses
       // the token plane before hitting the next boundary.
       for(int i=0;i<KeyCount;++i){
@@ -258,7 +335,7 @@ struct Camera {
       auto project=[&](float z){return int(horizon+(eye-z)*inv+.5f);};
       const int h=bound(project(state.ceils[id]),top,bottom);
       const int b=bound(project(state.floors[id]),h,bottom);
-      const int ambient=std::min(32,10+(room.light>>3));
+      const int ambient=ambientOf(id);
       plane(room.top,top,h,state.ceils[id],ambient-3);
       plane(room.flat,b,bottom,state.floors[id],ambient);
       top=h;bottom=b;
@@ -294,12 +371,17 @@ struct Camera {
     if(top<bottom)sky(top,bottom);
     while(pending){
       const auto& g=grates[--pending];
-#if defined(ATLAS_HAS_KEY_DATA)
+#if defined(ATLAS_SECTOR_PROPS)
+      while(visible&&picture[slices[visible-1].index].depth>g.depth)
+        paintProp(slices[--visible]);
+#elif defined(ATLAS_HAS_KEY_DATA)
       if(token.which>=0&&token.depth>g.depth){drawKey(token);token.which=-1;}
 #endif
       wall(*g.wall,-1,g.depth,g.u,g.light,g.top,g.bottom,true);
     }
-#if defined(ATLAS_HAS_KEY_DATA)
+#if defined(ATLAS_SECTOR_PROPS)
+    while(visible)paintProp(slices[--visible]);
+#elif defined(ATLAS_HAS_KEY_DATA)
     if(token.which>=0)drawKey(token);
 #endif
   }
@@ -318,6 +400,23 @@ inline void render(State& state,int width,int height,Sink sink,void* ctx,uint16_
   for(int base=0;base<width;base+=Band){
     camera.stride=std::min(Band,width-base);
     for(camera.column=0;camera.column<camera.stride;++camera.column)camera.trace(base+camera.column);
+#if defined(ATLAS_SECTOR_PROPS)
+    // Composite collected cards using the original transparent patch
+    // directly into its DMA strip. No extra transfers or opaque HUD bar.
+    if(state.keysMask&&base<44)for(const auto& prop:props){
+      if(!(prop.flags&1)||!(state.keysMask&(prop.type==13?1:2)))continue;
+      const auto& frame=sprites[prop.first];
+      const int left=prop.type==13?5:24;
+      for(int j=0;j<camera.stride;++j){
+        const int x=base+j-left;
+        if(x<0||x>=frame.w)continue;
+        for(int y=0;y<frame.h&&y+4<height;++y){
+          const auto code=spritePixels[frame.offset+x*frame.h+y];
+          if(code)scratch[(y+4)*camera.stride+j]=spritePalette[code];
+        }
+      }
+    }
+#endif
     sink(ctx,base,camera.stride,scratch);
   }
   cache->~Scratch();

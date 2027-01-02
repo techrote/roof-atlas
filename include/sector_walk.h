@@ -2,6 +2,10 @@
 // Private sector build only. The importer generates sector_data.h beside
 // the local map. There are no sector coordinates in the shared firmware.
 #include "sector_data.h"
+#if __has_include("sector_sprites.h")
+#include "sector_sprites.h"
+#define ATLAS_SECTOR_PROPS 1
+#endif
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -15,10 +19,34 @@ struct State {
   int secrets=0;
   uint8_t keysMask=0;
   bool complete=false;
+#if defined(ATLAS_SECTOR_PROPS)
+  static_assert(MapNumber==SpriteMap,"Generate art for the selected map");
+  uint8_t taken[(PropCount+7)/8]{};
+  int items=0;
+  bool absent(int i)const{
+    const Prop& obj=props[i];
+    if(obj.flags&1)return keysMask&(obj.type==13?1:2);
+    return taken[i>>3]&(1u<<(i&7));
+  }
+  void collectItems(){
+    // Use the current sector for pickups. A closed door or the paper-thin
+    // wall next to a crate must never award it from the adjacent corridor.
+    for(int i=0;i<PropCount;++i){
+      const auto& item=props[i];
+      if(item.sector!=sector||!(item.flags&2)||(item.flags&1)||absent(i))continue;
+      if(std::abs(x-item.x)<26&&std::abs(y-item.y)<26&&z-floors[sector]<48){
+        taken[i>>3]|=uint8_t(1u<<(i&7));++items;
+      }
+    }
+  }
+#endif
 
   void reset(){
     x=SpawnX;y=SpawnY;z=SpawnZ;yaw=SpawnYaw;pitch=0;
     sector=SpawnSector;complete=false;secrets=0;keysMask=0;
+#if defined(ATLAS_SECTOR_PROPS)
+    items=0;std::fill_n(taken,sizeof taken,uint8_t(0));
+#endif
     feetZ=z;vx=vy=vz=freeze=0;
     std::fill_n(used,sizeof used,uint8_t(0));
     for(int i=0;i<SectorCount;++i){
@@ -123,6 +151,9 @@ struct State {
         vz-=1225*h;feetZ+=vz*h;
         if(feetZ<=floors[sector]){feetZ=floors[sector];vz=0;}
       }
+#if defined(ATLAS_SECTOR_PROPS)
+      collectItems();
+#endif
       z=std::min(ceils[sector]-49,z+(feetZ-z)*(1-std::exp(-16*dt)));
       return;
     }
@@ -140,6 +171,9 @@ struct State {
         if((dx&&move(dx,0))||(dy&&move(0,dy)))break;
       }
     }
+#if defined(ATLAS_SECTOR_PROPS)
+    collectItems();
+#endif
     z=std::min(ceils[sector]-49,z+(floors[sector]-z)*(1-std::exp(-16*dt)));
   }
 

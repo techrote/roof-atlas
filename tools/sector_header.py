@@ -160,12 +160,32 @@ def texture(src, mat):
     spec = (10+50*metal)*np.power(half, 4+24*(1-rough))
     gain = (.45+.55*ao)*(.69+light*.94)
     c = colors*gain[:,:,None] + spec[:,:,None]
+    lamps = []
+    name = mat['name']
+    if name in ('SW1COMM', 'SW2COMM'):
+        # Both tiny indicators would otherwise quantize into the neutral
+        # metal ramp. Mask the source hues before reduction, keeping the
+        # brass handle out of the red mask. Reserve two of the 16 entries.
+        r, g, b = np.moveaxis(colors, -1, 0)
+        active = name == 'SW2COMM'
+        for mask, color in ((r-np.maximum(g, b) > 64, (88, 12, 8) if active else (248, 32, 16)),
+                            (g-np.maximum(r, b) > 14, (32, 252, 64) if active else (16, 56, 24))):
+            coverage = Image.fromarray(mask.astype(np.uint8)*255).resize(
+                (width, height), Image.Resampling.BOX)
+            lamps.append((np.asarray(coverage) >= 85, color))
+            c[mask] = color
+    elif name in ('DOORRED', 'DOORBLU'):
+        # Lift colored lock studs only. Keep the steel rail and its
+        # lighting variation intact.
+        first, second = (0, 2) if name == 'DOORRED' else (2, 0)
+        studs = colors[:, :, first] > np.maximum(colors[:, :, 1], colors[:, :, second])+30
+        c[studs, first] = c[studs, first]*1.36+26
     image = Image.fromarray(np.clip(c, 0, 255).astype(np.uint8))
     image = image.resize((width,height), Image.Resampling.LANCZOS)
     alpha = np.asarray(base.getchannel('A').resize((width,height), Image.Resampling.BOX))
     # Index zero is reserved for a hole only on grates and masked walls.
     masked = bool(np.any(alpha < 112))
-    q = image.quantize(colors=16-int(masked), dither=Image.Dither.NONE)
+    q = image.quantize(colors=16-int(masked)-len(lamps), dither=Image.Dither.NONE)
     rgb = q.getpalette()
     palette = [0] if masked else []
     for i in range(0,len(rgb),3):
@@ -174,6 +194,9 @@ def texture(src, mat):
     palette = (palette+[0]*16)[:16]
     # Column-major storage puts an entire vertical run in one cache line.
     idx = np.asarray(q) + int(masked)
+    for i, (mask, (r, g, b)) in enumerate(lamps, 16-len(lamps)):
+        palette[i] = (r>>3)<<11 | (g>>2)<<5 | b>>3
+        idx[mask] = i
     idx[alpha < 112] = 0
     idx = idx.T.flatten()
     return width, height, palette, (idx[0::2] | idx[1::2]<<4).tobytes()

@@ -34,7 +34,7 @@ struct Grate {const Wall* wall;float depth,u;int light,top,bottom;};
 // camera, so a change of pitch, door state or active level can't leak.
 struct Batch {int16_t band,count;};
 struct Tone {int id;uint16_t ink[16];};
-struct PlaneRow {float delta,depth;int fog;};
+struct PlaneRow {float delta,depth;int16_t light,gain;};
 struct Scratch {
   Range span[LineCount];
   float depthScale[MaxSpan];
@@ -220,22 +220,24 @@ struct Camera {
     auto* dst=buffer+column+first*stride;
     for(int y=first;y<end;y++,dst+=stride){
       float depth;
-      int fog;
+      int gain;
       if(fast&4){
         auto& row=work.plane[y];
-        if(row.delta!=delta){
+        // Equal floor heights can belong to sectors with different light
+        // and extinction. Cache both inputs to keep the boundary exact.
+        if(row.delta!=delta||row.light!=light){
           const float d=std::min(32760.f,std::max(0.f,delta*work.depthScale[y]));
-          row={delta,d,int(d*.014f)};
+          row={delta,d,int16_t(light),int16_t(gainAt(light,d,int(d*.014f)))};
         }
-        depth=row.depth;fog=row.fog;
+        depth=row.depth;gain=row.gain;
       }else{
         depth=std::min(32760.f,std::max(0.f,delta*work.depthScale[y]));
-        fog=int(depth*.014f);
+        gain=gainAt(light,depth,int(depth*.014f));
       }
       const int x=int(state.x+depth*dx+32768.f),v=int(32768.f-state.y-depth*dy);
       const auto* data=stripe(tex,x);
       const unsigned row=(unsigned(v)>>tex.scaleU)&tex.maskV;
-      *dst=shade(sample(tex,data,row),gainAt(light,depth,fog));
+      *dst=shade(sample(tex,data,row),gain);
     }
   }
   void wall(const Wall& w,int index,float depth,float u,int light,int first,int end,bool mask=false)const{

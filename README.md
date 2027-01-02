@@ -2,7 +2,7 @@
 
 ## 010 · Salt Choir · Development branch
 
-[**Field Visits**](docs/salt-choir/field-visits.md) · Winch a bridge over Monsoon Crown, light the Night Mangrove beacon or walk the rings at Heliograph. [Watch all three](docs/salt-choir/field-visits/tour.mp4) · [Play offline](evaluation/5c37f40/Salt-Choir-010-web.zip) · [CYD builds](evaluation/README.md) · [Import your own local map](docs/salt-choir/local-map.md)
+[**Field Visits**](docs/salt-choir/field-visits.md) · Winch a bridge over Monsoon Crown, light the Night Mangrove beacon or walk the rings at Heliograph. [Watch all three](docs/salt-choir/field-visits/tour.mp4) · [Play offline](evaluation/14c49f0/Salt-Choir-010-web.zip) · [CYD builds](evaluation/README.md) · [Canopy timings](docs/salt-choir/canopy.md) · [Import your own local map](docs/salt-choir/local-map.md)
 
 | Monsoon Crown | Night Mangrove | Heliograph |
 |---|---|---|
@@ -22,7 +22,7 @@ In the browser choose **Board Last Watch**. On a CYD hold **Journal** in the men
 
 Board Salt Choir from the north end of Tideworks. At the Grow Ladder hatch, flowering vines hang from the torn feed and pollen drifts beneath the work lamp. Water from a broken return line runs under the grating toward the west lift. Follow water through Grow Ladder, release the pressure lock beneath Greenglass and start the spindle in the Instrument Wells.
 
-[**Download the portable browser evaluator**](https://github.com/techrote/roof-atlas/raw/refs/heads/feature/salt-choir-010/evaluation/5c37f40/Salt-Choir-010-web.zip) · [Chapter guide](docs/salt-choir.md) · [Gallery](docs/salt-choir/README.md) · [Integration walk](docs/salt-choir/walk.mp4) · [Save and reopen](docs/salt-choir/reopen.mp4) · [CYD measurements](docs/salt-choir/hardware.md)
+[**Download the portable browser evaluator**](https://github.com/techrote/roof-atlas/raw/refs/heads/feature/salt-choir-010/evaluation/14c49f0/Salt-Choir-010-web.zip) · [Chapter guide](docs/salt-choir.md) · [Gallery](docs/salt-choir/README.md) · [Integration walk](docs/salt-choir/walk.mp4) · [Save and reopen](docs/salt-choir/reopen.mp4) · [CYD measurements](docs/salt-choir/hardware.md)
 
 Extract the ZIP and open **index.html**. Select **Board Salt Choir** or walk north from Flood Street. Open a view below for a short film of the machinery in use.
 

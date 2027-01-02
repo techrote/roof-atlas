@@ -1,5 +1,11 @@
 # Salt Choir development builds
 
+## Canopy and field lighting · 14c49f0 · experimental CYD
+
+[**Browser ZIP**](14c49f0/Salt-Choir-010-web.zip) · [**Hybrid**](14c49f0/roof-atlas-cyd-010-dev-hybrid.zip) · [Stone](14c49f0/roof-atlas-cyd-010-dev-stone.zip) · [Neon](14c49f0/roof-atlas-cyd-010-dev-neon.zip) · [Checksums](14c49f0/SHA256SUMS.txt) · [Install and recover](../docs/CYD-010.md) · [Source](https://github.com/techrote/roof-atlas/tree/14c49f08105d8cac49ba534db38a53fd0616d448)
+
+Start with Half Weave in Monsoon Crown or Native in Night Mangrove and Heliograph. Only the Hybrid application ran on COM14. Stone, Neon and full images passed package checks only. **Full images erase saves.** The portable page matches Field Visits. All four public packages exclude local imports. [Measurements](../docs/salt-choir/canopy.md)
+
 ## Field Visits · 5c37f40 · browser and experimental CYD
 
 [**Browser ZIP**](5c37f40/Salt-Choir-010-web.zip) · [**Hybrid**](5c37f40/roof-atlas-cyd-010-dev-hybrid.zip) · [Stone](5c37f40/roof-atlas-cyd-010-dev-stone.zip) · [Neon](5c37f40/roof-atlas-cyd-010-dev-neon.zip) · [Checksums](5c37f40/SHA256SUMS.txt) · [Install and recover](../docs/CYD-010.md) · [Source](https://github.com/techrote/roof-atlas/tree/5c37f408e1c93278a0c0bb4d96e564093364b139)

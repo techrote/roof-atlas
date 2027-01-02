@@ -233,12 +233,8 @@ with sync_playwright() as pw:
     struct.pack_into('<5f',roof,28,16.5,9,13.5,0,.21)
     struct.pack_into('<I',roof,124,zlib.crc32(roof[:124]))
     touch=browser.new_context(has_touch=True,viewport={'width':390,'height':844})
-    # Keep a reader on this same document through the reload. The preview
-    # doesn't save, so only the player can produce or update the 010 record.
-    reader=touch.new_page()
-    reader.goto(base+'/index.html#orrery')
-    reader.wait_for_function("document.querySelector('#status').hidden")
-    assert reader.evaluate('localStorage.length')==0
+    # Only the player writes the 010 record. A fresh read-only preview
+    # will check the exact record before we reload this player.
     player=touch.new_page()
     # Seed the legacy records in the importing document. A second file://
     # renderer can still be waiting for its storage updates at navigation.
@@ -262,11 +258,14 @@ with sync_playwright() as pw:
     aligned=player.evaluate("JSON.parse(localStorage.getItem('roof-atlas.010.1'))")
     assert len(aligned)==128 and aligned[48]==1
     assert zlib.crc32(bytes(aligned[:124]))==int.from_bytes(bytes(aligned[124:]),'little')
-    # A rendered frame only confirms the local result. Wait for the exact
-    # same record to reach the other tab before replacing the writer.
+    # On file URLs an idle background document can retain its old
+    # storage view. Open an independent reader *after* the write, before
+    # the player reloads. The Orrery preview never writes a checkpoint.
     assert player.locator('#score').text_content()=='Orrery aligned'
-    # Keep the observer active while polling across Chromium processes.
-    reader.bring_to_front()
+    reader=touch.new_page()
+    reader.goto(base+'/index.html#orrery')
+    reader.wait_for_function("document.querySelector('#status').hidden",polling=50)
+    assert reader.evaluate("JSON.parse(localStorage.getItem('roof-atlas.008.1'))")==list(roof)
     reader.wait_for_function("s=>localStorage.getItem('roof-atlas.010.1')===s",
                              arg=json.dumps(aligned,separators=(',',':')),polling=25)
     player.bring_to_front()

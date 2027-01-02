@@ -468,3 +468,39 @@ for r in checks:
         other=[b for b in fields['checks'] if b['revision']==fields['reference']]
     assert any(all(r[k]==b[k] for k in ('route','method','panel_fnv32')) for b in other)
 print('Field Visits public builds, 15 walks, paired reference frames and gallery verified')
+
+canopy=json.loads((ship/'canopy.json').read_bytes())
+rev,drop=checked_drop(canopy)
+assert canopy['reference']==fields['source']
+with ZipFile(drop/'Salt-Choir-010-web.zip') as kit:
+    assert kit.read('SOURCE.txt').decode().splitlines()[0]==rev
+    assert hashlib.sha256(kit.read('index.html')).hexdigest()==canopy['html_sha256']==fields['html_sha256']
+for path in drop.glob('*.zip'):
+    with ZipFile(path) as kit:
+        assert all(b'local-map' not in kit.read(name) for name in kit.namelist())
+timed,checks=canopy['runs'],canopy['checks']
+assert len(timed)==30 and len(checks)==20
+for r in timed+checks:
+    assert r['ticks']==6*r['frames']
+    assert not any(r[k] for k in ('contacts','dropped','input_drops','overflows','fallbacks'))
+for r in timed:
+    assert len(r['period_us'])==r['frames']
+walks=[r for r in timed if r['frames']==240]
+assert len(walks)==14
+latest=[r for r in walks if r['revision']==rev]
+assert {(r['route'],r['method']) for r in latest}=={
+    (14,'stride1'),(14,'stride'),(5,'stride1'),(8,'stride1'),(11,'stride'),(15,'stride1'),(16,'stride1')}
+for r in latest:
+    assert not r['wrong_mode'] and r['dma_pixels']==23040
+    misses=sum(us*15>1000000 for us in r['period_us'])
+    assert misses=={(14,'stride1'):195,(5,'stride1'):240}.get((r['route'],r['method']),0)
+    if r['route']==14:
+        previous=[b for b in walks if b['revision']!=rev and all(b[k]==r[k] for k in
+                  ('board','route','method','end','ticks','dma_pixels'))]
+        assert len(previous)==2
+        assert r['wall_us']<next(b['wall_us'] for b in previous if b['revision']==canopy['reference'])
+for r in checks:
+    assert len(r['panel_fnv32'])==24 and 'period_us' not in r
+    assert any(b['revision']==canopy['reference'] and all(r[k]==b[k] for k in
+               ('route','method','panel_fnv32')) for b in checks+fields['checks'])
+print('Canopy web, public kits, 14 walks and panel comparisons verified')

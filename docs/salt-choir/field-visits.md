@@ -2,6 +2,8 @@
 
 [Portable browser](../../evaluation/5c37f40/Salt-Choir-010-web.zip) · [27-second tour](field-visits/tour.mp4) · [Experimental CYD builds](../../evaluation/README.md) · [Source](https://github.com/techrote/roof-atlas/tree/5c37f408e1c93278a0c0bb4d96e564093364b139) · [CI](https://github.com/techrote/roof-atlas/actions/runs/53219303420) · [Measurements](field-visits.json)
 
+The [canopy update](canopy.md) reached 14.55 FPS in Native and 18.84 FPS in Half Weave at Monsoon Crown on COM14. The measurements below describe the first Field Visits build.
+
 Extract the browser ZIP, open **index.html** and select a place by name. On a CYD hold still to open the menu, then hold **Level** for Field Visits. The switches change physical crossings. Each visit resets on departure and leaves your expedition checkpoint intact. The [optional local map tool](local-map.md) uses assets you supply separately.
 
 | Monsoon Crown | Night Mangrove | Heliograph |

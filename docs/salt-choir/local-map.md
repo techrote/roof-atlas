@@ -1,37 +1,60 @@
 # Local sector walks
 
-Use your own classic-format WAD and a matching GLDEFS material pack. Keep the source assets outside the repository. The generated page and optional firmware contain parts of those files. Keep them in the ignored build folder and check permissions before sharing them. Public Roof Atlas builds exclude the imported scene.
+Use your own classic-format WAD and a matching GLDEFS material pack. Keep both inputs outside the repository. The generated pages and optional firmware embed material from those files. Keep them in the ignored build directory and check permissions before sharing. Public Roof Atlas downloads exclude local imports.
+
+This exploration mode supports doors, switches, keyed barriers, lifts, a gap you can cross at speed, secrets, a teleporter and exits on the tested routes. It omits enemies, combat, sound, music and campaign progression. Only MAP01 and MAP02 have been tried. Other maps may require unsupported specials.
 
 ## Browser
 
-Use Python 3.10 or later from the repository root. Replace both input paths with your own files.
+Use Python 3.10 or later at the repository root. Replace the paths with your files. For a separate first map, substitute MAP01 and a new output directory in both commands.
 
 ```sh
 python -m pip install "shapely>=2.1" pillow numpy
-python tools/import_sector.py --wad "path/to/your.wad" --pk3 "path/to/your.pk3" --level MAP01 --out build/map41
-python tools/pack_sector.py build/map41 build/map41/walk.html
+python tools/import_sector.py --wad "path/to/your.wad" --pk3 "path/to/your.pk3" --level MAP02 --out build/map02test
+python tools/pack_sector.py build/map02test build/map02test/walk.html --wad "path/to/your.wad" --dress
 ```
 
-Open **build/map41/walk.html** in a WebGL 2 browser. All images are embedded. For the **Field visits** link, put a copy of the [portable evaluator](../../evaluation/5c37f40/Salt-Choir-010-web.zip) next to the walk, with the extracted index.html named **Roof-Atlas-Field-Visits.html** and concept.html alongside.
+Open **build/map02test/walk.html** in a WebGL 2 browser. It runs offline. To enable the Field Visits link, extract the [portable evaluator](../../evaluation/14c49f0/Salt-Choir-010-web.zip) alongside the walk and rename its index.html to **Roof-Atlas-Field-Visits.html**. Keep concept.html beside it.
 
-Walk with W/S, strafe with A/D, look with the arrows or a mouse drag. Use E or Space to operate a door or switch. On a touchscreen, drag the left half to move and the right half to look. Tap to use. Compare PBR in place using the top button. Reset returns to the start and clears local changes.
+Move with W/S, strafe with A/D, look with arrows or a mouse drag and use E or Space to operate a switch or door. Hold Shift to run across the gap. On touchscreens drag the left side to walk, drag the right to look, tap to use and toggle **Run** for the crossing. **Save** and **Load** use a browser slot per map. Reset leaves that slot intact. Keep the same browser profile and file location for a local save.
 
-The converter reconstructs wall patches and flats from the base archive. It triangulates floors and ceilings with holes and checks their area. The material pack supplies normals, ambient occlusion, roughness and metalness by surface name. The import summary reports any unmatched surfaces. Only referenced materials and their alternates are included.
+The importer reconstructs walls and flats, triangulates floors and ceilings with holes and checks their area. It matches normal, ambient occlusion, roughness and metalness by surface name. The tested MAP02 uses 50 material sets. **PBR** and **Gloom** can be compared independently.
 
-This is a first-person exploration tool for a subset of classic sectors. The walk supports height changes, use and walk triggers, moving doors and floors, secrets and an exit. It omits combat, actors, sound, music and campaign progression. Other maps may use unsupported specials. There is no save file for an imported walk.
+## Light and objects
 
-## Optional experimental CYD application
+* **Gloom** uses the source sector light values. Distance fades to black most strongly in sectors at 96 and 112, less at 128 and never in brighter rooms. Switches change from red to green on activation.
+* Keycards, pickups and barrels use transparent sprites from the input archive. The tested second map has two cards, 39 other collectibles and 18 decorative barrels. Occlusion follows the walls, grilles and moving openings. Pickups vanish when collected.
+* The optional `--dress` adds 12 lamps and flames on MAP02. Omit that flag for the original placement alone.
 
-Use the same imported folder. Use a clean Git checkout with PlatformIO Core on your PATH for a stamped package.
+## Experimental CYD Hybrid
+
+Use a clean checkout with PlatformIO Core on your PATH. The [tested handheld source](https://github.com/techrote/roof-atlas/tree/c622460788dc36eb7a9d11564a247037ac274db6) uses a shared import directory for materials. The application embeds **one map at a time**. Generate both headers for the same map each time you switch levels or change art.
 
 ```sh
-python tools/sector_header.py --dir build/map41
+python tools/import_sector.py --wad "path/to/your.wad" --pk3 "path/to/your.pk3" --campaign --out build/campaign
+python tools/sector_header.py --level MAP02 --campaign build/campaign --dir build/map41
+python tools/sector_props.py --level MAP02 --wad "path/to/your.wad" --campaign build/campaign --dir build/map41 --dress
 pio run -e sector
 python tools/pack_local.py
 ```
 
-The result is **build/map41/roof-atlas-local-hybrid.zip** with a SHA-256 sidecar. The application uses a baked lighting approximation and indexed textures. It draws eight columns at a time and reuses the strip scratch space. The display buffer can be as small as 2,560 pixels. The mapper rejects oversized inputs. Changing the assets requires rebuilding the header and the firmware.
+The MAP02 kit is **build/map41/roof-atlas-local-map02-sprites-hybrid.zip** with a SHA-256 sidecar. Check the package and its internal SHA256SUMS.txt. Keep your previous app available. Follow the [installation and recovery guide](../CYD-010.md). The tested board was a classic 4 MiB CYD with a compatible layout and active ota_0 at 0x10000. Verify board identity, layout and active slot again before any write. **A full image erases saves.** Use `local-status` to compare the running source and map and art hashes with LOCAL.txt.
 
-Follow the [installation and recovery guide](../CYD-010.md). Verify the target, layout and active slot before any application write. A full image erases saves. Keep your previous application available for recovery.
+Hold to open the menu, hold **Level**, then tap **Local map**. Drag up to walk, sideways to steer or from the right edge to look vertically. Start low and drag up more than 82 pixels until **RUN** appears for the gap. Release, then tap to use. Cards appear at the upper left. Tap **GLOOM** at the upper right to switch to the previous **LIGHT** setting. Hold still for a second and release to resume the suspended expedition. The local visit lives in RAM and resets on departure or reboot.
 
-Hold to open the menu, hold **Level**, then tap **Local map**. Drag vertically to move, horizontally to steer, or start the drag in the rightmost fifth to look up and down. Tap to use. Hold still for more than 0.6 seconds and release to leave. The suspended expedition resumes. Serial commands are `local-map`, `local-status` and `local-exit`. Regular builds omit this option.
+## MAP02 checks
+
+The browser test in Chrome covered both key refusals and pickups, the gap, secret teleport, both blue doors, save and reload, exit and reset. The host simulation completed the route at multiple input intervals. The [renderer comparison](../../tools/sector_probe.cpp) matched 4,064 frames across the lighting and object settings.
+
+COM15 ran the Hybrid app. Each scripted sample combined 24 approach frames and 24 turn frames without polling. Caching the exact lighting by row, elevation and sector value reused strip memory.
+
+| Revision and settings | FPS |
+|---|---:|
+| 5774fd6 · sprites and Gloom | 15.82 |
+| c622460 · sprites and Gloom, two runs | 17.91 / 17.92 |
+| c622460 · sprites and previous lighting | 18.80 |
+| c622460 · Gloom only | 18.70 |
+| c622460 · previous lighting, sprites off | 19.62 |
+| c622460 · sprites and Gloom, small buffer in portrait | 18.85 |
+
+Each new landscape run with both features on had a 66 ms p95 and two frames at 67 ms, just over the 15 FPS deadline. App readback, imported data hashes and the unchanged surrounding flash ranges verified. A manual run on this revision, a clean full-image install and a rollback trial remain unverified.

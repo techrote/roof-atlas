@@ -1,6 +1,7 @@
 """Pack a private import_sector.py directory for the optional CYD column renderer.
 
-Call with --dir build/map41. Requires Pillow and numpy. Generated output
+Call with --dir build/map41. Add --level MAP02 to read a campaign export
+from --campaign build/campaign instead. Requires Pillow and numpy. Generated output
 contains user assets, keep it in the same private directory as map.json.
 """
 import argparse
@@ -21,11 +22,62 @@ def braces(values):
     return '{' + ','.join(map(str, values)) + '}'
 
 
+def campaign_level(src, level):
+    """Keep only surfaces referenced in this visit. The column renderer
+    indexes animated frames as base + phase, including rotated cycles."""
+    data = json.loads((src / f'{level}.json').read_text())
+    if data['name'] != level:
+        raise ValueError('Campaign level mismatch')
+    shared = json.loads((src / 'materials.json').read_text())
+    local, materials = {}, []
+    planes = {s[k] for s in data['sectors'] for k in ('flat', 'top')}
+    for i in sorted(planes):
+        frames = shared[i].get('frames', [])
+        if frames:
+            assert frames[0] == i
+            local[i] = len(materials)
+            materials.extend(shared[f] for f in frames)
+    for i in data['used']:
+        if i not in local and shared[i] not in materials:
+            local[i] = len(materials)
+            materials.append(shared[i])
+    data['materials'] = materials
+    data['sky'] = local[data['sky']]
+    for w in data['walls']:
+        w['tex'] = local[w['tex']]
+        if w['alternate'] is not None:
+            w['alternate'] = local[w['alternate']]
+    sectors = data['sectors']
+    for i, sec in enumerate(sectors):
+        for k in ('flat', 'top'):
+            sec[k] = local[sec[k]]
+        adj = [sectors[a if b == i else b] for l in data['lines']
+               for a, b in [(l['front'], l['back'])] if b >= 0 and a != b and i in (a, b)]
+        if not adj:
+            continue
+        sec['target'] = min(s['ceil'] for s in adj) - 4
+        # 102 lowers to the highest adjacent floor, 62 calls a lift to the lowest.
+        is_lift = any(l['special'] == 62 and l['tag'] == sec['tag'] for l in data['lines'])
+        sec['floorTarget'] = (min if is_lift else max)(s['floor'] for s in adj)
+    return data
+
+
 def geometry(data):
     sectors, lines = data['sectors'], data['lines']
     edges, walls, declarations = [], [], []
     x, y, z, yaw = data['spawn']
-    spawn = next(i for i, s in enumerate(sectors) if any(inside(t, x, y) for t in s['tris']))
+    spawn = data.get('start')
+    if spawn is None:
+        spawn = next(i for i, s in enumerate(sectors) if any(inside(t, x, y) for t in s['tris']))
+    keys, warps = [], []
+    for thing in data['things']:
+        if len(thing) != 6:
+            continue
+        px, py, angle, kind, flags, sector = thing
+        if kind in (5, 13) and flags & 2 and not flags & 16:
+            keys.append(braces([px, py, sector, kind]))
+        if kind == 14:
+            warps.append(braces([px, py, sector, f'{math.radians(angle):.8f}f']))
     size = 0
 
     def table(cls, name, rows, row_size):
@@ -67,10 +119,16 @@ def geometry(data):
                             line['special'], line['tag'], first, len(walls)-first, f'{length:.7f}f']))
     table('Wall', 'walls', walls, 10)
     table('Line', 'lines', rows, 28)
+    table('Key', 'keys', keys or ['{}'], 8)
+    table('Warp', 'warps', warps or ['{}'], 12)
     assert len(lines) < 32768 and len(sectors) < 128 and len(data['materials']) < 256
     code = f"""#pragma once
 #include <cstdint>
+#define ATLAS_HAS_KEY_DATA 1
 namespace atlas::sector {{
+inline constexpr int MapNumber={int(data['name'][-2:])}, KeyCount={len(keys)}, WarpCount={len(warps)};
+struct Key {{ int16_t x,y,sector,type; }};
+struct Warp {{ int16_t x,y,sector; float yaw; }};
 inline constexpr int SectorCount={len(sectors)}, LineCount={len(lines)}, WallCount={len(walls)};
 inline constexpr float SpawnX={float(x)}f, SpawnY={float(y)}f, SpawnZ={float(z)}f, SpawnYaw={float(yaw)}f;
 inline constexpr int SpawnSector={spawn}, Sky={data['sky']};
@@ -121,13 +179,13 @@ def texture(src, mat):
     return width, height, palette, (idx[0::2] | idx[1::2]<<4).tobytes()
 
 
-def pack(src):
-    data = json.loads((src / 'map.json').read_text())
+def pack(src, level=None, campaign=Path('build/campaign')):
+    data = campaign_level(campaign, level) if level else json.loads((src / 'map.json').read_text())
     size, code = geometry(data)
     rows = []
     bits = bytearray()
     for mat in data['materials']:
-        w, h, palette, pixels = texture(src, mat)
+        w, h, palette, pixels = texture(campaign if level else src, mat)
         pulse = len(mat.get('frames', []))
         # Width maps onto source pixels by a simple bit shift. Height can
         # be non-power-of-two, so the renderer uses a fixed point ratio.
@@ -149,6 +207,7 @@ inline constexpr Surface surfaces[]={
 """ + ',\n'.join(rows)+'\n};\ninline constexpr uint8_t texels[]={\n'
     code += ',\n'.join(','.join(map(str, bits[i:i+40])) for i in range(0,len(bits),40))
     code += '\n};\n}\n'
+    src.mkdir(exist_ok=True, parents=True)
     header = src/'sector_data.h'
     tmp = src/'sector_data.h.tmp'
     tmp.write_text(code, encoding='ascii', newline='\n')
@@ -159,4 +218,7 @@ inline constexpr Surface surfaces[]={
 if __name__ == '__main__':
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument('--dir', type=Path, default=Path('build/map41'))
-    pack(cli.parse_args().dir)
+    cli.add_argument('--campaign', type=Path, default=Path('build/campaign'))
+    cli.add_argument('--level', choices=('MAP01', 'MAP02'))
+    args = cli.parse_args()
+    pack(args.dir, args.level, args.campaign)

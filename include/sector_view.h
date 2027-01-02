@@ -29,7 +29,20 @@ inline const uint8_t* stripe(const Surface& tex,int x){
 struct Range {int16_t low,high;};
 struct Hit {float depth,fraction;int index;};
 struct Grate {const Wall* wall;float depth,u;int light,top,bottom;};
-struct Scratch {Range span[LineCount];float depthScale[MaxSpan];};
+// Keep exact accepted edges in source order. A batch covers eight rays,
+// including the final partial batch in portrait. All caches die with the
+// camera, so a change of pitch, door state or active level can't leak.
+struct Batch {int16_t band,count;};
+struct Tone {int id;uint16_t ink[16];};
+struct PlaneRow {float delta,depth;int fog;};
+struct Scratch {
+  Range span[LineCount];
+  float depthScale[MaxSpan];
+  Batch batch[SectorCount];
+  int16_t refs[sizeof(edges)/sizeof(edges[0])];
+  Tone tones[32];
+  PlaneRow plane[MaxSpan];
+};
 
 struct Camera {
   State& state;
@@ -38,16 +51,20 @@ struct Camera {
   const float c,s,horizon,focal,eye;
   const unsigned phase;
   Scratch& work;
+  const unsigned fast;
   int column=0,stride=Band;
   mutable int skyU=-1;
   float dx=0,dy=0;
   int screenX=0;
 
-  Camera(State& player,int w,int h,uint16_t* scratch,unsigned frame,Scratch& cache)
+  Camera(State& player,int w,int h,uint16_t* scratch,unsigned frame,Scratch& cache,unsigned mode)
     :state(player),width(w),height(h),buffer(scratch),
      c(std::cos(player.yaw)),s(std::sin(player.yaw)),
      horizon(h*.5f+.5f*std::max(w,h)*std::tan(player.pitch)),
-     focal(.5f*std::max(w,h)),eye(player.z+41.f),phase(frame),work(cache){
+     focal(.5f*std::max(w,h)),eye(player.z+41.f),phase(frame),work(cache),fast(mode){
+    if(fast&1)for(auto& b:work.batch)b.band=-1;
+    if(fast&2)for(auto& t:work.tones)t.id=-1;
+    if(fast&4)for(auto& r:work.plane)r.delta=1e9f;
     const float middle=.5f*width;
     for(int i=0;i<LineCount;++i){
       const auto& line=lines[i];
@@ -80,8 +97,25 @@ struct Camera {
   Hit next(int id,float near,int last,int x)const{
     const auto& sector=sectors[id];
     Hit hit{1000000.f,0,-1};
-    for(int i=sector.first;i<sector.first+sector.count;i++){
-      const int ref=edges[i],index=ref<0?~ref:ref;
+    const int16_t* list=edges+sector.first;
+    int n=sector.count;
+    if((fast&1)&&n>6){
+      const int start=x-column;
+      auto& b=work.batch[id];
+      auto* filtered=work.refs+sector.first;
+      if(b.band!=start){
+        int count=0;
+        for(int i=0;i<n;++i){
+          const int ref=list[i];
+          const Range span=work.span[ref<0?~ref:ref];
+          if(span.low<start+stride&&span.high>start)filtered[count++]=int16_t(ref);
+        }
+        b={int16_t(start),int16_t(count)};
+      }
+      n=b.count;list=filtered;
+    }
+    for(int i=0;i<n;i++){
+      const int ref=list[i],index=ref<0?~ref:ref;
       if(index==last||x<work.span[index].low||x>=work.span[index].high)continue;
       const auto& line=lines[index];
       const float ex=line.x2-line.x1,ey=line.y2-line.y1;
@@ -119,16 +153,29 @@ struct Camera {
     const float delta=eye-heightZ;
     auto* dst=buffer+column+first*stride;
     for(int y=first;y<end;y++,dst+=stride){
-      const float depth=std::min(32760.f,std::max(0.f,delta*work.depthScale[y]));
+      float depth;
+      int fog;
+      if(fast&4){
+        auto& row=work.plane[y];
+        if(row.delta!=delta){
+          const float d=std::min(32760.f,std::max(0.f,delta*work.depthScale[y]));
+          row={delta,d,int(d*.014f)};
+        }
+        depth=row.depth;fog=row.fog;
+      }else{
+        depth=std::min(32760.f,std::max(0.f,delta*work.depthScale[y]));
+        fog=int(depth*.014f);
+      }
       const int x=int(state.x+depth*dx+32768.f),v=int(32768.f-state.y-depth*dy);
       const auto* data=stripe(tex,x);
       const unsigned row=(unsigned(v)>>tex.scaleU)&tex.maskV;
-      *dst=shade(sample(tex,data,row),bound(light-int(depth*.014f),6,32));
+      *dst=shade(sample(tex,data,row),bound(light-fog,6,32));
     }
   }
   void wall(const Wall& w,int index,float depth,float u,int light,int first,int end,bool mask=false)const{
     if(first>=end)return;
-    const auto& tex=surfaces[w.alt!=w.tex&&index>=0&&state.switched(index)?w.alt:w.tex];
+    const int mat=w.alt!=w.tex&&index>=0&&state.switched(index)?w.alt:w.tex;
+    const auto& tex=surfaces[mat];
     float ref=w.ref;
     if(w.follow>=0)ref+=state.ceils[w.follow]-sectors[w.follow].ceil;
     if(w.floorFollow>=0)ref+=state.floors[w.floorFollow]-sectors[w.floorFollow].floor;
@@ -138,6 +185,21 @@ struct Camera {
     int v=int(top*4096),step=int(dv*4096);
     const int gain=bound(light-int(depth*.014f),6,32);
     auto* dst=buffer+column+first*stride;
+    // Wall gain is constant for the whole column. Never reuse an
+    // opaque palette for a grille, where zero is a transparency key.
+    if((fast&2)&&!mask&&end-first>=12){
+      const int id=(mat<<5)|(gain-1);
+      auto& tone=work.tones[(mat*11+gain)&31];
+      if(tone.id!=id){
+        tone.id=id;
+        for(int i=0;i<16;i++)tone.ink[i]=shade(tex.palette[i],gain);
+      }
+      for(int y=first;y<end;y++,v+=step,dst+=stride){
+        const unsigned row=(unsigned(v)>>12)&tex.maskV;
+        *dst=tone.ink[(data[row>>1]>>(4*(row&1)))&15];
+      }
+      return;
+    }
     for(int y=first;y<end;y++,v+=step,dst+=stride){
       unsigned row=unsigned(v)>>12;
       if(mask&&row>tex.maskV)continue;
@@ -146,6 +208,23 @@ struct Camera {
     }
   }
 
+#if defined(ATLAS_HAS_KEY_DATA)
+  struct Token {float depth;int u,top,bottom,which;};
+  void drawKey(const Token& t)const{
+    const auto& k=keys[t.which];
+    const float f=focal/t.depth;
+    const float center=horizon+(eye-state.floors[k.sector]-14.f)*f;
+    const int top=std::max(t.top,int(center-8*f)),end=std::min(t.bottom,int(center+8*f)+1);
+    const uint16_t tint=k.type==13?0xf902:0x23bf;
+    for(int y=top;y<end;++y){
+      const int v=int((y+.5f-center)/f+8);
+      if(v<0||v>15||(v<2&&t.u>12))continue;
+      const bool trim=v==0||v==15||!t.u||t.u==13;
+      const bool stripe=(v==4||v==5)||(v>9&&v<13&&t.u>2&&t.u<6);
+      buffer[y*stride+column]=trim?0x1082:stripe?0xfffd:tint;
+    }
+  }
+#endif
   void trace(int x){
     const float off=(x+.5f-.5f*width)/focal;
     dx=c+off*s;dy=s-off*c;
@@ -154,9 +233,25 @@ struct Camera {
     float near=0;
     int pending=0;
     Grate grates[4];
+#if defined(ATLAS_HAS_KEY_DATA)
+    Token token{1e9f,0,0,0,-1};
+#endif
     for(int n=0;top<bottom&&n<32;++n){
       const auto hit=next(id,near,previous,x);
       if(hit.index<0)break;
+#if defined(ATLAS_HAS_KEY_DATA)
+      // Only draw a token if the ray reaches its sector and traverses
+      // the token plane before hitting the next boundary.
+      for(int i=0;i<KeyCount;++i){
+        const auto& k=keys[i];
+        if(k.sector!=id||state.picked(i))continue;
+        const float rx=k.x-state.x,ry=k.y-state.y;
+        const float d=rx*c+ry*s;
+        if(d<=1||d<near||d>=hit.depth||d>=token.depth)continue;
+        const float u=d*off-(rx*s-ry*c)+7.f;
+        if(u>=0&&u<14)token={d,int(u),top,bottom,i};
+      }
+#endif
       const auto& line=lines[hit.index];
       const auto& room=sectors[id];
       const float inv=focal/hit.depth;
@@ -199,21 +294,27 @@ struct Camera {
     if(top<bottom)sky(top,bottom);
     while(pending){
       const auto& g=grates[--pending];
+#if defined(ATLAS_HAS_KEY_DATA)
+      if(token.which>=0&&token.depth>g.depth){drawKey(token);token.which=-1;}
+#endif
       wall(*g.wall,-1,g.depth,g.u,g.light,g.top,g.bottom,true);
     }
+#if defined(ATLAS_HAS_KEY_DATA)
+    if(token.which>=0)drawKey(token);
+#endif
   }
 };
 } // namespace view
 
 // This sink receives a screen x, column count and row-major rectangle
 // covering the full height. The caller transfers it before the next band.
-inline void render(State& state,int width,int height,Sink sink,void* ctx,uint16_t* scratch,unsigned tick=0){
+inline void render(State& state,int width,int height,Sink sink,void* ctx,uint16_t* scratch,unsigned tick=0,unsigned mode=7){
   using namespace view;
   if(!sink||!scratch||width<1||height<1||width>MaxSpan||height>MaxSpan)return;
   static_assert(Band*MaxSpan*2+sizeof(Scratch)+4<=8960*2);
   const auto ptr=reinterpret_cast<uintptr_t>(scratch+Band*MaxSpan);
   auto* cache=new(reinterpret_cast<void*>((ptr+3u)&~uintptr_t(3))) Scratch;
-  Camera camera(state,width,height,scratch,tick/14,*cache);
+  Camera camera(state,width,height,scratch,tick/14,*cache,mode);
   for(int base=0;base<width;base+=Band){
     camera.stride=std::min(Band,width-base);
     for(camera.column=0;camera.column<camera.stride;++camera.column)camera.trace(base+camera.column);

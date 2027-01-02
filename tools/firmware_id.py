@@ -22,6 +22,10 @@ if (root / ".git").exists():
 header = build / "atlas_firmware_id.h"
 content = (f'#define ATLAS_FW_VERSION "{version}"\n'
            f'#define ATLAS_FW_REVISION "{revision}"\n').encode("ascii")
+if env.subst('$PIOENV') == 'sector':
+    from hashlib import sha256
+    data = (root / 'build/map41/sector_data.h').read_bytes()
+    content += f'#define ATLAS_SECTOR_DATA "{sha256(data).hexdigest()}"\n'.encode('ascii')
 if not header.exists() or header.read_bytes() != content:
     header.write_bytes(content)
 env.Append(CPPPATH=[str(build)])

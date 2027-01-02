@@ -11,6 +11,8 @@ async function createSector(canvas, map, images) {
   layout(location=3) in vec4 shade;
   uniform vec3 eye, forward, right, up;
   uniform vec2 lens;
+  uniform highp sampler2D lightMap;
+  uniform float scroll;
   out vec3 pos;
   out vec2 st;
   out vec3 norm;
@@ -21,6 +23,11 @@ async function createSector(canvas, map, images) {
     // Near and far at one and 8192 map units.
     gl_Position=vec4(vec2(dot(v,right),dot(v,up))*lens,1.00024417*q-2.00024417,q);
     pos=xyz; st=uv; norm=face; lighting=shade;
+    lighting.x=texelFetch(lightMap,ivec2(int(shade.x),0),0).r;
+    if(shade.w>=2.){
+      st.x+=scroll*(shade.w-2.);
+      lighting.w=0.;
+    }
   }`;
   const fs = `#version 300 es
   precision highp float;
@@ -124,7 +131,7 @@ async function createSector(canvas, map, images) {
   if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(program));
   gl.useProgram(program);
   const u={};
-  for(const key of ["eye","forward","right","up","lens","material","pbr"])
+  for(const key of ["eye","forward","right","up","lens","material","pbr","scroll"])
     u[key]=gl.getUniformLocation(program,key);
   const maps=["color","normal","orm"];
   ["paint","bump","orm"].forEach((key,j)=>gl.uniform1i(gl.getUniformLocation(program,key),j));
@@ -147,9 +154,13 @@ async function createSector(canvas, map, images) {
     return tex;
   }
   const textures=[];
-  for(let first=0;first<materials.length;first+=8){
-    const batch=materials.slice(first,first+8);
-    textures.push(...await Promise.all(batch.map(mat=>Promise.all(maps.map(k=>upload(mat[k]))))));
+  // Shared campaign materials keep their global IDs. Only upload images
+  // used by this level, including animation and activated switch frames.
+  const used=map.used??materials.map((_,i)=>i);
+  for(let first=0;first<used.length;first+=8){
+    await Promise.all(used.slice(first,first+8).map(async id=>{
+      textures[id]=await Promise.all(maps.map(k=>upload(materials[id][k])));
+    }));
   }
   const kinds=materials.map(({name},i)=>i===map.sky?1:
     /LITE|EXITSIGN/.test(name)?2:/^SW[12]/.test(name)?3:/^FWATER/.test(name)?4:0);
@@ -222,20 +233,29 @@ async function createSector(canvas, map, images) {
     offset+=count;
   });
   let runs=[], lastKey=null;
-  const ambient=sectors.map(s=>s.light/255);
+  // Light pulses and switches update a single row of intensities instead
+  // of rebuilding every vertex in a sector on each flicker.
+  const ambient=new Uint8Array(sectors.length);
+  const lightMap=gl.createTexture();
+  gl.uniform1i(gl.getUniformLocation(program,"lightMap"),4);
+  gl.activeTexture(gl.TEXTURE4);
+  gl.bindTexture(gl.TEXTURE_2D,lightMap);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,sectors.length,1,0,gl.RED,gl.UNSIGNED_BYTE,null);
   const sky=sectors.map(s=>s.top===map.sky?1:0);
-  function build(ceils,floors,switched){
+  function build(ceils,floors,switched,flats){
     const groups=materials.map(()=>[]);
     sectors.forEach((s,i)=>{
       if(floors[i]>=ceils[i])return;
       for(const top of [false,true]){
         const z=top?ceils[i]:floors[i];
-        const data=groups[top?s.top:s.flat];
+        const data=groups[top?s.top:(flats?.[i]??s.flat)];
         for(const tri of s.tris){
           for(let j=0;j<3;j++){
             const k=top?4-2*j:2*j;
             const x=tri[k],y=tri[k+1];
-            data.push(x,y,z,x/64,-y/64,0,0,top?-1:1,ambient[i],sky[i],0,0);
+            data.push(x,y,z,x/64,-y/64,0,0,top?-1:1,i,sky[i],0,0);
           }
         }
       }
@@ -251,14 +271,18 @@ async function createSector(canvas, map, images) {
       if(j>=0)ref+=ceils[j]-sectors[j].ceil;
       if(k>=0)ref+=floors[k]-sectors[k].floor;
       if(two){
+        // The near side of a masked wall can change as a lift passes.
+        ref=w.offset[1]+(k>=0?Math.max(floors[i],floors[w.other])+mat.h:
+                                  Math.min(ceils[i],ceils[w.other]));
         hi=Math.min(hi,ref);
         lo=Math.max(lo,ref-mat.h);
         if(hi<=lo)return;
       }
+      const mode=two?1:lines[w.line]?.special===48?2+1/mat.w:0;
       function vertex(right,z){
         data.push(right?X:x,right?Y:y,z,
           (w.offset[0]+(right?length:0))/mat.w,(ref-z)/mat.h,
-          (Y-y)/length,(x-X)/length,0,ambient[i],sky[i],z-floors[i],two?1:0);
+          (Y-y)/length,(x-X)/length,0,i,sky[i],z-floors[i],mode);
       }
       vertex(false,lo);vertex(true,lo);vertex(true,hi);
       vertex(false,lo);vertex(true,hi);vertex(false,hi);
@@ -295,11 +319,23 @@ async function createSector(canvas, map, images) {
   }
   gl.enable(gl.DEPTH_TEST);
   gl.clearColor(.026,.032,.042,1);
-  return function draw(player,ceils,floors,switched,pbr=true){
+  function draw(player,ceils,floors,switched,pbr=true,walk){
     gl.useProgram(program);
     gl.bindVertexArray(vao);
-    const key=ceils.join(",")+"|"+floors.join(",")+"|"+Array.from(switched).join(",");
-    if(key!==lastKey){build(ceils,floors,switched);lastKey=key;}
+    gl.disable(gl.BLEND);
+    gl.disable(gl.CULL_FACE);
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthMask(true);
+    gl.depthFunc(gl.LESS);
+    gl.activeTexture(gl.TEXTURE3);
+    gl.bindTexture(gl.TEXTURE_2D,mask);
+    gl.activeTexture(gl.TEXTURE4);
+    gl.bindTexture(gl.TEXTURE_2D,lightMap);
+    for(let i=0;i<sectors.length;i++)
+      ambient[i]=Math.max(0,Math.min(255,walk?.lights?.[i]??sectors[i].light));
+    gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,sectors.length,1,gl.RED,gl.UNSIGNED_BYTE,ambient);
+    const key=[ceils.join(),floors.join(),Array.from(switched).join(),walk?.flats?.join()].join("|");
+    if(key!==lastKey){build(ceils,floors,switched,walk?.flats);lastKey=key;}
     gl.viewport(0,0,canvas.width,canvas.height);
     gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
     const sn=Math.sin(player.yaw),cs=Math.cos(player.yaw);
@@ -311,7 +347,9 @@ async function createSector(canvas, map, images) {
     const lens=Math.min(1.52,Math.max(1.12,canvas.width/canvas.height));
     gl.uniform2f(u.lens,lens*canvas.height/canvas.width,lens);
     gl.uniform1i(u.pbr,pbr?1:0);
-    const frame=Math.floor(performance.now()/225);
+    const tic=performance.now()*.035;
+    gl.uniform1f(u.scroll,tic%2048);
+    const frame=Math.floor(tic/8);
     for(const [base,first,n] of runs){
       const cycle=materials[base].frames;
       const id=cycle?cycle[frame%cycle.length]:base;
@@ -322,5 +360,16 @@ async function createSector(canvas, map, images) {
       });
       gl.drawArrays(gl.TRIANGLES,first,n);
     }
+  }
+  draw.dispose=()=>{
+    gl.bindVertexArray(null);
+    gl.useProgram(null);
+    gl.deleteVertexArray(vao);
+    gl.deleteBuffer(buffer);
+    gl.deleteTexture(mask);
+    gl.deleteTexture(lightMap);
+    for(const id of used)textures[id].forEach(t=>gl.deleteTexture(t));
+    gl.deleteProgram(program);
   };
+  return draw;
 }

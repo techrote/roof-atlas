@@ -8,6 +8,7 @@ web = Path(__file__).resolve().parents[1] / 'web'
 ap = argparse.ArgumentParser(description=__doc__)
 ap.add_argument('folder', type=Path)
 ap.add_argument('output', type=Path)
+ap.add_argument('--wad', type=Path, help='Read optional scenery and key sprites from the supplied WAD')
 args = ap.parse_args()
 model = json.loads((args.folder / 'map.json').read_bytes())
 images = {}
@@ -19,11 +20,18 @@ for mat in model['materials']:
             raise ValueError('Expected a PNG inside the import directory')
         images[name] = 'data:image/png;base64,' + base64.b64encode(file.read_bytes()).decode()
 
+frames = {}
+if args.wad:
+    from import_sector import Wad
+    from sector_props import atlas
+    frames, pixels = atlas(Wad(args.wad))
+    images['sprites'] = 'data:image/png;base64,' + base64.b64encode(pixels).decode()
+
 def script_value(obj):
     return json.dumps(obj, separators=(',', ':')).replace('<', r'\u003c')
 
-engine = '\n'.join((web / name).read_text(encoding='utf8') for name in ('sector_walk.js', 'sector.js'))
+engine = '\n'.join((web / name).read_text(encoding='utf8') for name in ('sector_walk.js', 'sector.js', 'sector_props.js'))
 page = (web / 'sector.html').read_text(encoding='utf8')
-page = page.replace('/*ENGINE*/', engine).replace('/*LAYOUT*/', script_value(model))
+page = page.replace('/*ART*/', script_value(frames)).replace('/*ENGINE*/', engine).replace('/*LAYOUT*/', script_value(model))
 args.output.write_text(page.replace('/*TEXTURES*/', script_value(images)), encoding='utf8')
 print(args.output, len(model['materials']), 'materials')

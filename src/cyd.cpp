@@ -798,7 +798,11 @@ void command(const char* cmd) {
   if(!strcmp(cmd,"local-status")){local.report();return;}
   if(local.active){
     if(!strcmp(cmd,"local-exit")){local.leave();Serial.println("OK");}
-    else Serial.println("ERR leave local map");
+    else if(std::strlen(cmd)==11&&!std::strncmp(cmd,"local-opt ",10)&&cmd[10]>='0'&&cmd[10]<='7'){
+      local.mode=unsigned(cmd[10]-'0');Serial.println("OK");
+    }else if(std::strlen(cmd)==14&&!std::strncmp(cmd,"local-motion ",13)&&cmd[13]>='0'&&cmd[13]<='7'&&!last.down&&!count){
+      local.compare(unsigned(cmd[13]-'0'));
+    }else Serial.println("ERR leave local map");
     return;
   }
   if(!strcmp(cmd,"local-map")){
